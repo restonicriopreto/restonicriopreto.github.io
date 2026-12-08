@@ -1,0 +1,748 @@
+// ===== Restonic Rio Preto – Sistema da Loja (Fase 1: catálogo, orçamentos, oportunidades) =====
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const raiz = $('#raiz');
+
+const S = { perfil: null, produtos: [], videos: [], config: {}, carregado: false };
+const STATUS = ['Pesquisando', 'Concorrência', 'Adiou', 'Sem resposta', 'Venda Efetuada', 'Desistência'];
+const FECHADOS = ['Venda Efetuada', 'Desistência'];
+const stClasse = s => ({ 'Venda Efetuada': 'v', 'Desistência': 'd', 'Adiou': 'a', 'Concorrência': 'c' }[s] || '');
+
+function toast(msg, erro) {
+  const t = document.createElement('div');
+  t.className = 'toast' + (erro ? ' erro' : '');
+  t.textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), erro ? 5000 : 2600);
+}
+function falhou(e) { console.error(e); toast('Erro: ' + (e?.message || e), true); }
+
+// ================= LOGIN =================
+async function iniciar() {
+  const hash = location.hash;
+  // link de convite / recuperação de senha
+  if (/type=(invite|recovery)/.test(hash) || /type=(invite|recovery)/.test(location.search)) {
+    await new Promise(r => setTimeout(r, 600));
+    return telaCriarSenha();
+  }
+  const { data } = await sb.auth.getSession();
+  if (!data.session) return telaLogin();
+  await carregarBase(data.session.user);
+  window.addEventListener('hashchange', rotear);
+  rotear();
+}
+
+function telaLogin(msg) {
+  raiz.innerHTML = `<div class="login"><form class="card" id="fl">
+    <div class="logo">RESTONIC<small>RIO PRETO · SISTEMA DA LOJA</small></div>
+    ${msg ? `<p class="small" style="margin-bottom:10px;color:#16803f">${esc(msg)}</p>` : ''}
+    <label class="l">E-mail</label><input class="in" type="email" name="email" required autocomplete="username">
+    <label class="l" style="margin-top:10px">Senha</label><input class="in" type="password" name="senha" required autocomplete="current-password">
+    <button class="btn" style="width:100%;margin-top:16px">Entrar</button>
+    <button type="button" class="btn lnk" id="esq" style="width:100%;margin-top:8px">Esqueci a senha</button>
+  </form></div>`;
+  $('#fl').onsubmit = async e => {
+    e.preventDefault();
+    const f = e.target;
+    const { error } = await sb.auth.signInWithPassword({ email: f.email.value.trim(), password: f.senha.value });
+    if (error) return toast('E-mail ou senha incorretos', true);
+    location.hash = '#hoje'; location.reload();
+  };
+  $('#esq').onclick = async () => {
+    const email = $('#fl').email.value.trim();
+    if (!email) return toast('Digite seu e-mail primeiro', true);
+    const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.href.replace(/#.*$/, '') });
+    if (error) return falhou(error);
+    toast('Enviamos um link para criar nova senha no seu e-mail');
+  };
+}
+
+function telaCriarSenha() {
+  raiz.innerHTML = `<div class="login"><form class="card" id="fs">
+    <div class="logo">RESTONIC<small>RIO PRETO · SISTEMA DA LOJA</small></div>
+    <p class="small muted" style="margin-bottom:12px">Crie sua senha de acesso (mínimo 8 caracteres).</p>
+    <label class="l">Nova senha</label><input class="in" type="password" name="s1" minlength="8" required autocomplete="new-password">
+    <label class="l" style="margin-top:10px">Repita a senha</label><input class="in" type="password" name="s2" minlength="8" required autocomplete="new-password">
+    <button class="btn" style="width:100%;margin-top:16px">Salvar senha e entrar</button>
+  </form></div>`;
+  $('#fs').onsubmit = async e => {
+    e.preventDefault();
+    const f = e.target;
+    if (f.s1.value !== f.s2.value) return toast('As senhas não são iguais', true);
+    const { error } = await sb.auth.updateUser({ password: f.s1.value });
+    if (error) return falhou(error);
+    location.href = location.pathname + '#hoje';
+    location.reload();
+  };
+}
+
+async function carregarBase(user) {
+  const [pf, pr, vd, cf] = await Promise.all([
+    sb.from('perfis').select('*').eq('id', user.id).maybeSingle(),
+    sb.from('produtos').select('*, produto_precos(*)').order('ordem'),
+    sb.from('videos').select('*').order('id'),
+    sb.from('config').select('*')
+  ]);
+  S.perfil = pf.data || { id: user.id, nome: user.email.split('@')[0] };
+  S.produtos = (pr.data || []).map(p => ({ ...p, precos: Object.fromEntries((p.produto_precos || []).map(x => [x.medida, x])) }));
+  S.videos = vd.data || [];
+  S.config = Object.fromEntries((cf.data || []).map(c => [c.chave, c.valor]));
+}
+const produto = id => S.produtos.find(p => p.id === id);
+
+// ================= ESTRUTURA =================
+function moldura(ativo, conteudo) {
+  const nm = S.perfil?.nome || '';
+  raiz.innerHTML = `<div class="app">
+    <aside class="side">
+      <div class="logo">RESTONIC<small>RIO PRETO</small></div>
+      <nav class="nav">
+        <a href="#hoje" class="${ativo === 'hoje' ? 'on' : ''}">Hoje <span class="badge hide" id="bHoje"></span></a>
+        <a href="#novo" class="${ativo === 'novo' ? 'on' : ''}">+ Novo orçamento</a>
+        <a href="#oportunidades" class="${ativo === 'oport' ? 'on' : ''}">Oportunidades</a>
+        <a href="#catalogo" class="${ativo === 'cat' ? 'on' : ''}">Catálogo</a>
+        <a href="#ajustes" class="${ativo === 'aj' ? 'on' : ''}">Ajustes</a>
+      </nav>
+      <div class="user">Logado como <b>${esc(nm)}</b><br><button id="sair">Sair</button></div>
+    </aside>
+    <main class="main" id="main">${conteudo || ''}</main>
+  </div>`;
+  $('#sair').onclick = async () => { await sb.auth.signOut(); location.hash = ''; location.reload(); };
+  atualizarBadge();
+  return $('#main');
+}
+
+async function rotear() {
+  const h = location.hash || '#hoje';
+  try {
+    if (h.startsWith('#orc/')) return telaOrcamento(Number(h.split('/')[1]));
+    if (h === '#novo') return telaOrcamento(null);
+    if (h === '#oportunidades') return telaOportunidades();
+    if (h === '#catalogo') return telaCatalogo();
+    if (h === '#ajustes') return telaAjustes();
+    return telaHoje();
+  } catch (e) { falhou(e); }
+}
+
+// ================= TOQUES (mesma regra da planilha) =================
+function proximoPasso(o) {
+  const hoje = hojeISO();
+  if (FECHADOS.includes(o.status)) return { tipo: 'fechado', txt: 'Encerrado' };
+  if (o.status === 'Concorrência') {
+    const quando = somaDias(o.data, 120);
+    if (o.reeng_feito) return { tipo: 'fechado', txt: 'Encerrado' };
+    return { tipo: 'reeng', toque: 'reeng', quando, txt: 'Reengajar' };
+  }
+  if (o.status === 'Adiou') {
+    if (!o.retomar_em) return { tipo: 'adiou', quando: hoje, txt: '⚠️ Falta data de retomada' };
+    return { tipo: 'adiou', toque: 'toque3', quando: o.retomar_em, txt: 'Retomar contato' };
+  }
+  const t2 = somaDias(o.data, 2);
+  const t3 = somaDias(o.toque2_feito || t2, 5);
+  const t4 = somaDias(o.toque3_feito || t3, 10);
+  const t5 = somaDias(o.toque4_feito || t4, 15);
+  if (!o.toque2_feito) return { tipo: 'toque', toque: 'toque2', n: 2, quando: t2, txt: '2º toque' };
+  if (!o.toque3_feito) return { tipo: 'toque', toque: 'toque3', n: 3, quando: t3, txt: '3º toque' };
+  if (!o.toque4_feito) return { tipo: 'toque', toque: 'toque4', n: 4, quando: t4, txt: '4º toque' };
+  if (!o.toque5_feito) return { tipo: 'toque', toque: 'toque5', n: 5, quando: t5, txt: '5º toque' };
+  return { tipo: 'decidir', quando: o.toque5_feito, txt: '5º toque feito – decidir' };
+}
+function msgToque(o, toque) {
+  const chave = toque === 'reeng' ? 'msg_reeng' : 'msg_' + toque;
+  const video = (S.videos.find(v => v.uso === 'toque2') || {}).url || '';
+  const nome = o.chamar_de || (o.cliente_nome || '').split(' ')[0];
+  return String(S.config[chave] || '').replaceAll('{nome}', nome).replaceAll('{video}', video);
+}
+
+async function atualizarBadge() {
+  const { data } = await sb.from('orcamentos').select('id,data,status,retomar_em,toque2_feito,toque3_feito,toque4_feito,toque5_feito,reeng_feito').not('status', 'in', '("Venda Efetuada","Desistência")');
+  const hoje = hojeISO();
+  const n = (data || []).filter(o => { const p = proximoPasso(o); return p.quando && p.quando <= hoje && p.tipo !== 'fechado'; }).length;
+  const b = $('#bHoje'); if (b) { b.textContent = n; b.classList.toggle('hide', !n); }
+}
+
+// ================= HOJE =================
+async function telaHoje() {
+  const main = moldura('hoje', '<h1>Hoje <span id="dt"></span></h1><div id="corpo" class="muted">Carregando…</div>');
+  $('#dt').textContent = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' });
+  const { data, error } = await sb.from('orcamentos').select('*').not('status', 'in', '("Venda Efetuada","Desistência")').order('numero');
+  if (error) return falhou(error);
+  const hoje = hojeISO(), em3 = somaDias(hoje, 3);
+  const itens = data.map(o => ({ o, p: proximoPasso(o) })).filter(x => x.p.tipo !== 'fechado');
+  const atras = itens.filter(x => x.p.quando < hoje && x.p.tipo !== 'adiou' && x.p.tipo !== 'reeng');
+  const deHoje = itens.filter(x => x.p.quando === hoje || ((x.p.tipo === 'adiou' || x.p.tipo === 'reeng') && x.p.quando <= hoje));
+  const prox = itens.filter(x => x.p.quando > hoje && x.p.quando <= em3 && x.p.tipo === 'toque');
+  const viram = data.filter(o => o.ultima_visualizacao && (Date.now() - new Date(o.ultima_visualizacao)) < 48 * 3600e3)
+    .sort((a, b) => b.ultima_visualizacao.localeCompare(a.ultima_visualizacao));
+
+  const bloco = (tit, lista, tg, tgTxt) => `<h2>${tit} <span class="muted small">(${lista.length})</span></h2>` +
+    (lista.length ? lista.map(x => cartaoTarefa(x.o, x.p, tg, tgTxt)).join('') : '<div class="vazio">Nada por aqui 👍</div>');
+
+  $('#corpo').className = '';
+  $('#corpo').innerHTML =
+    (viram.length ? `<h2>👀 Abriram o orçamento (últimas 48h)</h2>` + viram.map(o => `
+      <div class="tarefa"><span class="tg vi">ABRIU ${o.visualizacoes}x</span>
+        <div class="info"><b>${esc(o.cliente_nome)} · nº ${o.numero}</b>
+        <small>última vez ${new Date(o.ultima_visualizacao).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · ${brl(o.valor_favorita)} · bom momento pra chamar</small></div>
+        <a class="btn sec peq" href="#orc/${o.id}">Abrir</a></div>`).join('') : '') +
+    bloco('🔴 Atrasados', atras, 'atr', 'ATRASADO') +
+    bloco('🟡 Para hoje', deHoje, 'hj', 'HOJE') +
+    bloco('Próximos 3 dias', prox, 'pr', '');
+
+  $$('[data-wa]').forEach(b => b.onclick = () => {
+    const o = data.find(x => x.id == b.dataset.wa);
+    window.open(linkWA(o.telefone, msgToque(o, b.dataset.toque)), '_blank');
+  });
+  $$('[data-feito]').forEach(b => b.onclick = async () => {
+    const campo = b.dataset.campo;
+    const { error } = await sb.from('orcamentos').update({ [campo]: hojeISO() }).eq('id', b.dataset.feito);
+    if (error) return falhou(error);
+    toast('Marcado como feito ✔'); telaHoje();
+  });
+}
+function cartaoTarefa(o, p, tg, tgTxt) {
+  const campo = p.tipo === 'reeng' ? 'reeng_feito' : (p.tipo === 'toque' ? p.toque + '_feito' : null);
+  const quando = tgTxt || fmtDataCurta(p.quando);
+  return `<div class="tarefa">
+    <span class="tg ${p.tipo === 'adiou' ? 'ad' : tg}">${quando}</span>
+    <div class="info"><b>${esc(p.txt)} · ${esc(o.cliente_nome)}</b>
+      <small>nº ${o.numero} · ${esc(o.cidade || '')} · ${brl(o.valor_favorita)} · ${esc(o.status)}${o.comentarios ? ' · ' + esc(o.comentarios.slice(0, 80)) : ''}</small></div>
+    ${p.toque && o.telefone ? `<button class="btn wa peq" data-wa="${o.id}" data-toque="${p.toque}">💬 WhatsApp</button>` : ''}
+    ${campo ? `<button class="btn sec peq" data-feito="${o.id}" data-campo="${campo}">✔ Feito</button>` : ''}
+    <a class="btn lnk peq" href="#orc/${o.id}">Abrir</a>
+  </div>`;
+}
+
+// ================= ORÇAMENTO =================
+let E = null; // orçamento em edição
+let proximoE = null; // usado ao duplicar
+
+function novoOrc() {
+  const dias = Number(S.config.validade_dias || 7);
+  return {
+    id: null, numero: null, token: null, data: hojeISO(), cliente_nome: '', chamar_de: '', telefone: '', cidade: '',
+    interesse: null, padrao: null, comentarios: '', arquiteto: false, validade: somaDias(hojeISO(), dias),
+    video_ids: [], status: 'Pesquisando', retomar_em: null, pedido: '', opcoes: [], visualizacoes: 0
+  };
+}
+
+async function telaOrcamento(id) {
+  if (id) {
+    const { data, error } = await sb.from('orcamentos').select('*, orcamento_opcoes(*, orcamento_linhas(*))').eq('id', id).single();
+    if (error) return falhou(error);
+    E = { ...data, opcoes: (data.orcamento_opcoes || []).sort((a, b) => a.ordem - b.ordem).map(op => ({ ...op, linhas: (op.orcamento_linhas || []).sort((a, b) => a.ordem - b.ordem) })) };
+    delete E.orcamento_opcoes;
+  } else { E = proximoE || novoOrc(); proximoE = null; }
+  desenharOrc();
+}
+
+function desenharOrc() {
+  const o = E;
+  const main = moldura(o.id ? 'oport' : 'novo', `
+  <h1>${o.id ? 'Orçamento' : 'Novo orçamento'} <span>${o.numero ? 'nº ' + o.numero + ' · ' : ''}${fmtData(o.data)}${o.atendente_nome ? ' · ' + esc(o.atendente_nome) : ''}${o.visualizacoes ? ` · 👀 cliente abriu ${o.visualizacoes}x` : ''}</span></h1>
+  <div class="cols">
+    <div class="colL">
+      <div class="card">
+        <h3>Cliente</h3>
+        <div class="grid g5">
+          <div><label class="l">Nome</label><input class="in" id="cNome" value="${esc(o.cliente_nome)}" placeholder="Pedro e Vitória"></div>
+          <div><label class="l">WhatsApp</label><input class="in" id="cTel" value="${esc(o.telefone)}" placeholder="(17) 99999-9999"></div>
+          <div><label class="l">Cidade</label><input class="in" id="cCid" value="${esc(o.cidade)}" placeholder="São José do Rio Preto"></div>
+          <div><label class="l">Chamar de (na mensagem)</label><input class="in" id="cCham" value="${esc(o.chamar_de)}" placeholder="Pedro"></div>
+          <div><label class="l">Interesse</label><div class="chips" id="cInt">${['Leve', 'Médio', 'Alto'].map(v => `<span class="chip ${o.interesse === v ? 'on' : ''}" data-v="${v}">${v}</span>`).join('')}</div></div>
+          <div><label class="l">Padrão</label><div class="chips" id="cPad">${['A', 'B', 'C'].map(v => `<span class="chip ${o.padrao === v ? 'on' : ''}" data-v="${v}">${v}</span>`).join('')}</div></div>
+        </div>
+        <div class="row" style="margin-top:10px;align-items:flex-end">
+          <div class="sp"><label class="l">Comentários (só pra vocês)</label><textarea class="in" id="cCom" rows="2">${esc(o.comentarios)}</textarea></div>
+          <div class="tog ${o.arquiteto ? 'on' : ''}" id="tArq" style="padding-bottom:10px"><div class="sw"></div> Indicação de arquiteto (+11%)</div>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Opções para o cliente</h3>
+        <div class="busca"><input class="in" id="busca" placeholder="Digite o produto pra adicionar uma opção (ex.: sharon, michigan, travesseiro)…" autocomplete="off"><div class="drop hide" id="drop"></div></div>
+        <div id="opcoes"></div>
+      </div>
+    </div>
+    <div class="colR">
+      ${o.id ? `<div class="card"><h3>Andamento</h3>
+        <div class="stbox">
+          <div style="grid-column:1/-1"><label class="l">Status</label><select class="in" id="sSt">${STATUS.map(s => `<option ${o.status === s ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
+          <div class="${o.status === 'Adiou' ? '' : 'hide'}" id="boxRet" style="grid-column:1/-1"><label class="l">Retomar em</label><input type="date" class="in" id="sRet" value="${o.retomar_em || ''}"></div>
+          <div class="${o.status === 'Venda Efetuada' ? '' : 'hide'}" id="boxPed" style="grid-column:1/-1"><label class="l">Nº do pedido</label><input class="in" id="sPed" value="${esc(o.pedido || '')}"></div>
+          ${['toque2', 'toque3', 'toque4', 'toque5'].map((t, i) => `<div><label class="l">${i + 2}º toque feito em</label><input type="date" class="in" data-tq="${t}_feito" value="${o[t + '_feito'] || ''}"></div>`).join('')}
+        </div></div>` : ''}
+      <div class="card"><h3>Vídeos que vão no link</h3>
+        ${S.videos.filter(v => v.uso === 'tecnologia').map(v => `<label class="vid"><input type="checkbox" data-vid="${v.id}" ${o.video_ids.includes(v.id) ? 'checked' : ''}> ${esc(v.titulo)}</label>`).join('') || '<p class="small muted">Cadastre vídeos em Ajustes.</p>'}
+        <p class="small muted" style="margin-top:6px">O Rolled vai sozinho na mensagem do 2º toque.</p>
+      </div>
+      <div class="card">
+        <label class="l">Validade do orçamento</label><input type="date" class="in" id="cVal" value="${o.validade || ''}">
+        <label class="l" style="margin-top:10px">Nome do contato no WhatsApp</label>
+        <div class="row"><input class="in" id="nContato" readonly><button class="btn sec peq" id="bCop">Copiar</button></div>
+      </div>
+      <button class="btn wa" id="bEnviar" style="width:100%;font-size:15.5px">💬 Salvar e enviar no WhatsApp</button>
+      <div class="row" style="margin-top:8px">
+        <button class="btn sec sp" id="bImp">🖨️ Imprimir / PDF</button>
+        <button class="btn sec sp" id="bSalvar">Só salvar</button>
+      </div>
+      <div class="row" style="margin-top:8px">
+        ${o.token ? `<a class="btn lnk sp" href="${urlCliente(o.token)}&nv=1" target="_blank">Ver página do cliente ↗</a>` : ''}
+        ${o.id ? `<button class="btn lnk" id="bDup">Duplicar</button>` : ''}
+      </div>
+      <p class="small muted" style="margin-top:8px">Ao salvar, o orçamento vira <b>oportunidade</b> com o valor da opção <b>favorita</b> e os toques agendados.</p>
+    </div>
+  </div>`);
+
+  // eventos do cliente
+  const liga = (sel, campo) => $(sel).oninput = e => { o[campo] = e.target.value; atualizaContato(); };
+  liga('#cNome', 'cliente_nome'); liga('#cTel', 'telefone'); liga('#cCid', 'cidade'); liga('#cCham', 'chamar_de'); liga('#cCom', 'comentarios'); liga('#cVal', 'validade');
+  $('#cNome').onblur = () => { if (!o.chamar_de && o.cliente_nome) { o.chamar_de = o.cliente_nome.trim().split(' ')[0]; $('#cCham').value = o.chamar_de; } };
+  $('#cTel').onblur = buscarCliente;
+  $$('#cInt .chip').forEach(c => c.onclick = () => { o.interesse = c.dataset.v; $$('#cInt .chip').forEach(x => x.classList.toggle('on', x === c)); });
+  $$('#cPad .chip').forEach(c => c.onclick = () => { o.padrao = c.dataset.v; $$('#cPad .chip').forEach(x => x.classList.toggle('on', x === c)); });
+  $('#tArq').onclick = () => { o.arquiteto = !o.arquiteto; $('#tArq').classList.toggle('on', o.arquiteto); desenharOpcoes(); };
+  $$('[data-vid]').forEach(c => c.onchange = () => { const v = Number(c.dataset.vid); o.video_ids = c.checked ? [...new Set([...o.video_ids, v])] : o.video_ids.filter(x => x !== v); });
+  if (o.id) {
+    $('#sSt').onchange = e => { o.status = e.target.value; $('#boxRet').classList.toggle('hide', o.status !== 'Adiou'); $('#boxPed').classList.toggle('hide', o.status !== 'Venda Efetuada'); };
+    $('#sRet').oninput = e => o.retomar_em = e.target.value || null;
+    $('#sPed').oninput = e => o.pedido = e.target.value;
+    $$('[data-tq]').forEach(i => i.oninput = () => o[i.dataset.tq] = i.value || null);
+    $('#bDup').onclick = () => { const c = JSON.parse(JSON.stringify(o)); Object.assign(c, { id: null, numero: null, token: null, data: hojeISO(), status: 'Pesquisando', visualizacoes: 0, toque2_feito: null, toque3_feito: null, toque4_feito: null, toque5_feito: null, reeng_feito: null, pedido: '', atendente_nome: null }); c.opcoes.forEach(op => { delete op.id; op.linhas.forEach(l => delete l.id); }); proximoE = c; location.hash = '#novo'; };
+  }
+  $('#bCop').onclick = () => { navigator.clipboard.writeText($('#nContato').value); toast('Nome copiado'); };
+  $('#bSalvar').onclick = () => salvarOrc('salvar');
+  $('#bEnviar').onclick = () => salvarOrc('enviar');
+  $('#bImp').onclick = () => salvarOrc('imprimir');
+  ligarBusca();
+  desenharOpcoes();
+  atualizaContato();
+}
+
+function atualizaContato() {
+  const o = E;
+  const el = $('#nContato'); if (!el) return;
+  const cid = o.cidade && !/rio preto/i.test(o.cidade) ? ` (${o.cidade.trim()})` : '';
+  el.value = `${(o.cliente_nome || '').trim()}${cid} - Orçamento ${o.numero || '(ao salvar)'}`;
+}
+
+async function buscarCliente() {
+  const d = soDigitos(E.telefone);
+  if (d.length < 10 || E.cliente_nome) return;
+  const { data } = await sb.from('clientes').select('*').ilike('telefone', '%' + d.slice(-8) + '%').limit(1);
+  if (data && data[0]) {
+    E.cliente_nome = data[0].nome; E.cidade = E.cidade || data[0].cidade || '';
+    $('#cNome').value = E.cliente_nome; $('#cCid').value = E.cidade;
+    toast('Cliente já cadastrado: ' + data[0].nome);
+  }
+}
+
+function ligarBusca() {
+  const inp = $('#busca'), drop = $('#drop');
+  let lista = [], hl = 0, tBlur = null;
+  const norm = s => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const render = () => {
+    clearTimeout(tBlur);
+    const q = norm(inp.value).trim();
+    if (!q) { drop.classList.add('hide'); return; }
+    const termos = q.split(/\s+/);
+    lista = S.produtos.filter(p => p.ativo && p.tipo !== 'base' && termos.every(t => norm(p.nome + ' ' + p.nome_lista + ' ' + p.grupo).includes(t))).slice(0, 12);
+    hl = 0;
+    drop.innerHTML = lista.length ? lista.map((p, i) => `<div class="dopt ${i === hl ? 'hl' : ''}" data-i="${i}">
+      ${p.fotos[0] ? `<img class="thumb" src="${esc(p.fotos[0])}">` : '<div class="thumb"></div>'}
+      <div class="sp"><b>${esc(p.nome)}</b><small>${esc(p.grupo || '')} · ${p.tipo === 'colchao' ? 'colchão' : 'acessório'}</small></div>
+      <div class="chips">${ORDEM_MEDIDAS.filter(m => p.precos[m]).map(m => `<span class="chip">${m === 'Solt. Americano' ? 'S.Amer.' : m}</span>`).join('')}</div></div>`).join('')
+      : '<div class="dopt muted">Nada encontrado</div>';
+    drop.classList.remove('hide');
+    $$('.dopt[data-i]', drop).forEach(d => d.onmousedown = e => { e.preventDefault(); escolher(lista[d.dataset.i]); });
+  };
+  const escolher = p => {
+    if (!p) return;
+    const meds = ORDEM_MEDIDAS.filter(m => p.precos[m]);
+    const op = { produto_id: p.id, produto_nome: p.nome, medida: null, preco_18x: 0, preco_de: null, linhas: [{ base_id: null, base_nome: null, tecido: '', preco_base_18x: 0, preco_base_de: null, separado: false, favorita: !E.opcoes.length }] };
+    if (meds.length === 1) definirMedida(op, meds[0]);
+    // se já existe opção, sugere a mesma medida
+    else if (E.opcoes.length && E.opcoes[0].medida && p.precos[E.opcoes[0].medida]) definirMedida(op, E.opcoes[0].medida);
+    E.opcoes.push(op);
+    E.video_ids = [...new Set([...E.video_ids, ...(p.video_ids || [])])];
+    $$('[data-vid]').forEach(c => c.checked = E.video_ids.includes(Number(c.dataset.vid)));
+    inp.value = ''; drop.classList.add('hide');
+    desenharOpcoes();
+  };
+  inp.oninput = render;
+  inp.onblur = () => { tBlur = setTimeout(() => drop.classList.add('hide'), 150); };
+  inp.onkeydown = e => {
+    if (drop.classList.contains('hide')) return;
+    if (e.key === 'ArrowDown') { hl = Math.min(hl + 1, lista.length - 1); }
+    else if (e.key === 'ArrowUp') { hl = Math.max(hl - 1, 0); }
+    else if (e.key === 'Enter') { e.preventDefault(); return escolher(lista[hl]); }
+    else return;
+    e.preventDefault();
+    $$('.dopt', drop).forEach((d, i) => d.classList.toggle('hl', i === hl));
+  };
+}
+
+function definirMedida(op, m) {
+  const p = produto(op.produto_id);
+  const pr = p?.precos[m];
+  op.medida = m;
+  op.preco_18x = pr ? Number(pr.preco_18x) : 0;
+  op.preco_de = pr && pr.preco_de ? Number(pr.preco_de) : null;
+  // atualiza preço das bases para a nova medida
+  op.linhas.forEach(l => {
+    if (!l.base_id) return;
+    const b = produto(l.base_id), bp = b?.precos[medidaBase(m)];
+    if (bp) { l.preco_base_18x = Number(bp.preco_18x); l.preco_base_de = bp.preco_de ? Number(bp.preco_de) : null; }
+    else { l.base_id = null; l.base_nome = null; l.preco_base_18x = 0; l.preco_base_de = null; }
+  });
+}
+const medidaBase = m => (m === 'Viúva' ? 'Casal' : m); // viúva usa a base de casal (ajustar se precisar)
+
+function desenharOpcoes() {
+  const box = $('#opcoes'); if (!box) return;
+  const arq = E.arquiteto;
+  if (!E.opcoes.length) { box.innerHTML = '<p class="muted small" style="margin-top:12px">Nenhuma opção ainda. Busque um produto acima.</p>'; return; }
+  box.innerHTML = E.opcoes.map((op, i) => {
+    const p = produto(op.produto_id);
+    const meds = p ? ORDEM_MEDIDAS.filter(m => p.precos[m]) : [];
+    const ehColchao = p?.tipo === 'colchao';
+    return `<div class="opt" data-op="${i}">
+      <div class="oh"><span class="on1">OPÇÃO ${i + 1}</span><span class="oname">${esc(op.produto_nome)}</span><span class="sp"></span>
+        ${i > 0 ? `<button class="btn lnk peq" data-sobe="${i}" title="Subir">↑</button>` : ''}
+        <button class="x" data-rmop="${i}" title="Remover opção">×</button></div>
+      ${meds.length > 1 ? `<div class="chips" style="margin-top:8px">${meds.map(m => `<span class="chip ${op.medida === m ? 'on' : ''}" data-med="${m}">${m}${MEDIDAS[m] ? ' <small style="opacity:.7">' + MEDIDAS[m] + '</small>' : ''}</span>`).join('')}</div>` : ''}
+      ${!op.medida ? '<p class="small" style="color:#a2621c;margin-top:8px">Escolha a medida ☝️</p>' : op.linhas.map((l, j) => {
+        const c = calcLinha(op, l, arq);
+        const bases = S.produtos.filter(b => b.tipo === 'base' && b.ativo && b.precos[medidaBase(op.medida)]);
+        return `<div class="linha ${l.favorita ? 'fav' : ''}" data-l="${j}">
+          <div class="row" style="flex-wrap:wrap">
+            <button class="star ${l.favorita ? 'on' : ''}" data-fav>${l.favorita ? '★' : '☆'} Favorita</button>
+            ${ehColchao ? `<select class="in" data-base style="width:auto;max-width:330px"><option value="">Sem base (só o colchão)</option>
+              ${bases.map(b => `<option value="${b.id}" ${l.base_id === b.id ? 'selected' : ''}>${esc(b.nome)}</option>`).join('')}</select>
+            <input class="in" data-tec placeholder="Tecido / detalhe" value="${esc(l.tecido || '')}" style="width:170px">` : ''}
+            <span class="sp"></span>
+            ${l.base_id ? `<div class="seg" data-segm><span class="${!l.separado ? 'on' : ''}" data-s="0">Junto</span><span class="${l.separado ? 'on' : ''}" data-s="1">Separado</span></div>` : ''}
+            ${op.linhas.length > 1 ? `<button class="x" data-rml title="Remover">×</button>` : ''}
+          </div>
+          ${l.base_id && l.separado ? `<div class="sep">Colchão: <b>${brl(c.colchao)}</b> · ${esc(l.base_nome)}: <b>${brl(c.base)}</b></div>` : ''}
+          <div class="prices">
+            ${c.de ? `<div class="p de"><small>"De"</small><b>${brl(c.de)}</b></div>` : ''}
+            <div class="p main"><small>18x</small><b>${brl(c.total)}</b><i>18x de ${num(c.x18)}</i></div>
+            <div class="p"><small>10x (−5%)</small><b>${brl(c.p10)}</b><i>10x de ${num(c.x10)}</i></div>
+            <div class="p"><small>PIX (−10%)</small><b>${brl(c.pix)}</b></div>
+            <div class="p gav"><small>🔒 Gaveta (−15%)</small><b>${brl(c.gaveta)}</b></div>
+          </div></div>`;
+      }).join('')}
+      ${op.medida && ehColchao ? `<button class="add" data-addl="${i}">+ outra base para este colchão</button>` : ''}
+    </div>`;
+  }).join('');
+
+  $$('.opt', box).forEach(el => {
+    const i = Number(el.dataset.op), op = E.opcoes[i];
+    $$('[data-med]', el).forEach(c => c.onclick = () => { definirMedida(op, c.dataset.med); desenharOpcoes(); });
+    const rm = $('[data-rmop]', el); if (rm) rm.onclick = () => { if (confirm('Remover esta opção?')) { E.opcoes.splice(i, 1); garantirFavorita(); desenharOpcoes(); } };
+    const sobe = $('[data-sobe]', el); if (sobe) sobe.onclick = () => { E.opcoes.splice(i - 1, 0, E.opcoes.splice(i, 1)[0]); desenharOpcoes(); };
+    const add = $('[data-addl]', el); if (add) add.onclick = () => { op.linhas.push({ base_id: null, base_nome: null, tecido: '', preco_base_18x: 0, preco_base_de: null, separado: false, favorita: false }); desenharOpcoes(); };
+    $$('.linha', el).forEach(le => {
+      const l = op.linhas[Number(le.dataset.l)];
+      $('[data-fav]', le).onclick = () => { E.opcoes.forEach(o2 => o2.linhas.forEach(x => x.favorita = false)); l.favorita = true; desenharOpcoes(); };
+      const sel = $('[data-base]', le);
+      if (sel) sel.onchange = () => {
+        const b = produto(Number(sel.value));
+        if (!b) { Object.assign(l, { base_id: null, base_nome: null, preco_base_18x: 0, preco_base_de: null }); }
+        else { const bp = b.precos[medidaBase(op.medida)]; Object.assign(l, { base_id: b.id, base_nome: b.nome, preco_base_18x: Number(bp.preco_18x), preco_base_de: bp.preco_de ? Number(bp.preco_de) : null }); }
+        desenharOpcoes();
+      };
+      const tec = $('[data-tec]', le); if (tec) tec.oninput = () => l.tecido = tec.value;
+      $$('[data-segm] span', le).forEach(s => s.onclick = () => { l.separado = s.dataset.s === '1'; desenharOpcoes(); });
+      const rml = $('[data-rml]', le); if (rml) rml.onclick = () => { op.linhas.splice(Number(le.dataset.l), 1); garantirFavorita(); desenharOpcoes(); };
+    });
+  });
+}
+function garantirFavorita() {
+  const todas = E.opcoes.flatMap(o => o.linhas);
+  if (todas.length && !todas.some(l => l.favorita)) todas[0].favorita = true;
+}
+
+function textoOpcoes(o) {
+  return o.opcoes.filter(op => op.medida).map((op, i) => {
+    const med = medidaTxt(op.medida);
+    const p = produto(op.produto_id);
+    const linhas = op.linhas.map(l => {
+      const c = calcLinha(op, l, o.arquiteto);
+      const preco = `${c.de ? `De ${brl(c.de)} por ` : ''}*${brl(c.total)}* em até 18x de ${num(c.x18)}, 10x de ${num(c.x10)} ou *${brl(c.pix)} no PIX*`;
+      const base = l.base_nome ? `com ${l.base_nome.charAt(0).toLowerCase() + l.base_nome.slice(1)}` : (p?.tipo === 'colchao' && op.linhas.length > 1 ? 'só o colchão' : '');
+      const sep = l.base_nome && l.separado ? ` (colchão ${brl(c.colchao)} + base ${brl(c.base)})` : '';
+      return { base, preco, sep };
+    });
+    const tit = `🛏️ *Opção ${i + 1} – ${op.produto_nome}*`;
+    if (linhas.length === 1) {
+      const l = linhas[0];
+      return `${tit}\n${[med, l.base].filter(Boolean).join(' ')}\n${l.preco}${l.sep}\n`;
+    }
+    return `${tit}${med ? '\n' + med : ''}\n` + linhas.map(l => `• ${l.base}: ${l.preco}${l.sep}`).join('\n') + '\n';
+  }).join('\n');
+}
+
+function montarMensagem(o) {
+  const nome = o.chamar_de || (o.cliente_nome || '').split(' ')[0];
+  return String(S.config.msg_orcamento || '')
+    .replaceAll('{nome}', nome)
+    .replaceAll('{numero}', o.numero)
+    .replaceAll('{opcoes}', textoOpcoes(o))
+    .replaceAll('{link}', urlCliente(o.token))
+    .replaceAll('{validade}', fmtData(o.validade).slice(0, 5))
+    .replaceAll('{atendente}', o.atendente_nome || S.perfil.nome);
+}
+
+async function salvarOrc(acao) {
+  const o = E;
+  // travas contra erros bobos
+  if (!o.cliente_nome.trim()) return toast('Falta o nome do cliente', true);
+  if (acao === 'enviar' && soDigitos(o.telefone).length < 10) return toast('WhatsApp do cliente incompleto (com DDD)', true);
+  if (!o.opcoes.length) return toast('Adicione pelo menos uma opção', true);
+  if (o.opcoes.some(op => !op.medida)) return toast('Escolha a medida de todas as opções', true);
+  garantirFavorita();
+  const janela = acao !== 'salvar' ? window.open('', '_blank') : null; // abre já (evita bloqueio de pop-up)
+  try {
+    // cliente
+    let cliente_id = o.cliente_id || null;
+    if (!cliente_id) {
+      const d = soDigitos(o.telefone);
+      if (d.length >= 10) {
+        const { data } = await sb.from('clientes').select('id').ilike('telefone', '%' + d.slice(-8) + '%').limit(1);
+        cliente_id = data?.[0]?.id || null;
+      }
+      if (!cliente_id) {
+        const { data, error } = await sb.from('clientes').insert({ nome: o.cliente_nome.trim(), telefone: o.telefone, cidade: o.cidade }).select('id').single();
+        if (error) throw error;
+        cliente_id = data.id;
+      }
+    }
+    const fav = o.opcoes.flatMap(op => op.linhas.map(l => ({ op, l }))).find(x => x.l.favorita);
+    const registro = {
+      cliente_id, cliente_nome: o.cliente_nome.trim(), chamar_de: o.chamar_de, telefone: o.telefone, cidade: o.cidade,
+      interesse: o.interesse, padrao: o.padrao, comentarios: o.comentarios, arquiteto: o.arquiteto, validade: o.validade || null,
+      video_ids: o.video_ids, status: o.status, retomar_em: o.retomar_em || null, pedido: o.pedido || null,
+      toque2_feito: o.toque2_feito || null, toque3_feito: o.toque3_feito || null, toque4_feito: o.toque4_feito || null, toque5_feito: o.toque5_feito || null,
+      valor_favorita: fav ? calcLinha(fav.op, fav.l, o.arquiteto).total : null
+    };
+    if (!o.id) { registro.atendente_id = S.perfil.id; registro.atendente_nome = S.perfil.nome; registro.data = o.data; }
+    if (acao === 'enviar') registro.enviado_em = new Date().toISOString();
+    const q = o.id ? sb.from('orcamentos').update(registro).eq('id', o.id) : sb.from('orcamentos').insert(registro);
+    const { data: salvo, error } = await q.select('*').single();
+    if (error) throw error;
+    // opções e linhas (regrava tudo)
+    await sb.from('orcamento_opcoes').delete().eq('orcamento_id', salvo.id);
+    for (const [i, op] of o.opcoes.entries()) {
+      const { data: no, error: e1 } = await sb.from('orcamento_opcoes').insert({ orcamento_id: salvo.id, ordem: i + 1, produto_id: op.produto_id, produto_nome: op.produto_nome, medida: op.medida, preco_18x: op.preco_18x, preco_de: op.preco_de }).select('id').single();
+      if (e1) throw e1;
+      const linhas = op.linhas.map((l, j) => ({ opcao_id: no.id, ordem: j + 1, base_id: l.base_id, base_nome: l.base_nome, tecido: l.tecido, preco_base_18x: l.preco_base_18x || 0, preco_base_de: l.preco_base_de, separado: !!l.separado, favorita: !!l.favorita }));
+      const { error: e2 } = await sb.from('orcamento_linhas').insert(linhas);
+      if (e2) throw e2;
+    }
+    Object.assign(o, salvo);
+    if (acao === 'enviar') janela.location = linkWA(o.telefone, montarMensagem(o));
+    if (acao === 'imprimir') janela.location = urlCliente(o.token) + '&nv=1&print=1';
+    toast(`Orçamento nº ${o.numero} salvo ✔`);
+    if (location.hash !== '#orc/' + o.id) history.replaceState(null, '', '#orc/' + o.id);
+    telaOrcamento(o.id);
+  } catch (e) { if (janela) janela.close(); falhou(e); }
+}
+
+// ================= OPORTUNIDADES =================
+let F = { st: 'abertas', q: '' };
+async function telaOportunidades() {
+  moldura('oport', `<h1>Oportunidades</h1>
+    <div class="filtros">
+      <input class="in" id="fq" placeholder="Buscar cliente, nº, cidade, produto…" style="min-width:280px" value="${esc(F.q)}">
+      <select class="in" id="fst"><option value="abertas">Em aberto</option><option value="todas">Todas</option>${STATUS.map(s => `<option>${s}</option>`).join('')}</select>
+      <span class="sp"></span><a class="btn peq" href="#novo">+ Novo orçamento</a>
+    </div><div id="lista" class="muted">Carregando…</div>`);
+  $('#fst').value = F.st;
+  const { data, error } = await sb.from('orcamentos').select('*, orcamento_opcoes(produto_nome, medida)').order('numero', { ascending: false }).limit(1000);
+  if (error) return falhou(error);
+  const norm = s => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const render = () => {
+    const q = norm(F.q);
+    const lst = data.filter(o => (F.st === 'todas' || (F.st === 'abertas' ? !FECHADOS.includes(o.status) : o.status === F.st)) &&
+      (!q || norm([o.numero, o.cliente_nome, o.cidade, o.telefone, o.comentarios, ...(o.orcamento_opcoes || []).map(x => x.produto_nome)].join(' ')).includes(q)));
+    const tot = lst.reduce((s, o) => s + Number(o.valor_favorita || 0), 0);
+    $('#lista').className = '';
+    $('#lista').innerHTML = `<p class="small muted" style="margin-bottom:8px">${lst.length} oportunidade(s) · ${brl(tot)} em favoritas</p>
+      <table class="t"><tr><th>Nº</th><th>Data</th><th>Cliente</th><th>Cidade</th><th>Opções</th><th>Favorita</th><th>Status</th><th>Próximo passo</th><th>👀</th></tr>
+      ${lst.map(o => { const p = proximoPasso(o); const atras = p.quando && p.quando < hojeISO() && p.tipo !== 'fechado';
+        return `<tr class="cl" data-id="${o.id}"><td><b>${o.numero}</b></td><td>${fmtDataCurta(o.data)}</td><td>${esc(o.cliente_nome)}<br><small class="muted">${esc(o.atendente_nome || '')}</small></td><td>${esc(o.cidade || '')}</td>
+        <td class="small">${(o.orcamento_opcoes || []).map(x => esc(x.produto_nome)).join(', ')}</td><td><b>${brl(o.valor_favorita)}</b></td>
+        <td><span class="st ${stClasse(o.status)}">${esc(o.status)}</span></td>
+        <td class="small" style="${atras ? 'color:#d64545;font-weight:700' : ''}">${p.tipo === 'fechado' ? '—' : esc(p.txt) + (p.quando ? ' · ' + fmtDataCurta(p.quando) : '')}</td>
+        <td class="small">${o.visualizacoes || ''}</td></tr>`; }).join('')}</table>`;
+    $$('tr.cl').forEach(tr => tr.onclick = () => location.hash = '#orc/' + tr.dataset.id);
+  };
+  $('#fq').oninput = e => { F.q = e.target.value; render(); };
+  $('#fst').onchange = e => { F.st = e.target.value; render(); };
+  render();
+}
+
+// ================= CATÁLOGO =================
+let FC = { tipo: 'colchao', q: '' };
+async function telaCatalogo() {
+  await recarregarProdutos();
+  moldura('cat', `<h1>Catálogo <span>${S.produtos.length} produtos</span></h1>
+    <div class="filtros">
+      <div class="chips" id="ftp">${[['colchao', 'Colchões'], ['base', 'Bases e camas'], ['acessorio', 'Acessórios']].map(([v, t]) => `<span class="chip ${FC.tipo === v ? 'on' : ''}" data-v="${v}">${t}</span>`).join('')}</div>
+      <input class="in" id="fcq" placeholder="Buscar…" value="${esc(FC.q)}">
+      <span class="sp"></span><button class="btn peq" id="bNovoP">+ Produto</button>
+    </div><div id="cat"></div>`);
+  const render = () => {
+    const q = FC.q.toLowerCase();
+    const lst = S.produtos.filter(p => p.tipo === FC.tipo && (!q || (p.nome + ' ' + p.grupo).toLowerCase().includes(q)));
+    const grupos = [...new Set(lst.map(p => p.grupo || ''))];
+    $('#cat').innerHTML = grupos.map(g => `<h2>${esc(g || 'Outros')}</h2><div class="catgrid">${lst.filter(p => (p.grupo || '') === g).map(p => `
+      <div class="prod" data-id="${p.id}"><div class="ft">${p.fotos[0] ? `<img src="${esc(p.fotos[0])}">` : 'sem foto'}</div>
+      <div class="pb"><b>${esc(p.nome)}</b><small>${ORDEM_MEDIDAS.filter(m => p.precos[m]).map(m => m === 'Único' ? brl(p.precos[m].preco_18x) : m.replace('Solt. Americano', 'S.Amer.')).join(' · ')}</small>
+      ${!p.ativo ? '<div class="falta">INATIVO</div>' : (p.tipo === 'colchao' && (!p.fotos.length || !p.descricao) ? `<div class="falta">Falta ${[!p.fotos.length && 'foto', !p.descricao && 'descrição'].filter(Boolean).join(' e ')}</div>` : '')}</div></div>`).join('')}</div>`).join('') || '<div class="vazio">Nada encontrado</div>';
+    $$('.prod').forEach(el => el.onclick = () => editarProduto(produto(Number(el.dataset.id))));
+  };
+  $$('#ftp .chip').forEach(c => c.onclick = () => { FC.tipo = c.dataset.v; $$('#ftp .chip').forEach(x => x.classList.toggle('on', x === c)); render(); });
+  $('#fcq').oninput = e => { FC.q = e.target.value; render(); };
+  $('#bNovoP').onclick = () => editarProduto({ id: null, tipo: FC.tipo, nome: '', grupo: '', fotos: [], video_ids: [], ativo: true, precos: {} });
+  render();
+}
+async function recarregarProdutos() {
+  const { data } = await sb.from('produtos').select('*, produto_precos(*)').order('ordem');
+  S.produtos = (data || []).map(p => ({ ...p, precos: Object.fromEntries((p.produto_precos || []).map(x => [x.medida, x])) }));
+}
+
+function editarProduto(p0) {
+  const p = JSON.parse(JSON.stringify(p0));
+  const meds = p.tipo === 'colchao' ? ORDEM_MEDIDAS : ORDEM_MEDIDAS.filter(m => m !== 'Viúva');
+  const m = document.createElement('div');
+  m.className = 'modal';
+  m.innerHTML = `<div class="painel">
+    <div class="row"><h1 style="margin:0">${p.id ? 'Editar produto' : 'Novo produto'}</h1><span class="sp"></span><button class="x" id="fechar">×</button></div>
+    <div class="grid" style="grid-template-columns:2fr 1fr;margin-top:12px">
+      <div><label class="l">Nome que aparece pro cliente</label><input class="in" id="pNome" value="${esc(p.nome)}"></div>
+      <div><label class="l">Grupo</label><input class="in" id="pGrupo" value="${esc(p.grupo || '')}"></div>
+    </div>
+    ${p.nome_lista ? `<p class="small muted" style="margin-top:4px">Na Lista de Preços: ${esc(p.nome_lista)}</p>` : ''}
+    ${p.tipo !== 'acessorio' ? `<div class="grid" style="grid-template-columns:1fr 1fr 1fr;margin-top:10px">
+      <div><label class="l">Nível de conforto</label><input class="in" id="pConf" value="${esc(p.conforto || '')}" placeholder="Intermediário macio"></div>
+      <div><label class="l">Suporte de peso</label><input class="in" id="pSup" value="${esc(p.suporte_peso || '')}" placeholder="180 kg"></div>
+      <div><label class="l">Altura</label><input class="in" id="pAlt" value="${esc(p.altura || '')}" placeholder="35 cm"></div></div>` : ''}
+    <label class="l" style="margin-top:10px">Descrição (igual vocês mandam no WhatsApp)</label>
+    <textarea class="in" id="pDesc" rows="9">${esc(p.descricao || '')}</textarea>
+    <label class="l" style="margin-top:12px">Fotos (a primeira é a capa)</label>
+    <div class="fotos" id="pFotos"></div>
+    ${p.tipo !== 'base' ? `<label class="l" style="margin-top:12px">Vídeos de tecnologia deste produto (marcados sozinhos no orçamento)</label>
+    ${S.videos.filter(v => v.uso === 'tecnologia').map(v => `<label class="vid"><input type="checkbox" data-pv="${v.id}" ${p.video_ids.includes(v.id) ? 'checked' : ''}> ${esc(v.titulo)}</label>`).join('')}` : ''}
+    <label class="l" style="margin-top:12px">Preços 18x${p.tipo === 'colchao' ? ' e "De"' : ''} por medida</label>
+    <table class="t" style="box-shadow:none;border:1px solid #eceff5"><tr><th>Medida</th><th>18x</th>${p.tipo === 'colchao' ? '<th>"De"</th>' : ''}</tr>
+      ${meds.map(md => `<tr><td>${md}</td><td><input class="in" data-p18="${md}" value="${p.precos[md]?.preco_18x ?? ''}" inputmode="decimal"></td>${p.tipo === 'colchao' ? `<td><input class="in" data-pde="${md}" value="${p.precos[md]?.preco_de ?? ''}" inputmode="decimal"></td>` : ''}</tr>`).join('')}</table>
+    <p class="small muted" style="margin-top:4px">Deixe em branco a medida que não existe.</p>
+    <div class="row" style="margin-top:12px"><div class="tog ${p.ativo ? 'on' : ''}" id="pAtivo"><div class="sw"></div> Ativo (aparece na busca do orçamento)</div></div>
+    <div class="row" style="margin-top:18px"><button class="btn sp" id="pSalvar">Salvar produto</button><button class="btn sec" id="pCanc">Cancelar</button></div>
+  </div>`;
+  document.body.appendChild(m);
+  const fechar = () => m.remove();
+  $('#fechar', m).onclick = fechar; $('#pCanc', m).onclick = fechar;
+  m.onclick = e => { if (e.target === m) fechar(); };
+  $('#pAtivo', m).onclick = () => { p.ativo = !p.ativo; $('#pAtivo', m).classList.toggle('on', p.ativo); };
+  $$('[data-pv]', m).forEach(c => c.onchange = () => { const v = Number(c.dataset.pv); p.video_ids = c.checked ? [...new Set([...p.video_ids, v])] : p.video_ids.filter(x => x !== v); });
+
+  const desenharFotos = () => {
+    $('#pFotos', m).innerHTML = p.fotos.map((u, i) => `<div class="f"><img src="${esc(u)}">${i === 0 ? '<span class="cap">CAPA</span>' : `<button data-cap="${i}" style="right:auto;left:3px">capa</button>`}<button data-rm="${i}">✕</button></div>`).join('') +
+      `<label class="up">+ Adicionar<br>fotos<input type="file" accept="image/*" multiple hidden id="pUp"></label>`;
+    $$('[data-rm]', m).forEach(b => b.onclick = () => { p.fotos.splice(Number(b.dataset.rm), 1); desenharFotos(); });
+    $$('[data-cap]', m).forEach(b => b.onclick = () => { const i = Number(b.dataset.cap); p.fotos.unshift(p.fotos.splice(i, 1)[0]); desenharFotos(); });
+    $('#pUp', m).onchange = async e => {
+      for (const f of e.target.files) {
+        try {
+          const blob = await reduzirImagem(f, 1600);
+          const caminho = `produtos/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.jpg`;
+          const { error } = await sb.storage.from('fotos').upload(caminho, blob, { contentType: 'image/jpeg' });
+          if (error) throw error;
+          p.fotos.push(sb.storage.from('fotos').getPublicUrl(caminho).data.publicUrl);
+          desenharFotos();
+        } catch (er) { falhou(er); }
+      }
+    };
+  };
+  desenharFotos();
+
+  $('#pSalvar', m).onclick = async () => {
+    const reg = {
+      tipo: p.tipo, nome: $('#pNome', m).value.trim(), grupo: $('#pGrupo', m).value.trim(),
+      conforto: $('#pConf', m)?.value.trim() || null, suporte_peso: $('#pSup', m)?.value.trim() || null, altura: $('#pAlt', m)?.value.trim() || null,
+      descricao: $('#pDesc', m).value.trim() || null, fotos: p.fotos, video_ids: p.video_ids, ativo: p.ativo
+    };
+    if (!reg.nome) return toast('Falta o nome', true);
+    const lerNum = v => { v = String(v).trim(); if (!v) return null; return Number(v.replace(/R\$|\s|\./g, '').replace(',', '.')); };
+    const precos = meds.map(md => ({ medida: md, preco_18x: lerNum($(`[data-p18="${md}"]`, m).value), preco_de: p.tipo === 'colchao' ? lerNum($(`[data-pde="${md}"]`, m).value) : null }));
+    if (precos.some(x => x.preco_18x != null && isNaN(x.preco_18x))) return toast('Algum preço está inválido', true);
+    try {
+      let id = p.id;
+      if (id) { const { error } = await sb.from('produtos').update(reg).eq('id', id); if (error) throw error; }
+      else { const { data, error } = await sb.from('produtos').insert({ ...reg, ordem: 9999 }).select('id').single(); if (error) throw error; id = data.id; }
+      const { error: ed } = await sb.from('produto_precos').delete().eq('produto_id', id); if (ed) throw ed;
+      const ins = precos.filter(x => x.preco_18x != null).map(x => ({ ...x, produto_id: id }));
+      if (ins.length) { const { error } = await sb.from('produto_precos').insert(ins); if (error) throw error; }
+      toast('Produto salvo ✔'); fechar(); telaCatalogo();
+    } catch (e) { falhou(e); }
+  };
+}
+
+function reduzirImagem(file, max) {
+  return new Promise((ok, erro) => {
+    const img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      c.toBlob(b => b ? ok(b) : erro('Falha ao processar imagem'), 'image/jpeg', 0.85);
+    };
+    img.onerror = () => erro('Arquivo de imagem inválido');
+    img.src = URL.createObjectURL(file);
+  });
+}
+
+// ================= AJUSTES =================
+async function telaAjustes() {
+  const c = S.config;
+  const campos = [
+    ['msg_orcamento', 'Mensagem do orçamento', 'Use {nome}, {numero}, {opcoes}, {link}, {validade}, {atendente}'],
+    ['msg_toque2', 'Mensagem do 2º toque', 'Use {nome} e {video} (vídeo Rolled)'],
+    ['msg_toque3', 'Mensagem do 3º toque', '{nome}'], ['msg_toque4', 'Mensagem do 4º toque', '{nome}'],
+    ['msg_toque5', 'Mensagem do 5º toque', '{nome}'], ['msg_reeng', 'Mensagem de reengajamento (concorrência, 120 dias)', '{nome}']
+  ];
+  moldura('aj', `<h1>Ajustes</h1>
+    <div class="card"><h3>Vídeos</h3><div id="vids"></div>
+      <div class="row" style="margin-top:10px"><input class="in" id="vT" placeholder="Título (ex.: Látex natural)"><input class="in" id="vU" placeholder="Link do vídeo"><select class="in" id="vUso" style="width:auto"><option value="tecnologia">Tecnologia (vai no link)</option><option value="toque2">2º toque (Rolled)</option></select><button class="btn peq" id="vAdd">Adicionar</button></div></div>
+    <div class="card"><h3>Geral</h3><div class="grid" style="grid-template-columns:1fr 1fr">
+      <div><label class="l">WhatsApp da loja (botão da página do cliente)</label><input class="in" id="aWa" value="${esc(c.whatsapp_loja || '')}"></div>
+      <div><label class="l">Validade padrão do orçamento (dias)</label><input class="in" id="aVal" value="${esc(c.validade_dias || 7)}"></div></div></div>
+    ${campos.map(([k, t, h]) => `<div class="card"><h3>${t}</h3><textarea class="in" data-k="${k}" rows="${k === 'msg_orcamento' ? 10 : 6}">${esc(c[k] || '')}</textarea><p class="small muted" style="margin-top:4px">${h}</p></div>`).join('')}
+    <button class="btn" id="aSalvar">Salvar ajustes</button>`);
+  const desenharVids = () => {
+    $('#vids').innerHTML = S.videos.map(v => `<div class="row" style="padding:5px 0;border-bottom:1px solid #f1f3f8"><b style="min-width:200px">${esc(v.titulo)}</b><a class="small sp" href="${esc(v.url)}" target="_blank">${esc(v.url)}</a><span class="st">${v.uso === 'toque2' ? '2º toque' : 'tecnologia'}</span><button class="x" data-rv="${v.id}">×</button></div>`).join('') || '<p class="muted small">Nenhum vídeo.</p>';
+    $$('[data-rv]').forEach(b => b.onclick = async () => { if (!confirm('Remover este vídeo?')) return; await sb.from('videos').delete().eq('id', b.dataset.rv); S.videos = S.videos.filter(v => v.id != b.dataset.rv); desenharVids(); });
+  };
+  desenharVids();
+  $('#vAdd').onclick = async () => {
+    const titulo = $('#vT').value.trim(), url = $('#vU').value.trim(), uso = $('#vUso').value;
+    if (!titulo || !url) return toast('Preencha título e link', true);
+    const { data, error } = await sb.from('videos').insert({ titulo, url, uso }).select('*').single();
+    if (error) return falhou(error);
+    S.videos.push(data); $('#vT').value = ''; $('#vU').value = ''; desenharVids();
+  };
+  $('#aSalvar').onclick = async () => {
+    const linhas = [{ chave: 'whatsapp_loja', valor: soDigitos($('#aWa').value) }, { chave: 'validade_dias', valor: Number($('#aVal').value) || 7 },
+      ...$$('[data-k]').map(t => ({ chave: t.dataset.k, valor: t.value }))];
+    const { error } = await sb.from('config').upsert(linhas);
+    if (error) return falhou(error);
+    linhas.forEach(l => S.config[l.chave] = l.valor);
+    toast('Ajustes salvos ✔');
+  };
+}
+
+iniciar();

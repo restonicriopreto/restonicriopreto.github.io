@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Seu orçamento – Restonic Rio Preto</title>
+<meta property="og:title" content="Seu orçamento – Restonic Rio Preto">
+<meta property="og:description" content="Fotos, descrição completa e condições de cada opção.">
+<meta property="og:image" content="https://restonicriopreto.github.io/img/og.jpg">
+<meta property="og:type" content="website">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#f6f7fa;color:#1c2333;font-size:15px}
+.wrap{max-width:560px;margin:0 auto;padding-bottom:30px}
+.hd{background:#16295a;color:#fff;padding:20px 18px}
+.lg{font-weight:800;letter-spacing:.6px;font-size:16px}
+.lg small{font-weight:500;opacity:.7;font-size:11px;letter-spacing:1.5px;margin-left:5px}
+.hd h1{font-size:21px;margin-top:12px}
+.hd p{font-size:13px;opacity:.85;margin-top:4px;line-height:1.45}
+.items{padding:14px;display:flex;flex-direction:column;gap:14px}
+.ic{background:#fff;border-radius:14px;overflow:hidden;box-shadow:0 1px 4px #0000001a}
+.fotos{position:relative;display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
+.fotos::-webkit-scrollbar{display:none}
+.fotos img{width:100%;flex-shrink:0;height:250px;object-fit:cover;scroll-snap-align:start}
+.semfoto{height:150px;background:linear-gradient(160deg,#f5efe5,#e6dccb);display:flex;align-items:flex-end;justify-content:center}
+.matt{width:200px;height:52px;border-radius:14px;background:linear-gradient(#fbf8f2 60%,#d8ccb6 60%);box-shadow:0 6px 12px #0002;margin-bottom:22px}
+.olab{position:absolute;top:10px;left:10px;background:#16295a;color:#fff;font-size:11px;font-weight:800;padding:4px 9px;border-radius:6px;letter-spacing:.5px;z-index:2}
+.dots{display:flex;gap:5px;justify-content:center;padding-top:8px}
+.dots i{width:6px;height:6px;border-radius:50%;background:#d0d5e0}
+.dots i.on{background:#16295a}
+.ib{padding:12px 14px 14px}
+.ib h2{font-size:17px}
+.m{font-size:13px;color:#5d6780;margin-top:2px}
+.specs{display:flex;gap:6px;margin-top:9px;flex-wrap:wrap}
+.specs span{background:#eef2fb;color:#16295a;border-radius:7px;padding:4px 8px;font-size:12px;font-weight:600}
+.desc{font-size:13.5px;color:#3d4556;margin-top:10px;line-height:1.55;white-space:pre-line}
+.desc.curta{max-height:4.6em;overflow:hidden;position:relative}
+.desc.curta:after{content:"";position:absolute;left:0;right:0;bottom:0;height:1.6em;background:linear-gradient(transparent,#fff)}
+.mais{background:none;border:none;color:#16295a;font-weight:700;font-size:13px;margin-top:4px;cursor:pointer;padding:0}
+.pr{margin-top:12px;border-top:1px solid #eef0f5;padding-top:10px}
+.pr + .pr{margin-top:8px}
+.pr .lb{font-size:12.5px;font-weight:700;color:#16295a;margin-bottom:2px}
+.pr s{color:#9aa2b3;font-size:12.5px}
+.big{font-size:21px;font-weight:800;color:#16295a}
+.big span{font-size:13px;font-weight:600}
+.l2{font-size:13px;color:#3d4556;margin-top:2px}
+.sep{font-size:12px;color:#5d6780}
+.vids{margin:0 14px;background:#fff;border-radius:14px;padding:12px 14px;box-shadow:0 1px 4px #0000001a}
+.vids h3{font-size:13px;color:#5d6780;text-transform:uppercase;letter-spacing:.6px;margin-bottom:6px}
+.vids a{display:block;padding:7px 0;color:#c1121f;font-weight:700;text-decoration:none;font-size:14px}
+.val{font-size:12.5px;color:#5d6780;text-align:center;margin:16px 0 10px}
+.bw{display:block;margin:0 14px;background:#1fa855;color:#fff;border-radius:12px;text-align:center;padding:14px;font-weight:700;font-size:15px;text-decoration:none}
+.stars{text-align:center;font-size:12.5px;color:#5d6780;margin-top:12px}
+.stars b{color:#e8a200}
+.msg{padding:60px 20px;text-align:center;color:#5d6780}
+@media print{
+  body{background:#fff;font-size:12px}
+  .hd{background:#fff;color:#16295a;border-bottom:2px solid #16295a}
+  .ic{box-shadow:none;border:1px solid #ddd;break-inside:avoid}
+  .fotos{overflow:visible}.fotos img{height:180px;width:48%;}
+  .desc.curta{max-height:none}.desc.curta:after,.mais,.bw,.dots{display:none}
+  .wrap{max-width:none}
+}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"><div class="msg">Carregando seu orçamento…</div></div>
+<script src="../sistema/js/comum.js"></script>
+<script>
+(async () => {
+  const qs = new URLSearchParams(location.search);
+  const token = qs.get('t');
+  const app = document.getElementById('app');
+  if (!token) { app.innerHTML = '<div class="msg">Link inválido.</div>'; return; }
+  const { data: o, error } = await sb.rpc('orcamento_publico', { p_token: token, p_registrar: !qs.get('nv') });
+  if (error || !o) { app.innerHTML = '<div class="msg">Orçamento não encontrado. Fale com a gente pelo WhatsApp 😊</div>'; return; }
+
+  const nOp = o.opcoes.length;
+  const cartao = (op, i) => {
+    const fotos = [...(op.fotos || [])];
+    (op.linhas || []).forEach(l => (l.fotos_base || []).slice(0, 1).forEach(f => fotos.push(f)));
+    const specs = [op.conforto, op.suporte_peso && ('Suporte ' + op.suporte_peso), op.altura].filter(Boolean);
+    const precos = (op.linhas || []).map(l => {
+      const c = calcLinha(op, { ...l, base_nome: l.base }, o.arquiteto);
+      const rot = l.base ? 'Com ' + l.base.charAt(0).toLowerCase() + l.base.slice(1) : (op.linhas.length > 1 ? 'Só o colchão' : '');
+      return `<div class="pr">${rot ? `<div class="lb">${esc(rot)}</div>` : ''}
+        ${l.base && l.separado ? `<div class="sep">Colchão ${brl(c.colchao)} + base ${brl(c.base)}</div>` : ''}
+        ${c.de ? `<s>De ${brl(c.de)}</s>` : ''}
+        <div class="big">${brl(c.total)} <span>em até 18x de ${num(c.x18)}</span></div>
+        <div class="l2">10x de <b>${num(c.x10)}</b> · PIX <b>${brl(c.pix)}</b></div></div>`;
+    }).join('');
+    return `<div class="ic">
+      <div class="fotos" data-f="${i}">${nOp > 1 ? `<span class="olab">OPÇÃO ${i + 1}</span>` : ''}
+        ${fotos.length ? fotos.map(f => `<img src="${esc(f)}" alt="">`).join('') : '<div class="semfoto" style="width:100%"><div class="matt"></div></div>'}</div>
+      ${fotos.length > 1 ? `<div class="dots" data-d="${i}">${fotos.map((_, k) => `<i class="${k ? '' : 'on'}"></i>`).join('')}</div>` : ''}
+      <div class="ib"><h2>${esc(op.produto)}</h2><div class="m">${esc(medidaTxt(op.medida))}</div>
+        ${specs.length ? `<div class="specs">${specs.map(s => `<span>${esc(s)}</span>`).join('')}</div>` : ''}
+        ${op.descricao ? `<div class="desc curta" id="d${i}">${esc(op.descricao)}</div><button class="mais" data-m="${i}">ler mais</button>` : ''}
+        ${precos}
+      </div></div>`;
+  };
+
+  const zap = foneWA(o.whatsapp_loja || '');
+  app.innerHTML = `
+    <div class="hd"><div class="lg">RESTONIC<small>RIO PRETO</small></div>
+      <h1>Olá, ${esc(o.cliente)}!</h1>
+      <p>Orçamento nº ${o.numero}${o.atendente ? ' · atendido por ' + esc(o.atendente) : ''}${nOp > 1 ? `<br>${nOp} opções para vocês compararem com calma` : ''}</p></div>
+    <div class="items">${o.opcoes.map(cartao).join('')}</div>
+    ${o.videos.length ? `<div class="vids"><h3>Vídeos</h3>${o.videos.map(v => `<a href="${esc(v.url)}" target="_blank" rel="noopener">▶ ${esc(v.titulo)}</a>`).join('')}</div>` : ''}
+    ${o.validade ? `<div class="val">Orçamento válido até ${fmtData(o.validade)}</div>` : '<div class="val"></div>'}
+    ${zap ? `<a class="bw" href="https://wa.me/${zap}?text=${encodeURIComponent('Olá! Sobre o orçamento nº ' + o.numero + '…')}">💬 Falar com ${esc(o.atendente || 'a loja')} no WhatsApp</a>` : ''}
+    <div class="stars"><b>★★★★★</b> 160+ avaliações 5 estrelas no Google</div>`;
+
+  document.querySelectorAll('.mais').forEach(b => b.onclick = () => {
+    const d = document.getElementById('d' + b.dataset.m);
+    const curta = d.classList.toggle('curta'); b.textContent = curta ? 'ler mais' : 'ler menos';
+  });
+  document.querySelectorAll('.fotos').forEach(f => f.onscroll = () => {
+    const k = Math.round(f.scrollLeft / f.clientWidth);
+    const d = document.querySelector(`[data-d="${f.dataset.f}"]`);
+    if (d) [...d.children].forEach((x, j) => x.classList.toggle('on', j === k));
+  });
+  if (qs.get('print')) setTimeout(() => window.print(), 800);
+})();
+</script>
+</body>
+</html>
