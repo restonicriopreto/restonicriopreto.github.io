@@ -15,6 +15,10 @@ const medidaTxt = m => !m || m === 'Único' ? '' : (MEDIDAS[m] ? `${m} ${MEDIDAS
 const r9 = v => { v = Math.round(v * 100) / 100; return Math.ceil((v + 1) / 10) * 10 - 1; };
 const r0 = v => { v = Math.round(v * 100) / 100; return Math.ceil(v / 10) * 10; };
 const ajuste = (v, f, arred) => (v ? arred(v * f) : 0);
+// faixas de pagamento: 18x cheio; 12x −4%; 10x −5%; 6x −7%; 4x −8%; PIX (e débito/crédito 1x) −10%
+const FAIXAS = [{ k: '18x', n: 18, f: 1, rot: '18x' }, { k: '12x', n: 12, f: 0.96, rot: '12x' }, { k: '10x', n: 10, f: 0.95, rot: '10x' },
+  { k: '6x', n: 6, f: 0.93, rot: '6x' }, { k: '4x', n: 4, f: 0.92, rot: '4x' }, { k: 'pix', n: 1, f: 0.90, rot: 'PIX' }];
+const FX_PADRAO = ['18x', '10x', 'pix'];
 
 // calcula uma linha (colchão/produto + base opcional), cada parte com o seu arredondamento
 function calcLinha(opcao, linha, arquiteto) {
@@ -38,7 +42,8 @@ function calcLinha(opcao, linha, arquiteto) {
   const p10 = parte(0.95), pix = parte(0.90), gaveta = parte(0.85);
   return {
     colchao: c18, base: b18, extras: ex.map(e => ({ nome: e.nome, valor: e.v18 })), total, de: de > total ? de : null,
-    x18: Math.floor(total / 18), p10, x10: Math.floor(p10 / 10), pix, gaveta
+    x18: Math.floor(total / 18), p10, x10: Math.floor(p10 / 10), pix, gaveta,
+    faixas: FAIXAS.map(x => { const t = x.f === 1 ? total : parte(x.f); return { ...x, total: t, parcela: Math.floor(t / x.n) }; })
   };
 }
 

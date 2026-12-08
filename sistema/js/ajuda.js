@@ -26,6 +26,11 @@
         'Toque em <b>Abrir</b>, no lado direito do cliente.'] }
     ]},
     orc: { nome: 'Orçamento', qs: [
+      { p: 'Como escolho as formas de pagamento que vão para o cliente?', r: [
+        'Em <b>Opções para o cliente</b>, toque nas formas: <b>18x</b>, <b>12x</b> (−4%), <b>10x</b> (−5%), <b>6x</b> (−7%), <b>4x</b> (−8%) e <b>PIX</b> (−10%).',
+        'As marcadas vão na mensagem e no link do cliente; as outras ficam apagadas na tela, só para você ver.',
+        'O "De" sempre aparece quando o produto tem.'],
+        d: 'Débito e crédito em 1x têm o preço do PIX.' },
       { p: 'Como faço um orçamento novo?', r: [
         'No menu, toque em <b>+ Novo orçamento</b>.',
         'Preencha <b>Nome</b> e <b>WhatsApp</b>. Se o cliente já existe, o nome aparece sozinho.',

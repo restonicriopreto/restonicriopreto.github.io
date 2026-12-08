@@ -273,7 +273,7 @@ function novoOrc() {
   return {
     id: null, numero: null, token: null, data: hojeISO(), cliente_nome: '', chamar_de: '', telefone: '', cidade: '',
     interesse: null, padrao: null, comentarios: '', arquiteto: false, validade: somaDias(hojeISO(), dias),
-    video_ids: [], status: 'Pesquisando', retomar_em: null, pedido: '', opcoes: [], visualizacoes: 0
+    video_ids: [], faixas: [...FX_PADRAO], status: 'Pesquisando', retomar_em: null, pedido: '', opcoes: [], visualizacoes: 0
   };
 }
 
@@ -309,7 +309,7 @@ function desenharOrc() {
         </div>
       </div>
       <div class="card">
-        <h3>Opções para o cliente</h3>
+        <div class="row" style="flex-wrap:wrap"><h3 class="sp" style="margin:0">Opções para o cliente</h3><span class="small muted">Formas que vão para o cliente:</span><div class="chips" id="cFx">${FAIXAS.map(x => `<span class="chip ${(o.faixas || FX_PADRAO).includes(x.k) ? 'on' : ''}" data-k="${x.k}">${x.rot}</span>`).join('')}</div></div>
         <div class="busca"><input class="in" id="busca" placeholder="Digite o produto pra adicionar uma opção (ex.: sharon, michigan, travesseiro)…" autocomplete="off"><div class="drop hide" id="drop"></div></div>
         <div id="opcoes"></div>
       </div>
@@ -353,6 +353,9 @@ function desenharOrc() {
   $$('#cInt .chip').forEach(c => c.onclick = () => { o.interesse = c.dataset.v; $$('#cInt .chip').forEach(x => x.classList.toggle('on', x === c)); });
   $$('#cPad .chip').forEach(c => c.onclick = () => { o.padrao = c.dataset.v; $$('#cPad .chip').forEach(x => x.classList.toggle('on', x === c)); });
   $('#tArq').onclick = () => { o.arquiteto = !o.arquiteto; $('#tArq').classList.toggle('on', o.arquiteto); desenharOpcoes(); };
+  $$('#cFx .chip').forEach(c => c.onclick = () => { const k = c.dataset.k; let f = o.faixas || [...FX_PADRAO]; f = f.includes(k) ? f.filter(x => x !== k) : [...f, k];
+    if (!f.length) return toast('Deixe pelo menos uma forma de pagamento', true);
+    o.faixas = FAIXAS.map(x => x.k).filter(x => f.includes(x)); window.__sujo = true; c.classList.toggle('on', o.faixas.includes(k)); desenharOpcoes(); });
   $$('[data-vid]').forEach(c => c.onchange = () => { const v = Number(c.dataset.vid); o.video_ids = c.checked ? [...new Set([...o.video_ids, v])] : o.video_ids.filter(x => x !== v); });
   if (o.id) {
     $('#sSt').onchange = e => { o.status = e.target.value; $('#boxRet').classList.toggle('hide', o.status !== 'Adiou'); $('#boxPed').classList.toggle('hide', o.status !== 'Venda Efetuada'); };
@@ -502,9 +505,10 @@ function desenharOpcoes() {
           ${(l.base_id || ext.length) && l.separado ? `<div class="sep">${ehColchao ? 'Colchão' : esc(op.produto_nome)}: <b>${brl(c.colchao)}</b>${l.base_id ? ` · ${esc(l.base_nome)}: <b>${brl(c.base)}</b>` : ''}${c.extras.map(e => ` · ${esc(e.nome)}: <b>${brl(e.valor)}</b>`).join('')}</div>` : ''}
           <div class="prices">
             ${c.de ? `<div class="p de"><small>"De"</small><b>${brl(c.de)}</b></div>` : ''}
-            <div class="p main"><small>18x</small><b>${brl(c.total)}</b><i>18x de ${num(c.x18)}</i></div>
-            <div class="p"><small>10x (−5%)</small><b>${brl(c.p10)}</b><i>10x de ${num(c.x10)}</i></div>
-            <div class="p" data-pix data-v="${brl(c.pix)}" data-g="${brl(c.gaveta)}" style="user-select:none;cursor:default"><small>PIX (−10%)</small><b>${brl(c.pix)}</b></div>
+            ${c.faixas.map(x => { const off = (E.faixas || FX_PADRAO).includes(x.k) ? '' : ' off';
+              if (x.k === '18x') return `<div class="p main${off}"><small>18x</small><b>${brl(x.total)}</b><i>18x de ${num(x.parcela)}</i></div>`;
+              if (x.k === 'pix') return `<div class="p${off}" data-pix data-v="${brl(x.total)}" data-g="${brl(c.gaveta)}" style="user-select:none;cursor:default"><small>PIX (−10%)</small><b>${brl(x.total)}</b></div>`;
+              return `<div class="p${off}"><small>${x.rot} (−${Math.round((1 - x.f) * 100)}%)</small><b>${brl(x.total)}</b><i>${x.n}x de ${num(x.parcela)}</i></div>`; }).join('')}
           </div></div>`;
       }).join('')}
       ${op.medida && ehColchao ? `<button class="add" data-addl="${i}">+ outra base para este colchão</button>` : ''}
@@ -565,7 +569,9 @@ function textoOpcoes(o) {
     const med = op.medida === 'Único' ? '' : op.medida;
     const linhas = op.linhas.map(l => {
       const c = calcLinha(op, l, o.arquiteto);
-      const preco = `${c.de ? `De ${num(c.de)} por ` : ''}*${num(c.total)}* em 18x de ${num(c.x18)} · 10x de ${num(c.x10)} · *PIX ${num(c.pix)}*`;
+      const sel = c.faixas.filter(x => (o.faixas || FX_PADRAO).includes(x.k));
+      const partes = sel.map(x => x.k === '18x' ? `*${num(x.total)}* em 18x de ${num(x.parcela)}` : x.k === 'pix' ? `*PIX ${num(x.total)}*` : `${x.n}x de ${num(x.parcela)}`);
+      const preco = `${c.de ? `De ${num(c.de)} ${sel[0]?.k === '18x' ? 'por ' : '· '}` : ''}${partes.join(' · ')}`;
       const pecas = [l.base_nome, ...(l.extras || []).map(x => x.nome)].filter(Boolean);
       const sep = pecas.length && l.separado ? `\n(${[`${p?.tipo === 'colchao' ? 'colchão' : minus(op.produto_nome)} ${num(c.colchao)}`, l.base_nome ? `${minus(l.base_nome)} ${num(c.base)}` : '', ...c.extras.map(e => `${minus(e.nome)} ${num(e.valor)}`)].filter(Boolean).join(' + ')})` : '';
       const base = pecas.length ? '+ ' + pecas.map(minus).join(' + ') : (p?.tipo === 'colchao' ? 'só o colchão' : '');
@@ -618,7 +624,7 @@ async function salvarOrc(acao) {
     const fav = o.opcoes.flatMap(op => op.linhas.map(l => ({ op, l }))).find(x => x.l.favorita);
     const registro = {
       cliente_id, cliente_nome: o.cliente_nome.trim(), chamar_de: o.chamar_de, telefone: o.telefone, cidade: o.cidade,
-      interesse: o.interesse, padrao: o.padrao, comentarios: o.comentarios, arquiteto: o.arquiteto, validade: o.validade || null,
+      interesse: o.interesse, padrao: o.padrao, comentarios: o.comentarios, arquiteto: o.arquiteto, faixas: o.faixas || FX_PADRAO, validade: o.validade || null,
       video_ids: o.video_ids, status: o.status, retomar_em: o.retomar_em || null, pedido: o.pedido || null,
       toque2_feito: o.toque2_feito || null, toque3_feito: o.toque3_feito || null, toque4_feito: o.toque4_feito || null, toque5_feito: o.toque5_feito || null,
       valor_favorita: fav ? calcLinha(fav.op, fav.l, o.arquiteto).total : null
