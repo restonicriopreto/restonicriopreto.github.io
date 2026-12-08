@@ -136,7 +136,7 @@ document.addEventListener('input', e => { if (e.target.closest('#main')) window.
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape' || e.defaultPrevented) return;
   const modais = $$('.modal');
-  if (modais.length) { modais[modais.length - 1].remove(); return; }
+  if (modais.length) { const md = modais[modais.length - 1]; md.__fechar ? md.__fechar() : md.remove(); return; }
   const drop = $('#drop'); if (drop && !drop.classList.contains('hide')) { drop.classList.add('hide'); return; }
   if (!location.hash || location.hash === '#hoje') return;
   if (window.__sujo && !confirm('Voltar sem salvar o que você mudou?')) return;
@@ -708,9 +708,13 @@ function editarProduto(p0) {
     <div class="row" style="margin-top:18px"><button class="btn sp" id="pSalvar">Salvar produto</button><button class="btn sec" id="pCanc">Cancelar</button></div>
   </div>`;
   document.body.appendChild(m);
-  const fechar = () => m.remove();
+  // só sai sem salvar depois de confirmar (clicar fora da janela não fecha mais)
+  let mexeu = false;
+  m.addEventListener('input', () => mexeu = true); m.addEventListener('change', () => mexeu = true);
+  m.addEventListener('click', e => { if (e.target.closest('button, .tog, [data-rm], [data-cap]') && !e.target.closest('#fechar, #pCanc, #pSalvar')) mexeu = true; });
+  const fechar = () => { if (mexeu && !confirm('Sair sem salvar? O que você mudou neste produto vai se perder.')) return; m.remove(); };
+  m.__fechar = fechar;
   $('#fechar', m).onclick = fechar; $('#pCanc', m).onclick = fechar;
-  m.onclick = e => { if (e.target === m) fechar(); };
   $('#pAtivo', m).onclick = () => { p.ativo = !p.ativo; $('#pAtivo', m).classList.toggle('on', p.ativo); };
   // tabela de preços (medida × tecido)
   const lerNum = v => { v = String(v ?? '').trim(); if (!v) return null; return Number(v.replace(/R\$|\s|\./g, '').replace(',', '.')); };
@@ -773,19 +777,18 @@ function editarProduto(p0) {
       const { error: ed } = await sb.from('produto_precos').delete().eq('produto_id', id); if (ed) throw ed;
       const ins = precos.filter(x => x.preco_18x != null).map(x => ({ ...x, produto_id: id }));
       if (ins.length) { const { error } = await sb.from('produto_precos').insert(ins); if (error) throw error; }
-      toast('Produto salvo ✔'); fechar(); telaCatalogo();
+      toast('Produto salvo ✔'); m.remove(); telaCatalogo();
     } catch (e) { falhou(e); }
   };
 }
 
 // Importa várias fotos de uma vez: o nome do arquivo diz a qual produto pertence
 // (ex.: "SHARON.jpeg" -> Sharon; "MICHIGAN.jpeg" -> todos os Michigan)
-const FOTO_LINHA_TODA = ['MICHIGAN']; // arquivos que valem pra todos os produtos com esse nome
+const FOTO_LINHA_TODA = ['PILLOW TOP']; // arquivos que valem pra todos os produtos com esse nome
 const MAPA_FOTOS = {
   'HARWAY 25': ['HARWAY FIRME 25'], 'HARWAY LATEX': ['HARWAY LATEX POLIAMIDA 30'],
   'ECOPURE': ['STALLION ECOPURE TALALAY'], 'HIGH RESILIENCE': ['HIGH RES 22'], 'FIRM': ['FIRM 25 SUPERLASTIC'],
   'STRONG': ['STRONG 29 POSTURE'], 'STRONG EURO': ['STRONG EURO FIRME 29 POSTURE'],
-  'MASTER': ['MASTER AG SUPERLASTIC 28', 'MASTER ENSACADO 30 ICE', 'MASTER LATEX ENSACADO 30'],
   'BOX TRADICIONAL RESTONIC': ['BASE TRADICIONAL PÉ MADEIRA'], 'BICAMA RESTONIC': ['BICAMA BAIXA'], 'CAMA DE EMBUTIR': ['CAMA INVERTIDA EMBUTIR 45° CHUMBO (29CM)'],
   'TRIUMPH VISCO': ['TRIUMPH VISCO 30 HIGHCORE'],
   'PILLOW TOP': ['PILLOW TOP'], 'BABY SLEEP': ['BABYSAFE']
