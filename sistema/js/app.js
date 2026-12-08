@@ -602,8 +602,9 @@ async function telaCatalogo() {
   const render = () => {
     const q = FC.q.toLowerCase();
     const lst = S.produtos.filter(p => p.tipo === FC.tipo && (!FC.falta || (p.ativo && falta(p).length)) && (!q || (p.nome + ' ' + p.grupo).toLowerCase().includes(q)));
-    const grupos = [...new Set(lst.map(p => p.grupo || ''))];
-    $('#cat').innerHTML = grupos.map(g => `<h2>${esc(g || 'Outros')}</h2><div class="catgrid">${lst.filter(p => (p.grupo || '') === g).map(p => `
+    const chaveG = p => (p.fornecedor || 'Sem fornecedor') + ' · ' + (p.grupo || 'Outros');
+    const grupos = [...new Set(lst.map(chaveG))];
+    $('#cat').innerHTML = grupos.map(g => `<h2>${esc(g)}</h2><div class="catgrid">${lst.filter(p => chaveG(p) === g).map(p => `
       <div class="prod" data-id="${p.id}"><div class="ft">${p.fotos[0] ? `<img src="${esc(p.fotos[0])}">` : 'sem foto'}</div>
       <div class="pb"><b>${esc(p.nome)}</b><small>${ORDEM_MEDIDAS.filter(m => p.precos[m]).map(m => m === 'Único' ? brl(p.precos[m].preco_18x) : m.replace('Solt. Americano', 'S.Amer.')).join(' · ')}</small>
       ${!p.ativo ? '<div class="falta">INATIVO</div>' : (falta(p).length ? `<div class="falta">⚠️ Falta ${falta(p).join(' e ')}</div>` : '')}</div></div>`).join('')}</div>`).join('') || '<div class="vazio">Nada encontrado</div>';
@@ -613,7 +614,7 @@ async function telaCatalogo() {
   $('#fcq').oninput = e => { FC.q = e.target.value; render(); };
   $('#fFalta').onclick = () => { FC.falta = !FC.falta; $('#fFalta').classList.toggle('on', FC.falta); render(); };
   $('#bImpFotos').onchange = e => importarFotos([...e.target.files]);
-  $('#bNovoP').onclick = () => editarProduto({ id: null, tipo: FC.tipo, nome: '', grupo: '', fotos: [], video_ids: [], ativo: true, precos: {} });
+  $('#bNovoP').onclick = () => editarProduto({ id: null, tipo: FC.tipo, nome: '', grupo: '', fornecedor: '', fotos: [], video_ids: [], ativo: true, precos: {} });
   render();
 }
 async function recarregarProdutos() {
@@ -628,8 +629,10 @@ function editarProduto(p0) {
   m.className = 'modal';
   m.innerHTML = `<div class="painel">
     <div class="row"><h1 style="margin:0">${p.id ? 'Editar produto' : 'Novo produto'}</h1><span class="sp"></span><button class="x" id="fechar">×</button></div>
-    <div class="grid" style="grid-template-columns:2fr 1fr;margin-top:12px">
+    <div class="grid" style="grid-template-columns:2fr 1fr 1fr;margin-top:12px">
       <div><label class="l">Nome que aparece pro cliente</label><input class="in" id="pNome" value="${esc(p.nome)}"></div>
+      <div><label class="l">Fornecedor *</label><input class="in" id="pForn" list="lForn" value="${esc(p.fornecedor || '')}" placeholder="Restonic, Sergio…">
+        <datalist id="lForn">${[...new Set(S.produtos.map(x => x.fornecedor).filter(Boolean))].map(f => `<option value="${esc(f)}">`).join('')}</datalist></div>
       <div><label class="l">Grupo</label><input class="in" id="pGrupo" value="${esc(p.grupo || '')}"></div>
     </div>
     ${p.nome_lista ? `<p class="small muted" style="margin-top:4px">Na Lista de Preços: ${esc(p.nome_lista)}</p>` : ''}
@@ -679,11 +682,12 @@ function editarProduto(p0) {
 
   $('#pSalvar', m).onclick = async () => {
     const reg = {
-      tipo: p.tipo, nome: $('#pNome', m).value.trim(), grupo: $('#pGrupo', m).value.trim(),
+      tipo: p.tipo, nome: $('#pNome', m).value.trim(), grupo: $('#pGrupo', m).value.trim(), fornecedor: $('#pForn', m).value.trim(),
       conforto: $('#pConf', m)?.value.trim() || null, suporte_peso: $('#pSup', m)?.value.trim() || null, altura: $('#pAlt', m)?.value.trim() || null,
       descricao: $('#pDesc', m).value.trim() || null, fotos: p.fotos, video_ids: p.video_ids, ativo: p.ativo
     };
     if (!reg.nome) return toast('Falta o nome', true);
+    if (!reg.fornecedor) return toast('Falta o fornecedor', true);
     const lerNum = v => { v = String(v).trim(); if (!v) return null; return Number(v.replace(/R\$|\s|\./g, '').replace(',', '.')); };
     const precos = meds.map(md => ({ medida: md, preco_18x: lerNum($(`[data-p18="${md}"]`, m).value), preco_de: p.tipo === 'colchao' ? lerNum($(`[data-pde="${md}"]`, m).value) : null }));
     if (precos.some(x => x.preco_18x != null && isNaN(x.preco_18x))) return toast('Algum preço está inválido', true);
