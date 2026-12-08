@@ -431,20 +431,27 @@ async function lerEspelho(file) {
   pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
   const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
   let txt = '', estrela = false;
-  for (let p = 1; p <= pdf.numPages; p++) { const tc = await (await pdf.getPage(p)).getTextContent(); tc.items.forEach(i => { if (i.str.trim() === '*') estrela = true; txt += i.str + (i.hasEOL ? '\n' : ' '); }); txt += '\n'; }
+  for (let p = 1; p <= pdf.numPages; p++) {
+    // o PDF da fábrica vem embaralhado: remonta as linhas pela posição na página
+    const pe = (await (await pdf.getPage(p)).getTextContent()).items.filter(i => i.str.trim());
+    if (pe.some(i => i.str.trim() === '*')) estrela = true;
+    const lin = [];
+    pe.forEach(i => { const l = lin.find(l => Math.abs(l.y - i.transform[5]) < 3); if (l) l.it.push(i); else lin.push({ y: i.transform[5], it: [i] }); });
+    lin.sort((a, b) => b.y - a.y).forEach(l => txt += l.it.sort((a, b) => a.transform[4] - b.transform[4]).map(i => i.str.trim()).join(' ') + '\n');
+  }
   const num = s => Number(String(s).replace(/\./g, '').replace(',', '.'));
   const itens = [];
-  const re = /(\d{2}\.\d{3}\.\d{2}\.\d{2}-\d{2})\s+([\s\S]*?)\s(\d+,\d+)\s*UN([\s\S]*?)(?=\d{2}\.\d{3}\.\d{2}\.\d{2}-\d{2}|Valor Produtos|$)/g;
-  let mm; while ((mm = re.exec(txt))) {
+  for (const ln of txt.split('\n')) {
+    const mm = ln.match(/(\d{2}\.\d{3}\.\d{2}\.\d{2}-\d{2})\s+(.*?)\s(\d+,\d+)\s+UN\s+(.*)$/); if (!mm) continue;
     const vals = (mm[4].match(/\d{1,3}(?:\.\d{3})*,\d{2}/g) || []).map(num);
     itens.push({ codigo: mm[1].replace(/\D/g, ''), desc: mm[2].replace(/\s+/g, ' ').trim(), qtd: num(mm[3]), unit: vals.length >= 3 ? vals[vals.length - 3] : null });
   }
-  return { numero: (txt.match(/PEDIDO NR\.*:\s*0*(\d+)/) || [])[1] || '', verificador: (txt.match(/Verificador:\s*(\d+)/) || [])[1] || '', estrela, itens, txt };
+  return { numero: (txt.match(/PEDIDO NR\.*:\s*0*(\d+)/) || [])[1] || '', verificador: (txt.match(/Verificador:\s*(\d+)/) || [])[1] || '', ref: (txt.match(/PEDIDO CLIENTE:\s*(\d+)/) || [])[1] || '', estrela, itens, txt };
 }
 
 function conferirEspelho(c, its, E) {
   const refs = String(c.ref_loja || '').split('/').filter(Boolean);
-  const refOk = !refs.length || refs.some(r => new RegExp('\\b0*' + Number(r) + '\\b').test(E.txt));
+  const refOk = !refs.length || refs.some(r => E.ref ? Number(E.ref) === Number(r) : new RegExp('\\b0*' + Number(r) + '\\b').test(E.txt));
   const usados = new Set();
   const linhas = its.map(i => {
     const cod = String(custoDe(i.produto_id, i.medida)?.codigo_fornecedor || '').replace(/\D/g, '');
