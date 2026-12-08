@@ -20,13 +20,15 @@ const ajuste = (v, f, arred) => (v ? arred(v * f) : 0);
 function calcLinha(opcao, linha, arquiteto) {
   const temBase = !!(linha && linha.base_nome);
   const ac = arquiteto ? 1.11 : 1;
-  const c18 = arquiteto ? ajuste(Number(opcao.preco_18x), ac, r9) : Number(opcao.preco_18x || 0);
-  const cDe = arquiteto ? ajuste(Number(opcao.preco_de || opcao.preco_18x), ac, r9) : Number(opcao.preco_de || opcao.preco_18x || 0);
+  // colchão/acessório terminam em 9; base/cama (preço terminado em 0) arredonda pra 0
+  const rc = Number(opcao.preco_18x) % 10 === 0 ? r0 : r9;
+  const c18 = arquiteto ? ajuste(Number(opcao.preco_18x), ac, rc) : Number(opcao.preco_18x || 0);
+  const cDe = arquiteto ? ajuste(Number(opcao.preco_de || opcao.preco_18x), ac, rc) : Number(opcao.preco_de || opcao.preco_18x || 0);
   const b18 = !temBase ? 0 : (arquiteto ? ajuste(Number(linha.preco_base_18x), ac, r0) : Number(linha.preco_base_18x || 0));
   const bDe = !temBase ? 0 : (arquiteto ? ajuste(Number(linha.preco_base_de || linha.preco_base_18x), ac, r0) : Number(linha.preco_base_de || linha.preco_base_18x || 0));
   const total = c18 + b18;
   const de = cDe + bDe;
-  const parte = f => ajuste(c18, f, r9) + ajuste(b18, f, r0);
+  const parte = f => ajuste(c18, f, rc) + ajuste(b18, f, r0);
   const p10 = parte(0.95), pix = parte(0.90), gaveta = parte(0.85);
   return {
     colchao: c18, base: b18, total, de: de > total ? de : null,
