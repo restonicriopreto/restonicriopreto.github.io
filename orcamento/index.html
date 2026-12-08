@@ -67,7 +67,7 @@ body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;back
 </head>
 <body>
 <div class="wrap" id="app"><div class="msg">Carregando seu orçamento…</div></div>
-<script src="../sistema/js/comum.js?v=12"></script>
+<script src="../sistema/js/comum.js?v=21"></script>
 <script>
 (async () => {
   const qs = new URLSearchParams(location.search);
@@ -91,8 +91,9 @@ body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;back
       return `<div class="pr">${rot ? `<div class="lb">${esc(rot)}</div>` : ''}
         ${pecas.length && l.separado ? `<div class="sep">${esc(sep)}</div>` : ''}
         ${c.de ? `<s>De ${brl(c.de)}</s>` : ''}
-        <div class="big">${brl(c.total)} <span>em até 18x de ${num(c.x18)}</span></div>
-        <div class="l2">10x de <b>${num(c.x10)}</b> · PIX <b>${brl(c.pix)}</b></div></div>`;
+        ${(() => { const sel = c.faixas.filter(x => (o.faixas || FX_PADRAO).includes(x.k)), t = sel[0] || c.faixas[0];
+          return `<div class="big">${brl(t.total)} <span>${t.k === 'pix' ? 'no PIX' : `em até ${t.n}x de ${num(t.parcela)}`}</span></div>
+        ${sel.length > 1 ? `<div class="l2">${sel.slice(1).map(x => x.k === 'pix' ? `PIX <b>${brl(x.total)}</b>` : `${x.n}x de <b>${num(x.parcela)}</b>`).join(' · ')}</div>` : ''}`; })()}</div>`;
     }).join('');
     return `<div class="ic">
       <div class="fotos" data-f="${i}">${nOp > 1 ? `<span class="olab">OPÇÃO ${i + 1}</span>` : ''}
