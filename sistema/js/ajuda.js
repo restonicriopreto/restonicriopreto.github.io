@@ -102,7 +102,7 @@
         'No menu, toque em <b>Compras</b>. A aba <b>A comprar</b> mostra os itens das vendas marcados "Pedir ao fornecedor", separados por fornecedor.',
         'Deixe marcados os itens que vão no pedido e toque em <b>Fazer pedido com os marcados</b>.',
         'Digite o <b>nº do pedido da fábrica</b> e confira o custo de cada item (vem da tabela).',
-        'Escolha o pagamento: <b>Antecipado</b>, <b>Faturado</b> ou <b>Parcelado</b>, e confira os vencimentos.',
+        'Escolha o pagamento: <b>Antecipado</b> (as contas saem na hora, 2 dias depois), <b>A prazo</b> (os vencimentos vêm da nota) ou <b>Paga na retirada</b> (Sergio, sem nota).',
         'Toque em <b>✔ Registrar pedido</b>.'],
         d: 'O nº do pedido da fábrica é o que liga o pedido à nota fiscal quando ela chegar.' },
       { p: 'Para que serve o "+ LR 25%"?', r: [
@@ -117,7 +117,8 @@
       { p: 'Chegou mercadoria. O que faço?', r: [
         'Abra o pedido em <b>Pedidos feitos</b>.',
         'Marque os itens que chegaram, confira a data e toque em <b>Marcar chegada dos marcados</b>.',
-        'Item de venda fica "Chegou" na venda; item de estoque entra no saldo da loja.'] },
+        'Item de venda fica "Chegou" na venda; item de estoque entra no saldo da loja.',
+        'Pedido pago na retirada (sem nota): ao confirmar a chegada, a conta do fornecedor é criada com vencimento no dia.'] },
       { p: 'Como o sistema calcula a previsão de chegada?', r: [
         'Orbhes e Ultraflex: pedido pago até sexta 13h entra na produção, que leva de 1 a 2 semanas.',
         'Depois, o que é faturado até segunda 11h chega na quarta.',
