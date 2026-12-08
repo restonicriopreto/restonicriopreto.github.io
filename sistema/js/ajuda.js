@@ -161,6 +161,17 @@
         'As contas desse mês ficam travadas: não dá para criar, mudar ou excluir (só marcar como paga).',
         'Assim o DRE do mês não muda depois de pronto.'] }
     ]},
+    dre: { nome: 'DRE', qs: [
+      { p: 'De onde vêm os números do DRE?', r: [
+        '<b>Faturamento</b> e <b>CMV</b> (custo cheio dos produtos) vêm das vendas do mês.',
+        'As despesas vêm de <b>Contas a pagar</b>, pelo "mês da despesa" de cada conta. As compras de produto não entram, porque o CMV já conta o custo.',
+        '<b>Desp. Antecipação</b> são as taxas de cartão das vendas do mês.',
+        'Imposto lançado entra no mês anterior ao do vencimento (DAS, DARE…).'],
+        d: 'Conta sem uma categoria conhecida aparece em "Outros / a classificar".' },
+      { p: 'Como fecho o mês?', r: [
+        'Confira o DRE do mês.',
+        'Em <b>Contas a pagar</b>, toque em <b>🔒 Fechar mês</b>. O mês ganha um 🔒 no DRE e as contas dele ficam travadas.'] }
+    ]},
     oport: { nome: 'Oportunidades', qs: [
       { p: 'Como acho um orçamento?', r: [
         'Digite no <b>Buscar</b> o cliente, o nº, a cidade ou o produto.',
@@ -268,6 +279,7 @@
     if (h === '#vendas' || h.startsWith('#venda/')) return 'vendas';
     if (h === '#compras' || h.startsWith('#compra/')) return 'compras';
     if (h === '#pagar') return 'pagar';
+    if (h === '#dre') return 'dre';
     return { '#oportunidades': 'oport', '#catalogo': 'cat', '#ajustes': 'aj' }[h] || 'hoje';
   };
 

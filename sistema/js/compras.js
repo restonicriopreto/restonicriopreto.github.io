@@ -329,7 +329,8 @@ function editarConta(p, cats, fechados) {
     if (novo) {
       const n = Math.max(1, parseInt(P.nParc) || 1);
       const linhas = Array.from({ length: n }, (_, k) => { const d = new Date(P.vencimento + 'T12:00:00'); d.setMonth(d.getMonth() + k); const v = d.toISOString().slice(0, 10);
-        return { ...base, vencimento: v, competencia: v.slice(0, 7) + '-01', parcela: n > 1 ? k + 1 : null, de: n > 1 ? n : null, pago_em: k === 0 ? base.pago_em : null }; });
+        const cp = new Date(v.slice(0, 7) + '-15T12:00:00'); if (P.categoria === 'Impostos') cp.setMonth(cp.getMonth() - 1);
+        return { ...base, vencimento: v, competencia: cp.toISOString().slice(0, 7) + '-01', parcela: n > 1 ? k + 1 : null, de: n > 1 ? n : null, pago_em: k === 0 ? base.pago_em : null }; });
       ({ error } = await sb.from('pagar').insert(linhas));
     } else if (trav) ({ error } = await sb.from('pagar').update({ conta: base.conta, pago_em: base.pago_em }).eq('id', p.id));
     else ({ error } = await sb.from('pagar').update({ ...base, vencimento: P.vencimento, competencia: (P.competencia || P.vencimento.slice(0, 7)).slice(0, 7) + '-01' }).eq('id', p.id));
