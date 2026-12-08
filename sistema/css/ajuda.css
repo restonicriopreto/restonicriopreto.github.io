@@ -1,0 +1,20 @@
+/* Ajuda: bolinha no canto inferior direito */
+.aj-bolha{position:fixed;right:18px;bottom:18px;width:52px;height:52px;border-radius:50%;border:none;background:var(--azul);color:#fff;font-size:24px;font-weight:800;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 18px #16295a66;z-index:61}
+.aj-bolha:hover{background:var(--azul2)}
+.aj-painel{position:fixed;right:18px;bottom:82px;width:340px;max-width:calc(100vw - 24px);max-height:calc(100vh - 110px);background:#fff;border-radius:14px;box-shadow:0 10px 34px #0003;overflow:hidden;z-index:60;display:flex;flex-direction:column}
+.aj-cab{background:var(--azul);color:#fff;padding:12px 14px;display:flex;align-items:center;justify-content:space-between}
+.aj-cab b{font-size:15px}
+.aj-cab button{background:none;border:none;color:#fff;font-size:20px;opacity:.8;line-height:1}
+.aj-corpo{padding:10px 12px 14px;overflow:auto}
+.aj-sec{font-size:10.5px;text-transform:uppercase;letter-spacing:.8px;color:var(--cinza);margin:6px 2px;font-weight:700}
+.aj-q{border:1px solid var(--borda);border-radius:9px;padding:9px 11px;margin-bottom:6px;font-size:13.5px;display:flex;justify-content:space-between;gap:8px;cursor:pointer}
+.aj-q:after{content:"›";color:var(--cinza)}
+.aj-q:hover{border-color:var(--azul2);background:#f7f9fd}
+.aj-outros{display:flex;flex-wrap:wrap;gap:5px}
+.aj-outros span{background:var(--fundo);border-radius:12px;padding:5px 11px;font-size:12.5px;color:var(--azul2);font-weight:600;cursor:pointer}
+.aj-volta{font-size:12.5px;color:var(--azul2);font-weight:600;margin-bottom:8px;cursor:pointer}
+.aj-tit{font-weight:700;font-size:14.5px;margin-bottom:10px}
+.aj-corpo ol{padding-left:20px;font-size:13.5px;line-height:1.5}
+.aj-corpo li{margin-bottom:6px}
+.aj-dica{background:#fff7e6;border-radius:8px;padding:8px 10px;font-size:12.5px;margin-top:8px}
+@media print{.aj-bolha,.aj-painel{display:none!important}}
