@@ -124,6 +124,8 @@ function moldura(ativo, conteudo) {
         <a href="#novo" class="${ativo === 'novo' ? 'on' : ''}">+ Novo orçamento</a>
         <a href="#oportunidades" class="${ativo === 'oport' ? 'on' : ''}">Oportunidades</a>
         <a href="#vendas" class="${ativo === 'vendas' ? 'on' : ''}">Vendas</a>
+        <a href="#compras" class="${ativo === 'compras' ? 'on' : ''}">Compras</a>
+        <a href="#pagar" class="${ativo === 'pagar' ? 'on' : ''}">Contas a pagar</a>
         <a href="#catalogo" class="${ativo === 'cat' ? 'on' : ''}" title="Produtos sem foto ou descrição">Catálogo ${contaFaltando() ? `<span class="badge">⚠️ ${contaFaltando()}</span>` : ''}</a>
         <a href="#ajustes" class="${ativo === 'aj' ? 'on' : ''}">Ajustes</a>
       </nav>
@@ -162,6 +164,9 @@ async function rotear() {
     if (h === '#novo') return telaOrcamento(null);
     if (h === '#vendas') return telaVendas();
     if (h.startsWith('#venda/')) return telaVenda(Number(h.split('/')[1]));
+    if (h === '#compras') return telaCompras();
+    if (h.startsWith('#compra/')) return telaCompra(Number(h.split('/')[1]));
+    if (h === '#pagar') return telaPagar();
     if (h === '#oportunidades') return telaOportunidades();
     if (h === '#catalogo') return telaCatalogo();
     if (h === '#ajustes') return telaAjustes();

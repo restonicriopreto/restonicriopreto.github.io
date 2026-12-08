@@ -78,7 +78,7 @@
         'Complete CPF, endereço e e-mail, escolha o pagamento e toque em <b>✔ Confirmar venda</b>.'],
         d: 'O número do pedido é gerado sozinho, em sequência. A oportunidade vira "Venda Efetuada".' },
       { p: 'Os valores mudam com o pagamento?', r: [
-        'Sim: 18x é o preço de tabela; cartão até 10x tem −5%; PIX e dinheiro −10%.',
+        'Sim: 18x é o preço de tabela; 12x −4%; 10x −5%; 6x −7%; 4x −8%.', 'PIX, dinheiro, débito e crédito em 1x: −10%.',
         'Se você digitar um valor à mão, ele fica como você digitou.'] },
       { p: 'Como funciona o "a prazo"?', r: [
         'Escolha <b>A prazo</b>, o número de parcelas e o intervalo em dias.',
@@ -87,8 +87,8 @@
         'Abra a venda (menu <b>Vendas</b>).',
         'Em <b>Documentos</b>, toque em <b>🧾 Pedido</b> e imprima.'] },
       { p: 'O item chegou do fornecedor. O que faço?', r: [
-        'Abra a venda e toque em <b>Marcar que chegou</b> no item.',
-        'Quando a entrada de nota estiver pronta, isso vai acontecer sozinho.'] },
+        'Abra o pedido em <b>Compras › Pedidos feitos</b>, marque os itens e toque em <b>Marcar chegada dos marcados</b>.',
+        'A venda fica com o item "Chegou" sozinha. (Também dá para marcar direto na venda.)'] },
       { p: 'Como registro a entrega?', r: [
         'Abra a venda e preencha <b>Entregue em</b>.',
         'A venda sai de "Em andamento" e vai para "Entregues".'] },
@@ -96,6 +96,51 @@
         '<b>A chegar</b>: tem item pedido ao fornecedor que ainda não chegou.',
         '<b>A entregar</b>: está tudo na loja, falta entregar ao cliente.',
         '<b>Entregues</b>: já foi entregue.'] }
+    ]},
+    compras: { nome: 'Compras', qs: [
+      { p: 'Como faço o pedido à fábrica?', r: [
+        'No menu, toque em <b>Compras</b>. A aba <b>A comprar</b> mostra os itens das vendas marcados "Pedir ao fornecedor", separados por fornecedor.',
+        'Deixe marcados os itens que vão no pedido e toque em <b>Fazer pedido com os marcados</b>.',
+        'Digite o <b>nº do pedido da fábrica</b> e confira o custo de cada item (vem da tabela).',
+        'Escolha o pagamento: <b>Antecipado</b>, <b>Faturado</b> ou <b>Parcelado</b>, e confira os vencimentos.',
+        'Toque em <b>✔ Registrar pedido</b>.'],
+        d: 'O nº do pedido da fábrica é o que liga o pedido à nota fiscal quando ela chegar.' },
+      { p: 'Para que serve o "+ LR 25%"?', r: [
+        'A nota da fábrica vem com 75% do valor do produto; os outros 25% são pagos à <b>LR Móveis</b>.',
+        'O sistema cria as duas contas sozinho, com o mesmo vencimento: uma da fábrica e outra da LR Móveis.',
+        'O custo real do produto (nota ÷ 0,75) vai para o CMV da venda.'],
+        d: 'Bases e camas design não têm LR. Master e bases são faturados pela Ultraflex.' },
+      { p: 'Quero comprar para deixar no estoque. Como faço?', r: [
+        'Em <b>Compras</b>, toque em <b>+ Pedido para estoque</b>.',
+        'Digite o nome do produto, escolha a medida e toque em <b>+ Adicionar</b>.',
+        'Preencha o pedido e registre.'] },
+      { p: 'Chegou mercadoria. O que faço?', r: [
+        'Abra o pedido em <b>Pedidos feitos</b>.',
+        'Marque os itens que chegaram, confira a data e toque em <b>Marcar chegada dos marcados</b>.',
+        'Item de venda fica "Chegou" na venda; item de estoque entra no saldo da loja.'] },
+      { p: 'Como o sistema calcula a previsão de chegada?', r: [
+        'Orbhes e Ultraflex: pedido pago até sexta 13h entra na produção, que leva de 1 a 2 semanas.',
+        'Depois, o que é faturado até segunda 11h chega na quarta.',
+        'A previsão aparece como "de … a …" e pode ser mudada no pedido.'] }
+    ]},
+    pagar: { nome: 'Contas a pagar', qs: [
+      { p: 'Como lanço uma conta?', r: [
+        'No menu, toque em <b>Contas a pagar</b> e depois em <b>+ Conta</b>.',
+        'Preencha fornecedor, valor, descrição e <b>categoria</b> (obrigatória).',
+        'Se for parcelada (ex.: nota em 3x), coloque o número de parcelas: o sistema cria uma conta por mês.',
+        'Toque em <b>Salvar</b>.'],
+        d: 'Contas dos pedidos à fábrica entram sozinhas quando o pedido é registrado.' },
+      { p: 'Como marco que paguei?', r: [
+        'Toque em <b>Paguei</b> na linha da conta. A data de hoje é usada.',
+        'Para outra data ou conta bancária, toque na linha e preencha <b>Pago em</b>.'] },
+      { p: 'Como funcionam as despesas fixas?', r: [
+        'Toque em <b>Despesas fixas</b> e cadastre aluguel, água, luz, contador etc., com o dia do vencimento.',
+        'Todo mês o sistema lança essas contas sozinho (mês atual e o próximo).',
+        'Se o valor do mês for diferente (ex.: conta de luz), abra a conta do mês e ajuste.'] },
+      { p: 'O que é "Fechar mês"?', r: [
+        'Depois que o mês foi conferido, toque em <b>🔒 Fechar mês</b> e escolha o mês.',
+        'As contas desse mês ficam travadas: não dá para criar, mudar ou excluir (só marcar como paga).',
+        'Assim o DRE do mês não muda depois de pronto.'] }
     ]},
     oport: { nome: 'Oportunidades', qs: [
       { p: 'Como acho um orçamento?', r: [
@@ -202,6 +247,8 @@
     const h = location.hash || '#hoje';
     if (h === '#novo' || h.startsWith('#orc/')) return 'orc';
     if (h === '#vendas' || h.startsWith('#venda/')) return 'vendas';
+    if (h === '#compras' || h.startsWith('#compra/')) return 'compras';
+    if (h === '#pagar') return 'pagar';
     return { '#oportunidades': 'oport', '#catalogo': 'cat', '#ajustes': 'aj' }[h] || 'hoje';
   };
 

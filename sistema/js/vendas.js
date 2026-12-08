@@ -3,10 +3,15 @@ const FORMAS = { pix: 'PIX', dinheiro: 'Dinheiro', cartao: 'Cartão', a_prazo: '
 const TIPO_TXT = { colchao: 'Colchão', base: 'Base/cama', acessorio: 'Acessório' };
 const arred = (v, base) => (Number(base) % 10 === 0 ? r0 : r9)(v);
 
-// fator de preço pela forma de pagamento (18x = tabela; 10x −5%; PIX/dinheiro/débito −10%)
+// fator de preço pela forma de pagamento: 18x = tabela; 12x −4%; 10x −5%; 6x −7%; 4x −8%; PIX/dinheiro/débito/crédito 1x −10%
 function fatorForma(forma, parcelas, debito) {
-  if (forma === 'pix' || forma === 'dinheiro' || (forma === 'cartao' && debito)) return 0.90;
-  if (forma === 'cartao' && Number(parcelas) <= 10) return 0.95;
+  const n = Number(parcelas) || 1;
+  if (forma === 'pix' || forma === 'dinheiro' || (forma === 'cartao' && (debito || n <= 1))) return 0.90;
+  if (forma !== 'cartao') return 1;
+  if (n <= 4) return 0.92;
+  if (n <= 6) return 0.93;
+  if (n <= 10) return 0.95;
+  if (n <= 12) return 0.96;
   return 1;
 }
 
@@ -116,7 +121,7 @@ async function fecharVenda(o) {
           <div><label class="l">Conta</label><input class="in" data-v="conta" value="${esc(V.conta)}"></div>
           <div><label class="l">Vendedor</label><input class="in" data-v="vendedor" value="${esc(V.vendedor)}"></div>
          </div>
-         <p class="small muted" style="margin-top:8px">Os valores dos itens seguem a política: 18x · 10x −5% · PIX/dinheiro/débito −10%. Se mudar um valor à mão, ele fica como você digitou.</p>
+         <p class="small muted" style="margin-top:8px">Os valores seguem a política: 18x · 12x −4% · 10x −5% · 6x −7% · 4x −8% · PIX/dinheiro/débito/crédito 1x −10%. Se mudar um valor à mão, ele fica como você digitou.</p>
         </div>
         <div class="card"><h3>Entrega</h3>
          <label class="l">Entrega prevista</label><input type="date" class="in" data-v="entrega_prevista" value="${V.entrega_prevista}">

@@ -1,0 +1,376 @@
+// ===== Restonic Rio Preto – Compras (pedido à fábrica) e Contas a pagar =====
+const PAGTO_COMPRA = { antecipado: 'Antecipado (PIX)', faturado: 'Faturado (boleto)', parcelado: 'Parcelado' };
+const FABRICA = ['Orbhes', 'Ultraflex'];
+const numBR = s => { const v = Number(String(s ?? '').replace(/\s|R\$/g, '').replace(/\./g, '').replace(',', '.')); return isNaN(v) ? 0 : v; };
+const brl2 = v => (v == null || isNaN(v)) ? '' : 'R$ ' + Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+// custos da tabela (aba CUSTOS): produto_id|medida -> { custo_nota, faturador, espelho_lr }
+async function carregarCustos(forcar) {
+  if (S.custos && !forcar) return S.custos;
+  const { data, error } = await sb.from('produto_custos').select('*');
+  if (error) throw error;
+  S.custos = {}; (data || []).forEach(c => S.custos[c.produto_id + '|' + c.medida] = c);
+  return S.custos;
+}
+const custoDe = (pid, med) => (S.custos || {})[pid + '|' + med] || null;
+const fornecedorDe = (pid, med) => custoDe(pid, med)?.faturador || produto(pid)?.fornecedor || 'Sem fornecedor';
+const realDe = c => c ? Math.round((c.espelho_lr ? c.custo_nota / 0.75 : c.custo_nota) * 100) / 100 : null;
+
+// Orbhes/Ultraflex: pedido até sexta 13h entra na produção (1 a 2 semanas); faturou até segunda 11h, chega na quarta
+function previsaoFabrica(iso) {
+  const d = new Date(iso + 'T12:00:00'), dow = d.getDay();
+  const sexta = somaDias(iso, (5 - dow + 7) % 7);
+  return { de: somaDias(sexta, 12), ate: somaDias(sexta, 19) };
+}
+
+// ================= COMPRAS =================
+const FCP = { aba: 'comprar', f: 'chegar' };
+async function telaCompras() {
+  const main = moldura('compras', `<h1>Compras</h1>
+    <div class="filtros"><div class="chips" id="cAba"><span class="chip ${FCP.aba === 'comprar' ? 'on' : ''}" data-a="comprar">A comprar</span><span class="chip ${FCP.aba === 'pedidos' ? 'on' : ''}" data-a="pedidos">Pedidos feitos</span></div>
+    <span class="sp"></span><button class="btn sec" id="cNovo">+ Pedido para estoque</button></div><div id="cCorpo"><p class="muted">Carregando…</p></div>`);
+  $$('#cAba .chip').forEach(c => c.onclick = () => { FCP.aba = c.dataset.a; telaCompras(); });
+  $('#cNovo').onclick = () => novaCompra(null, []);
+  try { await carregarCustos(); } catch (e) { return falhou(e); }
+  if (FCP.aba === 'comprar') return abaComprar();
+  return abaPedidos();
+}
+
+async function abaComprar() {
+  const { data, error } = await sb.from('venda_itens').select('*, vendas(id, numero, cliente_nome, data), compra_itens(id)').eq('origem', 'pedido').is('chegou_em', null).order('id');
+  if (error) return falhou(error);
+  const its = (data || []).filter(i => !(i.compra_itens || []).length);
+  if (!its.length) { $('#cCorpo').innerHTML = '<div class="vazio">Nada para comprar. Os itens marcados "Pedir ao fornecedor" nas vendas aparecem aqui.</div>'; return; }
+  const grupos = {};
+  its.forEach(i => (grupos[fornecedorDe(i.produto_id, i.medida)] = grupos[fornecedorDe(i.produto_id, i.medida)] || []).push(i));
+  $('#cCorpo').innerHTML = Object.entries(grupos).map(([f, l]) => `<div class="card" data-forn="${esc(f)}">
+    <div class="row"><h3 style="margin:0" class="sp">${esc(f)} <span class="muted small">· ${l.length} ${l.length > 1 ? 'itens' : 'item'}</span></h3><button class="btn peq" data-fazer>Fazer pedido com os marcados</button></div>
+    <table class="t" style="box-shadow:none;margin-top:8px"><tr><th></th><th>Item</th><th>Venda</th><th>Vendido em</th><th style="text-align:right">Custo da nota</th></tr>
+    ${l.map(i => { const c = custoDe(i.produto_id, i.medida); return `<tr><td><input type="checkbox" data-it="${i.id}" checked></td>
+      <td><b>${esc(i.descricao)}</b> ${i.qtd > 1 ? '× ' + i.qtd : ''}<div class="small muted">${esc(medidaTxt(i.medida) || '')}${i.tecido ? ' · ' + esc(i.tecido) : ''}${i.obs ? ' · ' + esc(i.obs) : ''}</div></td>
+      <td><a href="#venda/${i.vendas?.id}">nº ${i.vendas?.numero}</a> · ${esc(i.vendas?.cliente_nome || '')}</td><td>${fmtData(i.vendas?.data)}</td>
+      <td style="text-align:right">${c ? brl2(c.custo_nota * i.qtd) : '<span class="vtag a">sem custo</span>'}</td></tr>`; }).join('')}</table></div>`).join('');
+  $$('[data-forn]').forEach(card => $('[data-fazer]', card).onclick = () => {
+    const ids = $$('[data-it]:checked', card).map(x => Number(x.dataset.it));
+    if (!ids.length) return toast('Marque pelo menos um item', true);
+    novaCompra(card.dataset.forn, its.filter(i => ids.includes(i.id)));
+  });
+}
+
+function situacaoCompra(c) {
+  const l = c.compra_itens || [];
+  if (l.length && l.every(i => i.chegou_em)) return 'recebido';
+  if (l.some(i => i.chegou_em)) return 'parcial';
+  return 'chegar';
+}
+async function abaPedidos() {
+  const { data, error } = await sb.from('compras').select('*, compra_itens(descricao, qtd, custo_nota, chegou_em)').order('data', { ascending: false }).order('id', { ascending: false }).limit(300);
+  if (error) return falhou(error);
+  const tag = { chegar: '<span class="vtag a">A chegar</span>', parcial: '<span class="vtag c">Chegou parte</span>', recebido: '<span class="vtag v">Recebido</span>' };
+  const render = () => {
+    const l = (data || []).filter(c => FCP.f === 'todos' || (FCP.f === 'chegar' ? situacaoCompra(c) !== 'recebido' : situacaoCompra(c) === 'recebido'));
+    $('#cLista').innerHTML = l.length ? `<table class="t"><tr><th>Data</th><th>Fornecedor</th><th>Nº pedido</th><th>Itens</th><th style="text-align:right">Total da nota</th><th>Previsão</th><th>Situação</th></tr>
+      ${l.map(c => `<tr class="lnk" data-id="${c.id}"><td>${fmtData(c.data)}</td><td><b>${esc(c.fornecedor)}</b></td><td>${esc(c.numero_pedido || '—')}</td>
+        <td class="small">${esc((c.compra_itens || []).map(i => i.descricao + (i.qtd > 1 ? ' ×' + i.qtd : '')).join(' + '))}</td>
+        <td style="text-align:right">${brl2((c.compra_itens || []).reduce((s, i) => s + Number(i.custo_nota || 0) * i.qtd, 0))}</td>
+        <td>${c.previsao_chegada ? fmtDataCurta(c.previsao_chegada) + (c.previsao_ate ? ' a ' + fmtDataCurta(c.previsao_ate) : '') : ''}</td><td>${tag[situacaoCompra(c)]}</td></tr>`).join('')}</table>` : '<div class="vazio">Nenhum pedido aqui.</div>';
+    $$('#cLista tr[data-id]').forEach(tr => tr.onclick = () => location.hash = '#compra/' + tr.dataset.id);
+  };
+  $('#cCorpo').innerHTML = `<div class="chips" id="cF" style="margin-bottom:10px">${[['chegar', 'A chegar'], ['recebido', 'Recebidos'], ['todos', 'Todos']].map(([k, t]) => `<span class="chip ${FCP.f === k ? 'on' : ''}" data-v="${k}">${t}</span>`).join('')}</div><div id="cLista"></div>`;
+  $$('#cF .chip').forEach(c => c.onclick = () => { FCP.f = c.dataset.v; $$('#cF .chip').forEach(x => x.classList.toggle('on', x === c)); render(); });
+  render();
+}
+
+// ---------- novo pedido à fábrica ----------
+async function novaCompra(forn, vendaItens) {
+  await carregarCustos();
+  const fornecedores = [...new Set([...FABRICA, ...Object.values(S.custos).map(c => c.faturador)])].sort();
+  const C = { fornecedor: forn || 'Orbhes', numero_pedido: '', data: hojeISO(), pagamento: 'antecipado', obs: '', nParc: 3, interv: 30 };
+  const its = vendaItens.map(i => { const c = custoDe(i.produto_id, i.medida); return { venda_item_id: i.id, venda: i.vendas, produto_id: i.produto_id, descricao: i.descricao, medida: i.medida, tecido: i.tecido || '', qtd: i.qtd, custo_nota: c ? Number(c.custo_nota) : 0, espelho_lr: !!c?.espelho_lr }; });
+  let parc = [];
+  const prev = () => FABRICA.includes(C.fornecedor) ? previsaoFabrica(C.data) : { de: '', ate: '' };
+  let P = prev();
+  const montarParc = () => {
+    if (C.pagamento === 'antecipado') parc = [{ vencimento: somaDias(C.data, 2), pct: 100 }];
+    else if (C.pagamento === 'faturado') parc = [{ vencimento: somaDias(C.data, 30), pct: 100 }];
+    else { const n = Math.max(1, C.nParc); parc = Array.from({ length: n }, (_, k) => ({ vencimento: somaDias(C.data, C.interv * (k + 1)), pct: Math.round(10000 / n) / 100 })); }
+  };
+  montarParc();
+  const m = document.createElement('div'); m.className = 'modal'; document.body.appendChild(m);
+  let mexeu = false;
+  m.__fechar = () => { if (mexeu && !confirm('Sair sem salvar o pedido?')) return; m.remove(); };
+  const totNota = () => its.reduce((s, x) => s + x.custo_nota * x.qtd, 0);
+  const totLR = () => its.filter(x => x.espelho_lr).reduce((s, x) => s + x.custo_nota * x.qtd / 3, 0);
+  const prodOpts = S.produtos.filter(p => p.ativo).map(p => `<option value="${esc(p.nome_lista || p.nome)}">`).join('');
+
+  const desenhar = () => {
+    const ae = document.activeElement; if (ae && m.contains(ae)) ae.blur();
+    const tn = totNota(), tl = totLR();
+    m.innerHTML = `<div class="painel" style="max-width:1000px;width:100%">
+      <div class="row"><h1 style="margin:0">Pedido ao fornecedor</h1><span class="sp"></span><button class="x" data-x>×</button></div>
+      <div class="vcols"><div>
+       <div class="card"><h3>Itens</h3>
+        ${its.length ? its.map((x, n) => `<div class="vit" data-n="${n}"><div class="row">
+          <div class="sp"><b>${esc(x.descricao)}</b> ${x.espelho_lr ? '<span class="vtag c" title="Nota = 75%; 25% vai para a LR Móveis">+ LR 25%</span>' : ''}<div class="small muted">${esc(medidaTxt(x.medida) || 'tamanho único')}${x.tecido ? ' · ' + esc(x.tecido) : ''}${x.venda ? ` · venda nº ${x.venda.numero} (${esc(x.venda.cliente_nome)})` : ' · para estoque'}</div></div>
+          <input class="in" data-qtd value="${x.qtd}" inputmode="numeric" style="width:52px;text-align:center" title="Quantidade">
+          <input class="in" data-cn value="${x.custo_nota.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}" inputmode="decimal" style="width:110px;text-align:right" title="Custo da nota por peça">
+          ${x.venda ? '' : '<button class="x" data-del title="Tirar">×</button>'}</div></div>`).join('') : '<p class="muted small">Nenhum item ainda.</p>'}
+        <div class="row" style="margin-top:8px;flex-wrap:wrap"><input class="in" id="cpProd" list="cpLista" placeholder="Adicionar produto para estoque…" style="flex:1;min-width:220px"><datalist id="cpLista">${prodOpts}</datalist>
+         <select class="in" id="cpMed" style="width:auto"></select><button class="btn sec peq" id="cpAdd">+ Adicionar</button></div>
+        <p class="small muted" style="margin-top:6px">O custo vem da tabela (custo da nota por peça). Se a fábrica cobrou diferente, corrija aqui.</p>
+       </div></div><div>
+       <div class="card"><h3>Pedido</h3><div class="grid" style="grid-template-columns:1fr 1fr">
+        <div><label class="l">Fornecedor</label><select class="in" id="cpForn">${fornecedores.map(f => `<option ${f === C.fornecedor ? 'selected' : ''}>${esc(f)}</option>`).join('')}</select></div>
+        <div><label class="l">Nº do pedido na fábrica</label><input class="in" data-c="numero_pedido" value="${esc(C.numero_pedido)}"></div>
+        <div><label class="l">Data do pedido</label><input type="date" class="in" data-c="data" value="${C.data}"></div>
+        <div><label class="l">Chegada prevista</label><div class="row"><input type="date" class="in" id="cpPde" value="${P.de}"><span class="small muted">a</span><input type="date" class="in" id="cpPate" value="${P.ate}"></div></div>
+        <div style="grid-column:1/-1"><label class="l">Obs.</label><input class="in" data-c="obs" value="${esc(C.obs)}"></div></div>
+        ${FABRICA.includes(C.fornecedor) ? '<p class="small muted" style="margin-top:6px">Previsão: pago até sexta 13h entra na produção (1 a 2 semanas); faturado até segunda 11h, chega na quarta.</p>' : ''}
+       </div>
+       <div class="card"><h3>Pagamento</h3>
+        <div class="chips" id="cpPg">${Object.entries(PAGTO_COMPRA).map(([k, t]) => `<span class="chip ${C.pagamento === k ? 'on' : ''}" data-p="${k}">${t}</span>`).join('')}</div>
+        ${C.pagamento === 'parcelado' ? `<div class="row" style="margin-top:8px"><span class="small">Parcelas</span><input class="in" id="cpN" value="${C.nParc}" style="width:56px"><span class="small">a cada</span><input class="in" id="cpI" value="${C.interv}" style="width:56px"><span class="small">dias</span></div>` : ''}
+        <table class="t" style="box-shadow:none;margin-top:8px"><tr><th>Vencimento</th><th style="text-align:right">${esc(C.fornecedor)}</th>${tl > 0 ? '<th style="text-align:right">LR Móveis</th>' : ''}</tr>
+        ${parc.map((p, k) => `<tr><td><input type="date" class="in" data-venc="${k}" value="${p.vencimento}"></td><td style="text-align:right">${brl2(tn * p.pct / 100)}</td>${tl > 0 ? `<td style="text-align:right">${brl2(tl * p.pct / 100)}</td>` : ''}</tr>`).join('')}</table>
+       </div>
+       <div class="card"><h3>Resumo</h3>
+        <div class="row"><span class="sp">Nota ${esc(C.fornecedor)}</span><b>${brl2(tn)}</b></div>
+        ${tl > 0 ? `<div class="row"><span class="sp">LR Móveis (25%)</span><b>${brl2(tl)}</b></div>` : ''}
+        <div class="row" style="border-top:1px solid #eceff5;margin-top:8px;padding-top:8px"><b class="sp">Custo real total</b><b>${brl2(tn + tl)}</b></div>
+        <button class="btn" id="cpOk" style="width:100%;margin-top:12px">✔ Registrar pedido</button>
+        <p class="small muted" style="margin-top:8px">Ao registrar: as contas entram em Contas a pagar${tl > 0 ? ' (fornecedor e LR Móveis no mesmo vencimento)' : ''} e o custo real vai para o CMV das vendas.</p>
+       </div></div></div></div>`;
+    $('[data-x]', m).onclick = m.__fechar;
+    $$('.vit', m).forEach(el => { const x = its[Number(el.dataset.n)];
+      $('[data-qtd]', el).onchange = e => { x.qtd = Math.max(1, parseInt(e.target.value) || 1); mexeu = true; desenhar(); };
+      $('[data-cn]', el).onchange = e => { x.custo_nota = numBR(e.target.value); mexeu = true; desenhar(); };
+      const d = $('[data-del]', el); if (d) d.onclick = () => { its.splice(Number(el.dataset.n), 1); desenhar(); }; });
+    const selProd = () => S.produtos.find(p => (p.nome_lista || p.nome) === $('#cpProd', m).value);
+    $('#cpProd', m).oninput = () => { const p = selProd(); $('#cpMed', m).innerHTML = p ? ORDEM_MEDIDAS.filter(md => custoDe(p.id, md)).map(md => `<option value="${md}">${md}</option>`).join('') || '<option value="Único">Único</option>' : ''; };
+    $('#cpAdd', m).onclick = () => { const p = selProd(); if (!p) return toast('Escolha um produto da lista', true);
+      const md = $('#cpMed', m).value || 'Único', c = custoDe(p.id, md);
+      its.push({ produto_id: p.id, descricao: p.nome_lista || p.nome, medida: md, tecido: '', qtd: 1, custo_nota: c ? Number(c.custo_nota) : 0, espelho_lr: !!c?.espelho_lr }); mexeu = true; desenhar(); };
+    $('#cpForn', m).onchange = e => { C.fornecedor = e.target.value; P = prev(); desenhar(); };
+    $$('[data-c]', m).forEach(i => i.onchange = () => { C[i.dataset.c] = i.value; mexeu = true; if (i.dataset.c === 'data') { P = prev(); montarParc(); desenhar(); } });
+    $('#cpPde', m).onchange = e => P.de = e.target.value; $('#cpPate', m).onchange = e => P.ate = e.target.value;
+    $$('#cpPg .chip', m).forEach(c => c.onclick = () => { C.pagamento = c.dataset.p; montarParc(); desenhar(); });
+    const n = $('#cpN', m); if (n) { n.onchange = () => { C.nParc = parseInt(n.value) || 1; montarParc(); desenhar(); }; $('#cpI', m).onchange = e => { C.interv = parseInt(e.target.value) || 30; montarParc(); desenhar(); }; }
+    $$('[data-venc]', m).forEach(i => i.onchange = () => parc[Number(i.dataset.venc)].vencimento = i.value);
+    $('#cpOk', m).onclick = salvar;
+  };
+  const salvar = async () => {
+    if (!its.length) return toast('Coloque pelo menos um item', true);
+    if (its.some(x => !x.custo_nota) && !confirm('Tem item sem custo. Registrar mesmo assim?')) return;
+    if (!C.numero_pedido && !confirm('Sem o nº do pedido da fábrica fica mais difícil bater com a nota. Registrar mesmo assim?')) return;
+    $('#cpOk', m).disabled = true;
+    const { data, error } = await sb.rpc('salvar_compra', { c: { ...C, previsao_chegada: P.de || '', previsao_ate: P.ate || '' }, itens: its.map(x => ({ ...x, venda: undefined })), parcelas: parc });
+    if (error) { $('#cpOk', m).disabled = false; return falhou(error); }
+    m.remove(); toast('Pedido registrado ✔'); location.hash = '#compra/' + data.id;
+  };
+  desenhar();
+}
+
+// ---------- detalhe do pedido ----------
+async function telaCompra(id) {
+  const { data: c, error } = await sb.from('compras').select('*, compra_itens(*, venda_itens(venda_id, vendas(numero, cliente_nome))), pagar(*)').eq('id', id).single();
+  if (error) return falhou(error);
+  const its = (c.compra_itens || []).sort((a, b) => a.id - b.id), pg = (c.pagar || []).sort((a, b) => a.vencimento.localeCompare(b.vencimento) || a.fornecedor.localeCompare(b.fornecedor));
+  const tn = its.reduce((s, i) => s + Number(i.custo_nota || 0) * i.qtd, 0), tr = its.reduce((s, i) => s + Number(i.custo_real || 0) * i.qtd, 0);
+  moldura('compras', `<h1>Pedido ${esc(c.fornecedor)} ${c.numero_pedido ? 'nº ' + esc(c.numero_pedido) : ''} <span>${fmtData(c.data)} · ${PAGTO_COMPRA[c.pagamento] || ''}</span></h1>
+   <div class="cols"><div class="colL">
+    <div class="card"><h3>Itens</h3>
+     <table class="t" style="box-shadow:none"><tr><th></th><th>Item</th><th>Destino</th><th style="text-align:right">Nota</th><th style="text-align:right">Custo real</th><th></th></tr>
+     ${its.map(i => `<tr><td>${i.chegou_em ? '' : `<input type="checkbox" data-ch="${i.id}" checked>`}</td><td><b>${esc(i.descricao)}</b> ${i.qtd > 1 ? '× ' + i.qtd : ''}<div class="small muted">${esc(medidaTxt(i.medida) || '')}${i.tecido ? ' · ' + esc(i.tecido) : ''}</div></td>
+       <td>${i.venda_itens ? `<a href="#venda/${i.venda_itens.venda_id}">Venda nº ${i.venda_itens.vendas?.numero}</a> · ${esc(i.venda_itens.vendas?.cliente_nome || '')}` : 'Estoque da loja'}</td>
+       <td style="text-align:right">${brl2(i.custo_nota * i.qtd)}</td><td style="text-align:right">${brl2(i.custo_real * i.qtd)}</td>
+       <td>${i.chegou_em ? `<span class="vtag v">Chegou ${fmtDataCurta(i.chegou_em)}</span>` : '<span class="vtag a">A chegar</span>'}</td></tr>`).join('')}</table>
+     ${its.some(i => !i.chegou_em) ? `<div class="row" style="margin-top:10px"><span class="sp small muted">Item de estoque entra no saldo da loja com o custo real. Item de venda fica "chegou" na venda.</span><input type="date" class="in" id="cdDia" value="${hojeISO()}" style="width:auto"><button class="btn peq" id="cdCheg">Marcar chegada dos marcados</button></div>` : ''}
+     <div class="row" style="margin-top:10px"><span class="sp">Total nota / custo real</span><b>${brl2(tn)} / ${brl2(tr)}</b></div>
+    </div>
+   </div><div class="colR">
+    <div class="card"><h3>Dados</h3>
+     <label class="l">Nº do pedido na fábrica</label><input class="in" id="cdNum" value="${esc(c.numero_pedido || '')}">
+     <label class="l" style="margin-top:8px">Chegada prevista</label><div class="row"><input type="date" class="in" id="cdPde" value="${c.previsao_chegada || ''}"><span class="small muted">a</span><input type="date" class="in" id="cdPate" value="${c.previsao_ate || ''}"></div>
+     <label class="l" style="margin-top:8px">Nº da nota fiscal</label><input class="in" id="cdNf" value="${esc(c.nf_numero || '')}" placeholder="Preenchido na entrada da nota">
+     ${c.obs ? `<p class="small" style="margin-top:8px">${esc(c.obs)}</p>` : ''}
+    </div>
+    <div class="card"><h3>Contas a pagar</h3>
+     ${pg.map(p => `<div class="row" style="margin-bottom:5px"><span class="sp">${fmtData(p.vencimento)} · <b>${esc(p.fornecedor)}</b>${p.de > 1 ? ` ${p.parcela}/${p.de}` : ''} · ${brl2(p.valor)}</span>${p.pago_em ? `<span class="vtag v">Pago ${fmtDataCurta(p.pago_em)}</span>` : `<button class="btn sec peq" data-pg="${p.id}">Paguei</button>`}</div>`).join('') || '<p class="muted small">Sem contas.</p>'}
+    </div>
+    ${its.every(i => !i.chegou_em) && pg.every(p => !p.pago_em) ? '<button class="btn sec" id="cdDel" style="width:100%">Excluir pedido</button>' : ''}
+   </div></div>`);
+  const upd = async campos => { const { error } = await sb.from('compras').update(campos).eq('id', c.id); if (error) return falhou(error); toast('Salvo ✔'); };
+  $('#cdNum').onchange = e => upd({ numero_pedido: e.target.value || null });
+  $('#cdPde').onchange = e => upd({ previsao_chegada: e.target.value || null });
+  $('#cdPate').onchange = e => upd({ previsao_ate: e.target.value || null });
+  $('#cdNf').onchange = e => upd({ nf_numero: e.target.value || null });
+  const bc = $('#cdCheg'); if (bc) bc.onclick = async () => {
+    const ids = $$('[data-ch]:checked').map(x => Number(x.dataset.ch)); if (!ids.length) return toast('Marque os itens que chegaram', true);
+    const { error } = await sb.rpc('chegada_compra', { ids, dia: $('#cdDia').value || hojeISO() }); if (error) return falhou(error);
+    toast('Chegada registrada ✔'); telaCompra(c.id); };
+  $$('[data-pg]').forEach(b => b.onclick = async () => { const { error } = await sb.from('pagar').update({ pago_em: hojeISO() }).eq('id', b.dataset.pg); if (error) return falhou(error); telaCompra(c.id); });
+  const bd = $('#cdDel'); if (bd) bd.onclick = async () => { if (!confirm('Excluir este pedido e as contas dele? Os itens das vendas voltam para "A comprar".')) return;
+    const { error } = await sb.from('compras').delete().eq('id', c.id); if (error) return falhou(error); toast('Pedido excluído'); location.hash = '#compras'; };
+}
+
+// ================= CONTAS A PAGAR =================
+const FP = { f: 'abrir', mes: hojeISO().slice(0, 7), q: '' };
+const mesIni = ym => ym + '-01';
+const ultimoDia = ym => { const [y, m] = ym.split('-').map(Number); return new Date(y, m, 0).getDate(); };
+const proxMes = ym => { const [y, m] = ym.split('-').map(Number); return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`; };
+
+// lança as despesas fixas do mês atual e do próximo (se ainda não estiverem lá)
+async function gerarFixas() {
+  const { data: fx } = await sb.from('despesas_fixas').select('*').eq('ativo', true);
+  if (!fx?.length) return;
+  const { data: fech } = await sb.from('meses_fechados').select('mes');
+  const fechados = (fech || []).map(f => f.mes);
+  const m1 = hojeISO().slice(0, 7), meses = [m1, proxMes(m1)].filter(ym => !fechados.includes(mesIni(ym)));
+  const { data: ja } = await sb.from('pagar').select('despesa_fixa_id, competencia').not('despesa_fixa_id', 'is', null).in('competencia', meses.map(mesIni));
+  const tem = new Set((ja || []).map(p => p.despesa_fixa_id + '|' + p.competencia));
+  const novos = [];
+  meses.forEach(ym => fx.forEach(f => { if (tem.has(f.id + '|' + mesIni(ym))) return;
+    novos.push({ despesa_fixa_id: f.id, fornecedor: f.fornecedor, descricao: f.descricao, categoria: f.categoria, subcategoria: f.subcategoria, valor: f.valor, conta: f.conta,
+      vencimento: `${ym}-${String(Math.min(f.dia, ultimoDia(ym))).padStart(2, '0')}`, competencia: mesIni(ym) }); }));
+  if (novos.length) await sb.from('pagar').insert(novos);
+}
+
+async function categoriasPagar() {
+  if (S.catPagar) return S.catPagar;
+  const { data } = await sb.from('categorias_pagar').select('*').order('ordem').order('subcategoria');
+  return (S.catPagar = data || []);
+}
+const catOpts = (cats, cat, sub) => '<option value="">— escolha —</option>' + cats.map(c => { const v = c.categoria + '|' + c.subcategoria; return `<option value="${esc(v)}" ${c.categoria === cat && (c.subcategoria || '') === (sub || '') ? 'selected' : ''}>${esc(c.categoria)}${c.subcategoria ? ' › ' + esc(c.subcategoria) : ''}</option>`; }).join('');
+
+async function telaPagar() {
+  const main = moldura('pagar', `<h1>Contas a pagar</h1>
+    <div class="filtros"><div class="chips" id="pF">${[['abrir', 'A pagar'], ['vencidas', 'Vencidas'], ['semana', 'Próximos 7 dias'], ['mes', 'Do mês'], ['pagas', 'Pagas no mês']].map(([k, t]) => `<span class="chip ${FP.f === k ? 'on' : ''}" data-v="${k}">${t}</span>`).join('')}</div>
+    <input type="month" class="in" id="pMes" value="${FP.mes}" style="width:auto"><input class="in" id="pQ" placeholder="Buscar fornecedor ou descrição…" value="${esc(FP.q)}" style="max-width:240px">
+    <span class="sp"></span><button class="btn" id="pNova">+ Conta</button><button class="btn sec" id="pFixas">Despesas fixas</button><button class="btn sec" id="pFechar">🔒 Fechar mês</button></div>
+    <div id="pLista"><p class="muted">Carregando…</p></div>`);
+  try { await gerarFixas(); } catch (e) { console.warn(e); }
+  const cats = await categoriasPagar();
+  const ini = mesIni(FP.mes), fim = `${FP.mes}-${ultimoDia(FP.mes)}`, hoje = hojeISO();
+  let q = sb.from('pagar').select('*').order('vencimento').order('fornecedor').limit(1000);
+  if (FP.f === 'abrir' || FP.f === 'vencidas' || FP.f === 'semana') q = q.is('pago_em', null);
+  if (FP.f === 'vencidas') q = q.lt('vencimento', hoje);
+  if (FP.f === 'semana') q = q.lte('vencimento', somaDias(hoje, 7));
+  if (FP.f === 'mes') q = q.gte('vencimento', ini).lte('vencimento', fim);
+  if (FP.f === 'pagas') q = q.gte('pago_em', ini).lte('pago_em', fim);
+  const [{ data, error }, { data: fech }] = await Promise.all([q, sb.from('meses_fechados').select('mes')]);
+  if (error) return falhou(error);
+  const fechados = new Set((fech || []).map(f => f.mes));
+  const render = () => {
+    const t = semEsp(FP.q);
+    const l = (data || []).filter(p => !t || semEsp(p.fornecedor + ' ' + (p.descricao || '')).includes(t));
+    const aberto = l.filter(p => !p.pago_em).reduce((s, p) => s + Number(p.valor), 0), pago = l.filter(p => p.pago_em).reduce((s, p) => s + Number(p.valor), 0);
+    $('#pLista').innerHTML = l.length ? `<table class="t"><tr><th>Vencimento</th><th>Fornecedor</th><th>Descrição</th><th>Categoria</th><th style="text-align:right">Valor</th><th></th></tr>
+      ${l.map(p => `<tr class="lnk" data-id="${p.id}"><td>${p.vencimento < hoje && !p.pago_em ? `<b style="color:#c0392b">${fmtData(p.vencimento)}</b>` : fmtData(p.vencimento)}</td>
+        <td><b>${esc(p.fornecedor)}</b>${p.de > 1 ? ` <span class="small muted">${p.parcela}/${p.de}</span>` : ''}${p.despesa_fixa_id ? ' <span class="small muted" title="Despesa fixa">↻</span>' : ''}</td>
+        <td class="small">${esc(p.descricao || '')}</td><td class="small">${esc(p.categoria)}${p.subcategoria ? ' › ' + esc(p.subcategoria) : ''}${fechados.has(p.competencia) ? ' 🔒' : ''}</td>
+        <td style="text-align:right">${brl2(p.valor)}</td><td>${p.pago_em ? `<span class="vtag v">Pago ${fmtDataCurta(p.pago_em)}</span>` : `<button class="btn sec peq" data-pg="${p.id}">Paguei</button>`}</td></tr>`).join('')}</table>
+      <div class="row" style="margin-top:10px;justify-content:flex-end;gap:22px"><span>A pagar: <b>${brl2(aberto)}</b></span><span>Pago: <b>${brl2(pago)}</b></span></div>` : '<div class="vazio">Nenhuma conta aqui.</div>';
+    $$('#pLista [data-pg]').forEach(b => b.onclick = async e => { e.stopPropagation(); const { error } = await sb.from('pagar').update({ pago_em: hojeISO() }).eq('id', b.dataset.pg); if (error) return falhou(error); toast('Pago ✔'); telaPagar(); });
+    $$('#pLista tr[data-id]').forEach(tr => tr.onclick = () => editarConta(data.find(p => p.id === Number(tr.dataset.id)), cats, fechados));
+  };
+  $$('#pF .chip').forEach(c => c.onclick = () => { FP.f = c.dataset.v; telaPagar(); });
+  $('#pMes').onchange = e => { FP.mes = e.target.value || hojeISO().slice(0, 7); if (!['mes', 'pagas'].includes(FP.f)) FP.f = 'mes'; telaPagar(); };
+  $('#pQ').oninput = e => { FP.q = e.target.value; render(); };
+  $('#pNova').onclick = () => editarConta(null, cats, fechados);
+  $('#pFixas').onclick = () => telaFixas(cats);
+  $('#pFechar').onclick = () => fecharMes(fechados);
+  render();
+}
+
+function editarConta(p, cats, fechados) {
+  const novo = !p;
+  const P = p ? { ...p } : { fornecedor: '', descricao: '', categoria: '', subcategoria: '', valor: '', vencimento: hojeISO(), competencia: '', conta: '', pago_em: '', nParc: 1 };
+  const trav = !novo && fechados.has(p.competencia);
+  const m = document.createElement('div'); m.className = 'modal'; document.body.appendChild(m);
+  m.__fechar = () => m.remove();
+  m.innerHTML = `<div class="painel" style="max-width:560px;width:100%">
+    <div class="row"><h1 style="margin:0">${novo ? 'Nova conta' : 'Conta a pagar'}</h1><span class="sp"></span><button class="x" data-x>×</button></div>
+    ${trav ? '<p class="small" style="background:#fdeee3;padding:8px;border-radius:8px">🔒 Mês fechado: só dá para marcar como paga e mudar a conta.</p>' : ''}
+    <div class="grid" style="grid-template-columns:1fr 1fr">
+     <div><label class="l">Fornecedor</label><input class="in" data-p="fornecedor" value="${esc(P.fornecedor)}" ${trav ? 'disabled' : ''}></div>
+     <div><label class="l">Valor${novo ? ' (de cada parcela)' : ''}</label><input class="in" data-p="valor" value="${P.valor === '' ? '' : Number(P.valor).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}" inputmode="decimal" ${trav ? 'disabled' : ''}></div>
+     <div style="grid-column:1/-1"><label class="l">Descrição</label><input class="in" data-p="descricao" value="${esc(P.descricao || '')}" ${trav ? 'disabled' : ''}></div>
+     <div style="grid-column:1/-1"><label class="l">Categoria (obrigatória)</label><select class="in" id="ecCat" ${trav ? 'disabled' : ''}>${catOpts(cats, P.categoria, P.subcategoria)}</select></div>
+     <div><label class="l">Vencimento${novo ? ' (1ª parcela)' : ''}</label><input type="date" class="in" data-p="vencimento" value="${P.vencimento}" ${trav ? 'disabled' : ''}></div>
+     ${novo ? `<div><label class="l">Parcelas (mensais)</label><input class="in" data-p="nParc" value="1" inputmode="numeric"></div>` : `<div><label class="l">Mês da despesa (DRE)</label><input type="month" class="in" data-p="competencia" value="${(P.competencia || '').slice(0, 7)}" ${trav ? 'disabled' : ''}></div>`}
+     <div><label class="l">Pago com (conta)</label><input class="in" data-p="conta" value="${esc(P.conta || '')}"></div>
+     <div><label class="l">Pago em</label><input type="date" class="in" data-p="pago_em" value="${P.pago_em || ''}"></div>
+    </div>
+    <div class="row" style="margin-top:14px">${!novo && !trav && !p.compra_id ? '<button class="btn sec" id="ecDel">Excluir</button>' : ''}<span class="sp"></span><button class="btn" id="ecOk">Salvar</button></div>
+    ${p?.compra_id ? `<p class="small muted" style="margin-top:8px">Conta de um pedido à fábrica: <a href="#compra/${p.compra_id}">abrir pedido</a>.</p>` : ''}
+  </div>`;
+  $('[data-x]', m).onclick = m.__fechar;
+  $$('[data-p]', m).forEach(i => i.oninput = () => P[i.dataset.p] = i.value);
+  $('#ecCat', m).onchange = e => { const [c, s] = e.target.value.split('|'); P.categoria = c || ''; P.subcategoria = s || ''; };
+  $('#ecOk', m).onclick = async () => {
+    const valor = numBR(P.valor);
+    if (!P.fornecedor.trim() || !valor) return toast('Preencha fornecedor e valor', true);
+    if (!P.categoria) return toast('Escolha a categoria', true);
+    const base = { fornecedor: P.fornecedor.trim(), descricao: P.descricao || null, categoria: P.categoria, subcategoria: P.subcategoria || null, valor, conta: P.conta || null, pago_em: P.pago_em || null };
+    let error;
+    if (novo) {
+      const n = Math.max(1, parseInt(P.nParc) || 1);
+      const linhas = Array.from({ length: n }, (_, k) => { const d = new Date(P.vencimento + 'T12:00:00'); d.setMonth(d.getMonth() + k); const v = d.toISOString().slice(0, 10);
+        return { ...base, vencimento: v, competencia: v.slice(0, 7) + '-01', parcela: n > 1 ? k + 1 : null, de: n > 1 ? n : null, pago_em: k === 0 ? base.pago_em : null }; });
+      ({ error } = await sb.from('pagar').insert(linhas));
+    } else if (trav) ({ error } = await sb.from('pagar').update({ conta: base.conta, pago_em: base.pago_em }).eq('id', p.id));
+    else ({ error } = await sb.from('pagar').update({ ...base, vencimento: P.vencimento, competencia: (P.competencia || P.vencimento.slice(0, 7)).slice(0, 7) + '-01' }).eq('id', p.id));
+    if (error) return falhou(error);
+    m.remove(); toast('Salvo ✔'); telaPagar();
+  };
+  const del = $('#ecDel', m); if (del) del.onclick = async () => { if (!confirm('Excluir esta conta?')) return; const { error } = await sb.from('pagar').delete().eq('id', p.id); if (error) return falhou(error); m.remove(); telaPagar(); };
+}
+
+async function telaFixas(cats) {
+  const { data, error } = await sb.from('despesas_fixas').select('*').order('dia').order('fornecedor');
+  if (error) return falhou(error);
+  const l = data || [];
+  const m = document.createElement('div'); m.className = 'modal'; document.body.appendChild(m);
+  m.__fechar = () => { m.remove(); telaPagar(); };
+  const linha = (f, k) => `<tr data-k="${k}"><td><input class="in" data-f="fornecedor" value="${esc(f.fornecedor || '')}"></td><td><input class="in" data-f="descricao" value="${esc(f.descricao || '')}"></td>
+    <td><select class="in" data-cat>${catOpts(cats, f.categoria, f.subcategoria)}</select></td><td><input class="in" data-f="valor" value="${f.valor ? Number(f.valor).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : ''}" style="width:100px;text-align:right"></td>
+    <td><input class="in" data-f="dia" value="${f.dia || 10}" style="width:50px;text-align:center"></td><td><input type="checkbox" data-f="ativo" ${f.ativo !== false ? 'checked' : ''} title="Ativa"></td></tr>`;
+  const desenhar = () => {
+    m.innerHTML = `<div class="painel" style="max-width:980px;width:100%">
+      <div class="row"><h1 style="margin:0">Despesas fixas</h1><span class="sp"></span><button class="x" data-x>×</button></div>
+      <p class="small muted">Todo mês o sistema lança estas contas sozinho em Contas a pagar (mês atual e o próximo). Se o valor variar, ajuste na própria conta do mês.</p>
+      <table class="t" style="box-shadow:none"><tr><th>Fornecedor</th><th>Descrição</th><th>Categoria</th><th>Valor</th><th>Dia</th><th>Ativa</th></tr>${l.map(linha).join('')}</table>
+      <div class="row" style="margin-top:10px"><button class="btn sec" id="fxAdd">+ Despesa fixa</button><span class="sp"></span><button class="btn" id="fxOk">Salvar</button></div></div>`;
+    $('[data-x]', m).onclick = m.__fechar;
+    $$('tr[data-k]', m).forEach(tr => { const f = l[Number(tr.dataset.k)];
+      $$('[data-f]', tr).forEach(i => i.onchange = () => f[i.dataset.f] = i.type === 'checkbox' ? i.checked : i.value);
+      $('[data-cat]', tr).onchange = e => { const [c, s] = e.target.value.split('|'); f.categoria = c; f.subcategoria = s || null; }; });
+    $('#fxAdd', m).onclick = () => { l.push({ fornecedor: '', descricao: '', categoria: '', valor: '', dia: 10, ativo: true }); desenhar(); };
+    $('#fxOk', m).onclick = async () => {
+      const ok = l.filter(f => (f.fornecedor || '').trim());
+      if (ok.some(f => !f.categoria || !numBR(f.valor))) return toast('Toda despesa fixa precisa de categoria e valor', true);
+      const linhas = ok.map(f => ({ ...(f.id ? { id: f.id } : {}), fornecedor: f.fornecedor.trim(), descricao: f.descricao || null, categoria: f.categoria, subcategoria: f.subcategoria || null, valor: numBR(f.valor), dia: Math.min(31, Math.max(1, parseInt(f.dia) || 10)), ativo: f.ativo !== false }));
+      const novas = linhas.filter(f => !f.id), velhas = linhas.filter(f => f.id);
+      let r = velhas.length ? await sb.from('despesas_fixas').upsert(velhas) : {}; if (r.error) return falhou(r.error);
+      r = novas.length ? await sb.from('despesas_fixas').insert(novas) : {}; if (r.error) return falhou(r.error);
+      toast('Despesas fixas salvas ✔'); m.__fechar();
+    };
+  };
+  desenhar();
+}
+
+async function fecharMes(fechados) {
+  const sug = (() => { const d = new Date(hojeISO() + 'T12:00:00'); d.setMonth(d.getMonth() - 1); return d.toISOString().slice(0, 7); })();
+  const m = document.createElement('div'); m.className = 'modal'; document.body.appendChild(m); m.__fechar = () => m.remove();
+  const lista = [...fechados].sort().reverse();
+  m.innerHTML = `<div class="painel" style="max-width:460px;width:100%">
+    <div class="row"><h1 style="margin:0">Fechar mês</h1><span class="sp"></span><button class="x" data-x>×</button></div>
+    <p class="small">Depois de fechado, as contas daquele mês não podem mais ser criadas, mudadas ou excluídas (só marcar como paga). Assim o DRE não muda depois de pronto.</p>
+    <div class="row"><input type="month" class="in" id="fmMes" value="${sug}" style="width:auto"><button class="btn" id="fmOk">🔒 Fechar</button></div>
+    ${lista.length ? `<h3 style="margin-top:14px">Meses fechados</h3><p>${lista.map(x => x.slice(5, 7) + '/' + x.slice(0, 4)).join(' · ')}</p>` : ''}</div>`;
+  $('[data-x]', m).onclick = m.__fechar;
+  $('#fmOk', m).onclick = async () => { const ym = $('#fmMes', m).value; if (!ym) return;
+    if (!confirm(`Fechar ${ym.slice(5)}/${ym.slice(0, 4)}? Depois disso as contas desse mês ficam travadas.`)) return;
+    const { error } = await sb.from('meses_fechados').insert({ mes: mesIni(ym) }); if (error) return falhou(error);
+    m.remove(); toast('Mês fechado 🔒'); telaPagar(); };
+}
