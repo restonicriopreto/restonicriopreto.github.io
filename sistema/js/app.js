@@ -104,6 +104,11 @@ const semEsp = s => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').t
 const videosAuto = p => S.videos.filter(v => v.uso === 'tecnologia' && semEsp(v.titulo).length > 3 && semEsp((p.descricao || '') + ' ' + p.nome).includes(semEsp(v.titulo))).map(v => v.id);
 const videosDoProduto = p => [...new Set([...(p.video_ids || []), ...videosAuto(p)])];
 const produto = id => S.produtos.find(p => p.id === id);
+// versão com/sem USB e LED do mesmo produto (mesma foto)
+const USB_LED = ' — COM USB E LED';
+const gemea = p => { const n = (p?.nome_lista || '').toUpperCase(); if (!n) return null;
+  const alvo = n.endsWith(USB_LED) ? n.slice(0, -USB_LED.length) : n + USB_LED;
+  return S.produtos.find(x => x.id !== p.id && (x.nome_lista || '').toUpperCase() === alvo) || null; };
 // o que falta no cadastro do produto (foto / descrição)
 const falta = p => [!(p.fotos || []).length && 'foto', !p.descricao && 'descrição'].filter(Boolean);
 const contaFaltando = () => S.produtos.filter(p => p.ativo && p.tipo !== 'acessorio' && falta(p).length).length;
@@ -798,6 +803,8 @@ function editarProduto(p0) {
     try {
       let id = p.id;
       if (id) { const { error } = await sb.from('produtos').update(reg).eq('id', id); if (error) throw error; }
+      // camas com e sem USB/LED: a foto vale para as duas (a descrição continua separada)
+      const gm = id && gemea(p0); if (gm) { const { error } = await sb.from('produtos').update({ fotos: reg.fotos }).eq('id', gm.id); if (error) throw error; }
       else { const { data, error } = await sb.from('produtos').insert({ ...reg, ordem: 9999 }).select('id').single(); if (error) throw error; id = data.id; }
       const { error: ed } = await sb.from('produto_precos').delete().eq('produto_id', id); if (ed) throw ed;
       const ins = precos.filter(x => x.preco_18x != null).map(x => ({ ...x, produto_id: id }));
@@ -833,6 +840,8 @@ async function importarFotos(arquivos) {
       const exato = prods.filter(p => alvos.some(a => norm(p.nome_lista || p.nome) === norm(a)));
       if (exato.length === 1) prods = exato; else { ambiguas.push(`${f.name} (${prods.map(p => p.nome).join(' / ')})`); continue; }
     }
+    // camas com e sem USB/LED usam a mesma foto: leva a "gêmea" junto
+    prods = [...new Set([...prods, ...prods.map(gemea).filter(Boolean)])];
     if (prods.length) achados.push({ f, prods }); else semDono.push(f.name);
   }
   if (!achados.length) return toast('Nenhuma foto bateu com o nome de um produto', true);
