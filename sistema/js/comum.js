@@ -26,12 +26,18 @@ function calcLinha(opcao, linha, arquiteto) {
   const cDe = arquiteto ? ajuste(Number(opcao.preco_de || opcao.preco_18x), ac, rc) : Number(opcao.preco_de || opcao.preco_18x || 0);
   const b18 = !temBase ? 0 : (arquiteto ? ajuste(Number(linha.preco_base_18x), ac, r0) : Number(linha.preco_base_18x || 0));
   const bDe = !temBase ? 0 : (arquiteto ? ajuste(Number(linha.preco_base_de || linha.preco_base_18x), ac, r0) : Number(linha.preco_base_de || linha.preco_base_18x || 0));
-  const total = c18 + b18;
-  const de = cDe + bDe;
-  const parte = f => ajuste(c18, f, rc) + ajuste(b18, f, r0);
+  // itens extras do conjunto (cabeceira, cama elétrica…): cada um arredonda pelo próprio final (0 ou 9)
+  const ex = ((linha && linha.extras) || []).map(x => {
+    const v = Number(x.preco_18x || 0), vd = Number(x.preco_de || x.preco_18x || 0), r = v % 10 === 0 ? r0 : r9;
+    return { nome: x.nome, r, v18: arquiteto ? ajuste(v, ac, r) : v, vDe: arquiteto ? ajuste(vd, ac, r) : vd };
+  });
+  const soma = k => ex.reduce((s, e) => s + e[k], 0);
+  const total = c18 + b18 + soma('v18');
+  const de = cDe + bDe + soma('vDe');
+  const parte = f => ajuste(c18, f, rc) + ajuste(b18, f, r0) + ex.reduce((s, e) => s + ajuste(e.v18, f, e.r), 0);
   const p10 = parte(0.95), pix = parte(0.90), gaveta = parte(0.85);
   return {
-    colchao: c18, base: b18, total, de: de > total ? de : null,
+    colchao: c18, base: b18, extras: ex.map(e => ({ nome: e.nome, valor: e.v18 })), total, de: de > total ? de : null,
     x18: Math.floor(total / 18), p10, x10: Math.floor(p10 / 10), pix, gaveta
   };
 }
