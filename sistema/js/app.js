@@ -130,7 +130,26 @@ function moldura(ativo, conteudo) {
   return $('#main');
 }
 
+// ESC = voltar: fecha janela aberta; senão volta pra tela anterior (pergunta se tiver coisa sem salvar)
+window.__sujo = false;
+document.addEventListener('input', e => { if (e.target.closest('#main')) window.__sujo = true; }, true);
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || e.defaultPrevented) return;
+  const modais = $$('.modal');
+  if (modais.length) { modais[modais.length - 1].remove(); return; }
+  const drop = $('#drop'); if (drop && !drop.classList.contains('hide')) { drop.classList.add('hide'); return; }
+  if (!location.hash || location.hash === '#hoje') return;
+  if (window.__sujo && !confirm('Voltar sem salvar o que você mudou?')) return;
+  window.__voltando = true;
+  location.hash = (window.__pilha || []).pop() || '#hoje';
+});
+window.addEventListener('hashchange', e => {
+  if (!window.__voltando) { const ant = new URL(e.oldURL).hash || '#hoje'; (window.__pilha = window.__pilha || []).push(ant); }
+  window.__voltando = false;
+});
+
 async function rotear() {
+  window.__sujo = false;
   const h = location.hash || '#hoje';
   try {
     if (h.startsWith('#orc/')) return telaOrcamento(Number(h.split('/')[1]));
@@ -580,7 +599,7 @@ async function salvarOrc(acao) {
     Object.assign(o, salvo);
     if (acao === 'enviar') janela.location = linkWA(o.telefone, montarMensagem(o));
     if (acao === 'imprimir') janela.location = urlCliente(o.token) + '&nv=1&print=1';
-    toast(`Orçamento nº ${o.numero} salvo ✔`);
+    toast(`Orçamento nº ${o.numero} salvo ✔`); window.__sujo = false;
     if (location.hash !== '#orc/' + o.id) history.replaceState(null, '', '#orc/' + o.id);
     telaOrcamento(o.id);
   } catch (e) { if (janela) janela.close(); falhou(e); }
