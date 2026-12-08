@@ -11,19 +11,23 @@ const ORDEM_MEDIDAS = ['Solteiro', 'Solt. Americano', 'Casal', 'Viúva', 'Queen'
 const medidaTxt = m => !m || m === 'Único' ? '' : (MEDIDAS[m] ? `${m} ${MEDIDAS[m]}` : m);
 
 // ---------- regras de preço da loja ----------
-// arredonda SEMPRE pra cima, terminando em 9 (8.444,55 -> 8.449 | 8.000,10 -> 8.009)
+// sempre arredonda pra cima: colchão/acessório termina em 9, base/cama termina em 0 (a soma termina em 9)
 const r9 = v => { v = Math.round(v * 100) / 100; return Math.ceil((v + 1) / 10) * 10 - 1; };
-const comArq = (p, arq) => (p && arq ? r9(p * 1.11) : (p || 0));
+const r0 = v => { v = Math.round(v * 100) / 100; return Math.ceil(v / 10) * 10; };
+const ajuste = (v, f, arred) => (v ? arred(v * f) : 0);
 
-// calcula uma linha (colchão/produto + base opcional)
+// calcula uma linha (colchão/produto + base opcional), cada parte com o seu arredondamento
 function calcLinha(opcao, linha, arquiteto) {
-  const c18 = comArq(Number(opcao.preco_18x), arquiteto);
-  const cDe = comArq(Number(opcao.preco_de || opcao.preco_18x), arquiteto);
-  const b18 = linha && linha.base_nome ? comArq(Number(linha.preco_base_18x), arquiteto) : 0;
-  const bDe = linha && linha.base_nome ? comArq(Number(linha.preco_base_de || linha.preco_base_18x), arquiteto) : 0;
+  const temBase = !!(linha && linha.base_nome);
+  const ac = arquiteto ? 1.11 : 1;
+  const c18 = arquiteto ? ajuste(Number(opcao.preco_18x), ac, r9) : Number(opcao.preco_18x || 0);
+  const cDe = arquiteto ? ajuste(Number(opcao.preco_de || opcao.preco_18x), ac, r9) : Number(opcao.preco_de || opcao.preco_18x || 0);
+  const b18 = !temBase ? 0 : (arquiteto ? ajuste(Number(linha.preco_base_18x), ac, r0) : Number(linha.preco_base_18x || 0));
+  const bDe = !temBase ? 0 : (arquiteto ? ajuste(Number(linha.preco_base_de || linha.preco_base_18x), ac, r0) : Number(linha.preco_base_de || linha.preco_base_18x || 0));
   const total = c18 + b18;
   const de = cDe + bDe;
-  const p10 = r9(total * 0.95), pix = r9(total * 0.90), gaveta = r9(total * 0.85);
+  const parte = f => ajuste(c18, f, r9) + ajuste(b18, f, r0);
+  const p10 = parte(0.95), pix = parte(0.90), gaveta = parte(0.85);
   return {
     colchao: c18, base: b18, total, de: de > total ? de : null,
     x18: Math.floor(total / 18), p10, x10: Math.floor(p10 / 10), pix, gaveta
