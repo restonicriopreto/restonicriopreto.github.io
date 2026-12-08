@@ -149,7 +149,7 @@ async function fecharVenda(o) {
       const dp = $('[data-dped]', el); if (dp) dp.onchange = e => { x.data_pedido = e.target.value; mexeu = true; };
       const ob = $('[data-obs]', el); if (ob) ob.oninput = e => { x.obs = e.target.value; mexeu = true; };
     });
-    $$('[data-v]', m).forEach(i => i.oninput = () => { mexeu = true; V[i.dataset.v] = i.value; if (['parcelas', 'taxa_pct', 'intervalo_dias'].includes(i.dataset.v)) { V[i.dataset.v] = Number(String(i.value).replace(',', '.')) || 0; } });
+    $$('[data-v]', m).forEach(i => i.oninput = () => { mexeu = true; V[i.dataset.v] = i.value; if (['parcelas', 'taxa_pct', 'intervalo_dias'].includes(i.dataset.v)) { V[i.dataset.v] = i.dataset.v === 'taxa_pct' ? (Number(String(i.value).replace(',', '.')) || 0) : (parseInt(String(i.value).replace(/\D/g, '')) || 1); } });
     $$('[data-v="parcelas"],[data-v="taxa_pct"],[data-v="intervalo_dias"]', m).forEach(i => i.onchange = () => { if (i.dataset.v === 'parcelas' && V.forma === 'cartao') { if (V.parcelas > 1) V.debito = false; V.taxa_pct = taxaAuto(); } recalc(); desenhar(); });
     const vb = $('#vBand', m); if (vb) vb.onchange = () => { V.bandeira = vb.value; V.taxa_pct = taxaAuto(); mexeu = true; desenhar(); };
     const vdb = $('#vDeb', m); if (vdb) vdb.onchange = () => { V.debito = vdb.checked; if (V.debito) V.parcelas = 1; V.taxa_pct = taxaAuto(); mexeu = true; recalc(); desenhar(); };
@@ -164,6 +164,7 @@ async function fecharVenda(o) {
     if (!sel.length) return toast('Marque pelo menos um item', true);
     if (!V.cliente_nome.trim()) return toast('Falta o nome do cliente', true);
     if (V.comissao && !V.arquiteto_nome.trim()) return toast('Falta o nome do arquiteto da comissão', true);
+    if ((V.forma === 'cartao' || V.forma === 'a_prazo') && !(V.parcelas >= 1)) return toast('Informe o número de parcelas', true);
     if (sel.some(x => x.origem === 'estoque' && !((saldos[chave(x)]?.saldo || 0) >= x.qtd)) && !confirm('Algum item marcado "Usar do estoque" não tem saldo suficiente no sistema. Confirmar mesmo assim?')) return;
     const tot = total();
     const liq = Math.round(tot * (1 - Number(V.taxa_pct || 0) / 100) * 100) / 100;
