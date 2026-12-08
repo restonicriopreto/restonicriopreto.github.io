@@ -784,8 +784,10 @@ function editarProduto(p0) {
 
 // Importa várias fotos de uma vez: o nome do arquivo diz a qual produto pertence
 // (ex.: "SHARON.jpeg" -> Sharon; "MICHIGAN.jpeg" -> todos os Michigan)
-const FOTO_LINHA_TODA = ['PILLOW TOP']; // arquivos que valem pra todos os produtos com esse nome
+const FOTO_LINHA_TODA = ['PILLOW TOP', 'MICHIGAN MALHA', 'MICHIGAN POLIESTER']; // arquivos que valem pra todos os produtos com esse nome
 const MAPA_FOTOS = {
+  'MICHIGAN MALHA': ['MICHIGAN D45 MALHA', 'MICHIGAN D33 MALHA', 'MICHIGAN D28 MALHA'],
+  'MICHIGAN POLIESTER': ['MICHIGAN D45 POLIESTER', 'MICHIGAN D33 POLIESTER', 'MICHIGAN D28 POLIESTER'],
   'HARWAY 25': ['HARWAY FIRME 25'], 'HARWAY LATEX': ['HARWAY LATEX POLIAMIDA 30'],
   'ECOPURE': ['STALLION ECOPURE TALALAY'], 'HIGH RESILIENCE': ['HIGH RES 22'], 'FIRM': ['FIRM 25 SUPERLASTIC'],
   'STRONG': ['STRONG 29 POSTURE'], 'STRONG EURO': ['STRONG EURO FIRME 29 POSTURE'],
