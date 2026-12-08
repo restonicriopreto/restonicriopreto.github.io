@@ -114,7 +114,7 @@ async function novaCompra(forn, vendaItens) {
   const prev = () => FABRICA.includes(C.fornecedor) ? previsaoFabrica(C.data) : { de: '', ate: '' };
   let P = prev();
   const montarParc = () => {
-    if (C.pagamento === 'antecipado' && !FABRICA.includes(C.fornecedor)) parc = [{ vencimento: somaDias(C.data, 2), pct: 100 }];
+    if (C.pagamento === 'antecipado' && !FABRICA.includes(C.fornecedor)) parc = [{ vencimento: C.data, pct: 100 }];
     else parc = [];
   };
   montarParc();
@@ -154,7 +154,7 @@ async function novaCompra(forn, vendaItens) {
        <div class="card"><h3>Pagamento</h3>
         <div class="chips" id="cpPg">${Object.entries(PAGTO_COMPRA).map(([k, t]) => `<span class="chip ${C.pagamento === k ? 'on' : ''}" data-p="${k}">${t}</span>`).join('')}</div>
         ${its.some(x => x.espelho_lr) ? `<label class="tog" style="margin-top:8px"><input type="checkbox" id="cpLr" ${C.lr_split ? 'checked' : ''}> Pedido 75/25 (com LR Móveis)</label>` : ''}
-        ${FABRICA.includes(C.fornecedor) && C.pagamento === 'antecipado' ? '<p class="small muted" style="margin-top:8px">As contas são criadas quando você conferir o espelho da fábrica (vencendo 2 dias depois), com o valor que veio no espelho.</p>' : ''}
+        ${FABRICA.includes(C.fornecedor) && C.pagamento === 'antecipado' ? '<p class="small muted" style="margin-top:8px">As contas são criadas quando você conferir o espelho da fábrica (vencendo no mesmo dia), com o valor que veio no espelho.</p>' : ''}
         ${C.pagamento === 'prazo' ? `<p class="small muted" style="margin-top:8px">As contas${tl > 0 ? ' (fornecedor e LR Móveis)' : ''} são criadas na entrada da nota, com os vencimentos que vierem nela.</p>` : ''}
         ${C.pagamento === 'retirada' ? '<p class="small muted" style="margin-top:8px">Sem nota: a conta é criada quando você confirmar a chegada (pagamento na retirada).</p>' : ''}
         ${parc.length ? `<table class="t" style="box-shadow:none;margin-top:8px"><tr><th>Vencimento</th><th style="text-align:right">${esc(C.fornecedor)}</th>${tl > 0 ? '<th style="text-align:right">LR Móveis</th>' : ''}</tr>
@@ -469,9 +469,10 @@ function conferirEspelho(c, its, E) {
     ${linhas.map((l, k) => { const d = l.e && l.e.unit != null ? l.e.unit - Number(l.i.custo_nota) : null;
       return `<tr><td><b>${esc(l.i.descricao)}</b> <span class="small muted">${esc(medidaTxt(l.i.medida) || '')}${l.i.qtd > 1 ? ' × ' + l.i.qtd : ''}</span></td><td style="text-align:right">${brl2(l.i.custo_nota)}</td>
         <td style="text-align:right"><input class="in" data-u="${k}" value="${Number(l.unit).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}" style="width:110px;text-align:right"></td>
-        <td>${!l.e ? '<span class="vtag a">não achei no espelho</span>' : d > 0.5 ? `<span class="vtag a">⚠️ ${brl2(d)} acima</span>` : d < -0.5 ? `<span class="vtag v">${brl2(-d)} abaixo</span>` : '<span class="vtag v">✔ igual</span>'}</td></tr>`; }).join('')}</table>
+        <td>${!l.e ? '<span class="vtag a">não achei no espelho</span>' : d > 5 ? `<span class="vtag a">⚠️ ${brl2(d)} acima</span>` : d < -0.5 ? `<span class="vtag v">✔ ${brl2(-d)} abaixo (corrigido)</span>` : '<span class="vtag v">✔ ok</span>'}</td></tr>`; }).join('')}</table>
+    ${linhas.some(l => l.e && l.e.unit - Number(l.i.custo_nota) > 5) ? '<p class="small" style="color:#c0392b">⚠️ A fábrica cobrou mais de R$ 5 acima do esperado em algum item. Reclame com a fábrica antes de pagar.</p>' : ''}
     ${E.itens.length > linhas.filter(l => l.e).length ? `<p class="small" style="color:#c0392b">⚠️ O espelho tem ${E.itens.length - linhas.filter(l => l.e).length} item(ns) que não estão no nosso pedido.</p>` : ''}
-    <div class="row" style="margin-top:12px"><span class="sp small muted">${c.pagamento === 'antecipado' ? 'Ao confirmar, as contas (fábrica com o valor do espelho e LR Móveis) vencem em 2 dias.' : 'Pedido a prazo: as contas vêm na nota.'}</span><button class="btn" id="ceOk">✔ Confirmar pedido</button></div></div>`;
+    <div class="row" style="margin-top:12px"><span class="sp small muted">${c.pagamento === 'antecipado' ? 'Ao confirmar, as contas (fábrica com o valor do espelho e LR Móveis) vencem hoje.' : 'Pedido a prazo: as contas vêm na nota.'}</span><button class="btn" id="ceOk">✔ Confirmar pedido</button></div></div>`;
   $('[data-x]', m).onclick = m.__fechar;
   $$('[data-u]', m).forEach(inp => inp.onchange = () => linhas[Number(inp.dataset.u)].unit = numBR(inp.value));
   $('#ceOk', m).onclick = async () => {

@@ -114,8 +114,8 @@
         'Deixe marcados os itens que vão no pedido e toque em <b>Fazer pedido com os marcados</b>.',
         'Confira o custo de cada item (vem da tabela, custo cheio). O <b>nº do pedido</b> e o <b>código verificador</b> podem ficar para depois: quando a fábrica mandar o espelho, abra o pedido e preencha.',
         'Na Orbhes/Ultraflex, marque se o pedido é <b>75/25 (com LR)</b>. Ao registrar, o e-mail para o Eliseu abre pronto no Gmail da loja: confira e envie.',
-        'Quando o <b>espelho</b> da fábrica chegar por e-mail, abra o pedido e toque em <b>📄 Conferir espelho (PDF)</b>: o sistema lê o nº, o código verificador e os valores, mostra o que veio diferente e, ao confirmar, cria as contas do antecipado.',
-        'Escolha o pagamento: <b>Antecipado</b> (as contas saem na hora, 2 dias depois), <b>A prazo</b> (os vencimentos vêm da nota) ou <b>Paga na retirada</b> (Sergio, sem nota).',
+        'Quando o <b>espelho</b> da fábrica chegar por e-mail, abra o pedido e toque em <b>📄 Conferir espelho (PDF)</b>: o sistema lê o nº, o código verificador e os valores, avisa se algum item veio mais de R$ 5 acima (mais barato ele só corrige) e, ao confirmar, cria as contas do antecipado vencendo no dia.',
+        'Escolha o pagamento: <b>Antecipado</b> (as contas vencem no mesmo dia), <b>A prazo</b> (os vencimentos vêm da nota) ou <b>Paga na retirada</b> (Sergio, sem nota).',
         'Toque em <b>✔ Registrar pedido</b>.'],
         d: 'Item vendido e ainda não pedido aparece com ⚠️ Não pedido, e o número laranja ao lado de Compras, no menu, mostra quantos são.' },
       { p: 'Para que serve o "+ LR 25%"?', r: [
