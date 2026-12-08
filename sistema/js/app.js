@@ -716,7 +716,7 @@ function editarProduto(p0) {
   $$('[data-pv]', m).forEach(c => c.onchange = () => { const v = Number(c.dataset.pv); p.video_ids = c.checked ? [...new Set([...p.video_ids, v])] : p.video_ids.filter(x => x !== v); });
 
   const desenharFotos = () => {
-    $('#pFotos', m).innerHTML = p.fotos.map((u, i) => `<div class="f"><img src="${esc(u)}">${i === 0 ? '<span class="cap">CAPA</span>' : `<button data-cap="${i}" style="right:auto;left:3px">capa</button>`}<button data-rm="${i}">✕</button></div>`).join('') +
+    $('#pFotos', m).innerHTML = p.fotos.map((u, i) => `<div class="f"><img src="${esc(u)}" title="Clique para ver inteira" onclick="window.open(this.src)">${i === 0 ? '<span class="cap">CAPA</span>' : `<button data-cap="${i}" style="right:auto;left:3px">capa</button>`}<button data-rm="${i}">✕</button></div>`).join('') +
       `<label class="up">+ Adicionar<br>fotos<input type="file" accept="image/*" multiple hidden id="pUp"></label>`;
     $$('[data-rm]', m).forEach(b => b.onclick = () => { p.fotos.splice(Number(b.dataset.rm), 1); desenharFotos(); });
     $$('[data-cap]', m).forEach(b => b.onclick = () => { const i = Number(b.dataset.cap); p.fotos.unshift(p.fotos.splice(i, 1)[0]); desenharFotos(); });
