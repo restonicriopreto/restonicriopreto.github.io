@@ -55,19 +55,27 @@ async function abaComprar() {
   if (!its.length) { $('#cCorpo').innerHTML = '<div class="vazio">Nada para comprar. Os itens marcados "Pedir ao fornecedor" nas vendas aparecem aqui.</div>'; return; }
   const grupos = {};
   its.forEach(i => (grupos[fornecedorDe(i.produto_id, i.medida)] = grupos[fornecedorDe(i.produto_id, i.medida)] || []).push(i));
-  $('#cCorpo').innerHTML = Object.entries(grupos).map(([f, l]) => `<div class="card" data-forn="${esc(f)}">
-    <div class="row"><h3 style="margin:0" class="sp">${esc(f)} <span class="muted small">· ${l.length} ${l.length > 1 ? 'itens' : 'item'}</span></h3><button class="btn peq" data-fazer>Fazer pedido com os marcados</button></div>
-    <table class="t" style="box-shadow:none;margin-top:8px"><tr><th></th><th>Item</th><th>Venda</th><th>Pedir</th><th style="text-align:right">Custo</th></tr>
-    ${l.map(i => { const c = custoDe(i.produto_id, i.medida); return `<tr><td><input type="checkbox" data-it="${i.id}" checked></td>
-      <td><b>${esc(i.descricao)}</b> ${i.qtd > 1 ? '× ' + i.qtd : ''}<div class="small muted">${esc(medidaTxt(i.medida) || '')}${i.tecido ? ' · ' + esc(i.tecido) : ''}${i.obs ? ' · ' + esc(i.obs) : ''}</div></td>
-      <td><a href="#venda/${i.vendas?.id}">nº ${i.vendas?.numero}</a> · ${esc(i.vendas?.cliente_nome || '')}</td><td>${(() => { const d = i.data_pedido || i.vendas?.data || hoje, dias = Math.round((new Date(hoje) - new Date(d)) / 864e5);
-        return d > hoje ? `<span class="small">Pedir em ${fmtDataCurta(d)}</span>` : `<span class="vtag a" title="Vendido em ${fmtData(i.vendas?.data)}">⚠️ Não pedido${dias > 0 ? ' · ' + dias + (dias > 1 ? ' dias' : ' dia') : ' · hoje'}</span>`; })()}</td>
-      <td style="text-align:right">${c ? brl2(c.custo_tabela * i.qtd) : '<span class="vtag a">sem custo</span>'}</td></tr>`; }).join('')}</table></div>`).join('');
-  $$('[data-forn]').forEach(card => $('[data-fazer]', card).onclick = () => {
-    const ids = $$('[data-it]:checked', card).map(x => Number(x.dataset.it));
-    if (!ids.length) return toast('Marque pelo menos um item', true);
-    novaCompra(card.dataset.forn, its.filter(i => ids.includes(i.id)));
-  });
+  FCP.ocultos = FCP.ocultos || new Set();
+  const nomes = Object.keys(grupos).sort();
+  const pedir = i => { const d = i.data_pedido || i.vendas?.data || hoje, dias = Math.round((new Date(hoje) - new Date(d)) / 864e5);
+    return d > hoje ? `<span class="small">Pedir em ${fmtDataCurta(d)}</span>` : `<span class="vtag a" title="Vendido em ${fmtData(i.vendas?.data)}">⚠️ Não pedido${dias > 0 ? ' · ' + dias + (dias > 1 ? ' dias' : ' dia') : ' · hoje'}</span>`; };
+  const render = () => {
+    $('#cCorpo').innerHTML = `<div class="chips" id="cFor" style="margin-bottom:10px">${nomes.map(f => `<span class="chip ${FCP.ocultos.has(f) ? '' : 'on'}" data-f="${esc(f)}" title="Mostrar ou esconder">${esc(f)} (${grupos[f].length})</span>`).join('')}</div>` +
+      nomes.map(f => { const l = grupos[f], oc = FCP.ocultos.has(f); return `<div class="card" data-forn="${esc(f)}" style="padding:10px 14px">
+      <div class="row"><h3 style="margin:0;cursor:pointer" class="sp" data-tg="${esc(f)}">${oc ? '▸' : '▾'} ${esc(f)} <span class="muted small">· ${l.length} ${l.length > 1 ? 'itens' : 'item'}${l.some(i => (i.data_pedido || i.vendas?.data || hoje) <= hoje) ? ' · ⚠️' : ''}</span></h3>${oc ? '' : '<button class="btn peq" data-fazer>Fazer pedido com os marcados</button>'}</div>
+      ${oc ? '' : `<table class="t compacto" style="box-shadow:none;margin-top:6px">
+      ${l.map(i => { const c = custoDe(i.produto_id, i.medida); return `<tr><td style="width:24px"><input type="checkbox" data-it="${i.id}" checked></td>
+        <td><b>${esc(i.descricao)}</b>${i.qtd > 1 ? ' × ' + i.qtd : ''} <span class="small muted">${esc(medidaTxt(i.medida) || '')}${i.tecido ? ' · ' + esc(i.tecido) : ''}${i.obs ? ' · ' + esc(i.obs) : ''}</span></td>
+        <td class="small"><a href="#venda/${i.vendas?.id}">nº ${i.vendas?.numero}</a> · ${esc(i.vendas?.cliente_nome || '')}</td><td>${pedir(i)}</td>
+        <td style="text-align:right">${c ? brl2(c.custo_tabela * i.qtd) : '<span class="vtag a">sem custo</span>'}</td></tr>`; }).join('')}</table>`}</div>`; }).join('');
+    $$('#cFor .chip, [data-tg]').forEach(el => el.onclick = () => { const f = el.dataset.f || el.dataset.tg; FCP.ocultos.has(f) ? FCP.ocultos.delete(f) : FCP.ocultos.add(f); render(); });
+    $$('[data-forn]').forEach(card => { const b = $('[data-fazer]', card); if (b) b.onclick = () => {
+      const ids = $$('[data-it]:checked', card).map(x => Number(x.dataset.it));
+      if (!ids.length) return toast('Marque pelo menos um item', true);
+      novaCompra(card.dataset.forn, its.filter(i => ids.includes(i.id)));
+    }; });
+  };
+  render();
 }
 
 function situacaoCompra(c) {
@@ -84,7 +92,7 @@ async function abaPedidos() {
   const render = () => {
     const l = (data || []).filter(c => FCP.f === 'todos' || (FCP.f === 'chegar' ? situacaoCompra(c) !== 'recebido' : situacaoCompra(c) === 'recebido'));
     $('#cLista').innerHTML = l.length ? `<table class="t"><tr><th>Data</th><th>Fornecedor</th><th>Nº pedido</th><th>Itens</th><th style="text-align:right">Total da nota</th><th>Previsão</th><th>Situação</th></tr>
-      ${l.map(c => `<tr class="lnk" data-id="${c.id}"><td>${fmtData(c.data)}</td><td><b>${esc(c.fornecedor)}</b></td><td>${esc(c.numero_pedido || '—')}</td>
+      ${l.map(c => `<tr class="lnk" data-id="${c.id}"><td>${fmtData(c.data)}</td><td><b>${esc(c.fornecedor)}</b></td><td>${c.numero_pedido ? esc(c.numero_pedido) + (c.verificador ? ` <span class="small muted">· ${esc(c.verificador)}</span>` : '') : (FABRICA.includes(c.fornecedor) ? '<span class="vtag a">⚠️ falta nº</span>' : '—')}</td>
         <td class="small">${esc((c.compra_itens || []).map(i => i.descricao + (i.qtd > 1 ? ' ×' + i.qtd : '')).join(' + '))}</td>
         <td style="text-align:right">${brl2((c.compra_itens || []).reduce((s, i) => s + Number(i.custo_nota || 0) * i.qtd, 0))}</td>
         <td>${c.previsao_chegada ? fmtDataCurta(c.previsao_chegada) + (c.previsao_ate ? ' a ' + fmtDataCurta(c.previsao_ate) : '') : ''}</td><td>${tag[situacaoCompra(c)]}</td></tr>`).join('')}</table>` : '<div class="vazio">Nenhum pedido aqui.</div>';
@@ -99,7 +107,7 @@ async function abaPedidos() {
 async function novaCompra(forn, vendaItens) {
   await carregarCustos();
   const fornecedores = [...new Set([...FABRICA, ...Object.values(S.custos).map(c => c.faturador)])].sort();
-  const C = { fornecedor: forn || 'Orbhes', numero_pedido: '', data: hojeISO(), pagamento: pagtoPadrao(forn || 'Orbhes'), obs: '' };
+  const C = { fornecedor: forn || 'Orbhes', numero_pedido: '', verificador: '', data: hojeISO(), pagamento: pagtoPadrao(forn || 'Orbhes'), obs: '' };
   const its = vendaItens.map(i => { const c = custoDe(i.produto_id, i.medida); return { venda_item_id: i.id, venda: i.vendas, produto_id: i.produto_id, descricao: i.descricao, medida: i.medida, tecido: i.tecido || '', qtd: i.qtd, custo: c ? Number(c.custo_tabela) : 0, espelho_lr: !!c?.espelho_lr }; });
   let parc = [];
   const prev = () => FABRICA.includes(C.fornecedor) ? previsaoFabrica(C.data) : { de: '', ate: '' };
@@ -134,7 +142,7 @@ async function novaCompra(forn, vendaItens) {
        </div></div><div>
        <div class="card"><h3>Pedido</h3><div class="grid" style="grid-template-columns:1fr 1fr">
         <div><label class="l">Fornecedor</label><select class="in" id="cpForn">${fornecedores.map(f => `<option ${f === C.fornecedor ? 'selected' : ''}>${esc(f)}</option>`).join('')}</select></div>
-        <div><label class="l">Nº do pedido na fábrica</label><input class="in" data-c="numero_pedido" value="${esc(C.numero_pedido)}"></div>
+        <div><label class="l">Nº do pedido na fábrica</label><div class="row"><input class="in" data-c="numero_pedido" value="${esc(C.numero_pedido)}" placeholder="pode ser depois"><input class="in" data-c="verificador" value="${esc(C.verificador)}" placeholder="Cód. verificador" style="width:120px" title="Código verificador do espelho do pedido"></div></div>
         <div><label class="l">${FABRICA.includes(C.fornecedor) ? 'Data do pedido' : 'Pedido em (ou quando vai pedir)'}</label><input type="date" class="in" data-c="data" value="${C.data}"></div>
         <div><label class="l">Chegada prevista</label><div class="row"><input type="date" class="in" id="cpPde" value="${P.de}"><span class="small muted">a</span><input type="date" class="in" id="cpPate" value="${P.ate}"></div></div>
         <div style="grid-column:1/-1"><label class="l">Obs.</label><input class="in" data-c="obs" value="${esc(C.obs)}"></div></div>
@@ -174,7 +182,6 @@ async function novaCompra(forn, vendaItens) {
   const salvar = async () => {
     if (!its.length) return toast('Coloque pelo menos um item', true);
     if (its.some(x => !x.custo) && !confirm('Tem item sem custo. Registrar mesmo assim?')) return;
-    if (FABRICA.includes(C.fornecedor) && !C.numero_pedido && !confirm('Sem o nº do pedido da fábrica fica mais difícil bater com a nota. Registrar mesmo assim?')) return;
     $('#cpOk', m).disabled = true;
     const { data, error } = await sb.rpc('salvar_compra', { c: { ...C, previsao_chegada: P.de || '', previsao_ate: P.ate || '' }, itens: its.map(x => ({ ...x, venda: undefined })), parcelas: parc });
     if (error) { $('#cpOk', m).disabled = false; return falhou(error); }
@@ -202,7 +209,7 @@ async function telaCompra(id) {
     </div>
    </div><div class="colR">
     <div class="card"><h3>Dados</h3>
-     <label class="l">Nº do pedido na fábrica</label><input class="in" id="cdNum" value="${esc(c.numero_pedido || '')}">
+     <label class="l">Nº do pedido na fábrica · código verificador</label><div class="row"><input class="in" id="cdNum" value="${esc(c.numero_pedido || '')}" placeholder="quando a fábrica mandar"><input class="in" id="cdVer" value="${esc(c.verificador || '')}" placeholder="Verificador" style="width:110px"></div>
      <label class="l" style="margin-top:8px">Chegada prevista</label><div class="row"><input type="date" class="in" id="cdPde" value="${c.previsao_chegada || ''}"><span class="small muted">a</span><input type="date" class="in" id="cdPate" value="${c.previsao_ate || ''}"></div>
      ${c.pagamento === 'retirada' ? '<p class="small muted" style="margin-top:8px">Sem nota: ao marcar a chegada, a conta do fornecedor é criada com vencimento no dia.</p>' : `<label class="l" style="margin-top:8px">Nº da nota fiscal</label><input class="in" id="cdNf" value="${esc(c.nf_numero || '')}" placeholder="Preenchido na entrada da nota">`}
      ${c.obs ? `<p class="small" style="margin-top:8px">${esc(c.obs)}</p>` : ''}
@@ -214,6 +221,7 @@ async function telaCompra(id) {
    </div></div>`);
   const upd = async campos => { const { error } = await sb.from('compras').update(campos).eq('id', c.id); if (error) return falhou(error); toast('Salvo ✔'); };
   $('#cdNum').onchange = e => upd({ numero_pedido: e.target.value || null });
+  $('#cdVer').onchange = e => upd({ verificador: e.target.value || null });
   $('#cdPde').onchange = e => upd({ previsao_chegada: e.target.value || null });
   $('#cdPate').onchange = e => upd({ previsao_ate: e.target.value || null });
   if ($('#cdNf')) $('#cdNf').onchange = e => upd({ nf_numero: e.target.value || null });

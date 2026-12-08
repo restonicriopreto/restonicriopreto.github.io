@@ -110,8 +110,9 @@
     compras: { nome: 'Compras', qs: [
       { p: 'Como faço o pedido à fábrica?', r: [
         'No menu, toque em <b>Compras</b>. A aba <b>Não comprado</b> mostra os itens das vendas marcados "Pedir ao fornecedor", separados por fornecedor.',
+        'Toque no nome de um fornecedor (ou no botão dele em cima) para esconder ou mostrar os itens dele.',
         'Deixe marcados os itens que vão no pedido e toque em <b>Fazer pedido com os marcados</b>.',
-        'Digite o <b>nº do pedido da fábrica</b> e confira o custo de cada item (vem da tabela, custo cheio).',
+        'Confira o custo de cada item (vem da tabela, custo cheio). O <b>nº do pedido</b> e o <b>código verificador</b> podem ficar para depois: quando a fábrica mandar o espelho, abra o pedido e preencha.',
         'Escolha o pagamento: <b>Antecipado</b> (as contas saem na hora, 2 dias depois), <b>A prazo</b> (os vencimentos vêm da nota) ou <b>Paga na retirada</b> (Sergio, sem nota).',
         'Toque em <b>✔ Registrar pedido</b>.'],
         d: 'Item vendido e ainda não pedido aparece com ⚠️ Não pedido, e o número laranja ao lado de Compras, no menu, mostra quantos são.' },
