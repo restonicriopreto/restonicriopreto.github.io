@@ -15,3 +15,4 @@ tr.lnk{cursor:pointer}tr.lnk:hover td{background:#f7f9fd}
 .prices .p.off{opacity:.35}
 .prices{flex-wrap:wrap}
 .dre td,.dre th{white-space:nowrap;font-size:12.5px;padding:5px 7px}.dre tr.tot td{background:#f4f6fb}.dre tr.lucro td{background:#e7f6ec}
+.t.compacto td{padding:5px 8px;vertical-align:middle}
