@@ -454,8 +454,7 @@ function desenharOpcoes() {
             ${c.de ? `<div class="p de"><small>"De"</small><b>${brl(c.de)}</b></div>` : ''}
             <div class="p main"><small>18x</small><b>${brl(c.total)}</b><i>18x de ${num(c.x18)}</i></div>
             <div class="p"><small>10x (−5%)</small><b>${brl(c.p10)}</b><i>10x de ${num(c.x10)}</i></div>
-            <div class="p"><small>PIX (−10%)</small><b>${brl(c.pix)}</b></div>
-            <div class="p gav"><small>🔒 Gaveta (−15%)</small><b>${brl(c.gaveta)}</b></div>
+            <div class="p" data-pix data-v="${brl(c.pix)}" data-g="${brl(c.gaveta)}" style="user-select:none;cursor:default"><small>PIX (−10%)</small><b>${brl(c.pix)}</b></div>
           </div></div>`;
       }).join('')}
       ${op.medida && ehColchao ? `<button class="add" data-addl="${i}">+ outra base para este colchão</button>` : ''}
@@ -481,6 +480,14 @@ function desenharOpcoes() {
       };
       const tec = $('[data-tec]', le); if (tec) tec.oninput = () => l.tecido = tec.value;
       const btec = $('[data-btec]', le); if (btec) btec.onchange = () => { l.tecido = btec.value; const b = produto(l.base_id), bp = precoDe(b, medidaBase(b, op.medida), l.tecido); if (bp) { l.preco_base_18x = Number(bp.preco_18x); l.preco_base_de = bp.preco_de ? Number(bp.preco_de) : null; } desenharOpcoes(); };
+      // gaveta escondida: segure o clique no PIX para ver (solta, some)
+      const pix = $('[data-pix]', le);
+      if (pix) {
+        const mostra = on => { pix.classList.toggle('gav', on); $('small', pix).textContent = on ? '−15%' : 'PIX (−10%)'; $('b', pix).textContent = on ? pix.dataset.g : pix.dataset.v; };
+        pix.onpointerdown = e => { e.preventDefault(); mostra(true); };
+        pix.onpointerup = pix.onpointerleave = pix.onpointercancel = () => mostra(false);
+        pix.oncontextmenu = e => e.preventDefault();
+      }
       $$('[data-segm] span', le).forEach(s => s.onclick = () => { l.separado = s.dataset.s === '1'; desenharOpcoes(); });
       const rml = $('[data-rml]', le); if (rml) rml.onclick = () => { op.linhas.splice(Number(le.dataset.l), 1); garantirFavorita(); desenharOpcoes(); };
     });
@@ -492,22 +499,24 @@ function garantirFavorita() {
 }
 
 function textoOpcoes(o) {
+  // curto de propósito: o WhatsApp corta mensagem longa com "Ler mais"
+  const minus = s => s.charAt(0).toLowerCase() + s.slice(1);
   return o.opcoes.filter(op => op.medida).map((op, i) => {
-    const med = medidaTxt(op.medida);
     const p = produto(op.produto_id);
+    const med = op.medida === 'Único' ? '' : op.medida;
     const linhas = op.linhas.map(l => {
       const c = calcLinha(op, l, o.arquiteto);
-      const preco = `${c.de ? `De ${brl(c.de)} por ` : ''}*${brl(c.total)}* em até 18x de ${num(c.x18)}, 10x de ${num(c.x10)} ou *${brl(c.pix)} no PIX*`;
-      const base = l.base_nome ? `com ${l.base_nome.charAt(0).toLowerCase() + l.base_nome.slice(1)}` : (p?.tipo === 'colchao' && op.linhas.length > 1 ? 'só o colchão' : '');
-      const sep = l.base_nome && l.separado ? ` (colchão ${brl(c.colchao)} + base ${brl(c.base)})` : '';
+      const preco = `${brl(c.total)} em 18x de ${num(c.x18)} · 10x de ${num(c.x10)} · *PIX ${brl(c.pix)}*`;
+      const sep = l.base_nome && l.separado ? `\n(colchão ${brl(c.colchao)} + base ${brl(c.base)})` : '';
+      const base = l.base_nome ? '+ ' + minus(l.base_nome) : (p?.tipo === 'colchao' ? 'só o colchão' : '');
       return { base, preco, sep };
     });
-    const tit = `🛏️ *Opção ${i + 1} – ${op.produto_nome}*`;
     if (linhas.length === 1) {
       const l = linhas[0];
-      return `${tit}\n${[med, l.base].filter(Boolean).join(' ')}\n${l.preco}${l.sep}\n`;
+      const tit = [op.produto_nome + (med ? ' – ' + med : ''), l.base.startsWith('+') ? l.base : (l.base ? `(${l.base})` : '')].filter(Boolean).join(' ');
+      return `*${i + 1}) ${tit}*\n${l.preco}${l.sep}\n`;
     }
-    return `${tit}${med ? '\n' + med : ''}\n` + linhas.map(l => `• ${l.base}: ${l.preco}${l.sep}`).join('\n') + '\n';
+    return `*${i + 1}) ${op.produto_nome}${med ? ' – ' + med : ''}*\n` + linhas.map(l => `• ${l.base.replace(/^\+ /, 'com ')}: ${l.preco}${l.sep}`).join('\n') + '\n';
   }).join('\n');
 }
 
