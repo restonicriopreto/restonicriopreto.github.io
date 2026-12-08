@@ -272,3 +272,33 @@ function imprimirPedido(v, its) {
     <script>window.onload=()=>window.print()<\/script></body></html>`);
   w.document.close();
 }
+
+// ---------- pós-venda (aparece em Hoje) ----------
+const msgPos = (chave, v) => String(S.config[chave] || '').replaceAll('{nome}', (v.cliente_nome || '').split(' ')[0]).replaceAll('{numero}', v.numero)
+  .replaceAll('{atendente}', v.vendedor || S.perfil?.nome || '').replaceAll('{link}', S.config.link_avaliacao || '');
+async function posVendaHoje(corpo) {
+  const { data, error } = await sb.from('vendas').select('*, venda_itens(*)').or('parabens_em.is.null,docs_em.is.null').order('numero');
+  if (error) return falhou(error);
+  const hoje = hojeISO();
+  const par = (data || []).filter(v => !v.parabens_em);
+  const docs = (data || []).filter(v => v.entregue_em && !v.docs_em).map(v => ({ v, prazo: somaDias(v.entregue_em, 5) }));
+  if (!par.length && !docs.length) return;
+  const temColchao = v => (v.venda_itens || []).some(i => i.tipo === 'colchao');
+  const el = document.createElement('div');
+  el.innerHTML = `<h2>🎁 Pós-venda <span class="muted small">(${par.length + docs.length})</span></h2>` +
+    par.map(v => `<div class="tarefa"><span class="tg ${v.data < hoje ? 'atr' : 'hj'}">PARABÉNS</span>
+      <div class="info"><b>${esc(v.cliente_nome)} · pedido ${v.numero}</b><small>${temColchao(v) ? 'Colchão' : 'Acessório'} · vendido em ${fmtData(v.data)}${v.vendedor ? ' por ' + esc(v.vendedor) : ''} · mande junto o pedido (🧾)</small></div>
+      <button class="btn wa peq" data-pvwa="${v.id}" data-m="msg_parabens">💬 WhatsApp</button><button class="btn sec peq" data-pvped="${v.id}">🧾 Pedido</button>
+      <button class="btn sec peq" data-pvok="${v.id}" data-c="parabens_em">✔ Feito</button><a class="btn lnk peq" href="#venda/${v.id}">Abrir</a></div>`).join('') +
+    docs.map(({ v, prazo }) => `<div class="tarefa"><span class="tg ${prazo < hoje ? 'atr' : 'hj'}">${prazo < hoje ? 'ATRASADO' : 'ATÉ ' + fmtDataCurta(prazo)}</span>
+      <div class="info"><b>Nota${temColchao(v) ? ', registro' : ''} e avaliação · ${esc(v.cliente_nome)} · pedido ${v.numero}</b><small>entregue em ${fmtData(v.entregue_em)} · emitir a nota${temColchao(v) ? ', registrar o colchão e tirar o termo na Restonic' : ''} e pedir a avaliação até ${fmtData(prazo)}</small></div>
+      <button class="btn wa peq" data-pvwa="${v.id}" data-m="msg_avaliacao">⭐ Avaliação</button>
+      <button class="btn sec peq" data-pvok="${v.id}" data-c="docs_em">✔ Feito</button><a class="btn lnk peq" href="#venda/${v.id}">Abrir</a></div>`).join('');
+  corpo.prepend(el);
+  const venda = id => data.find(v => v.id === Number(id));
+  $$('[data-pvwa]', el).forEach(b => b.onclick = () => { const v = venda(b.dataset.pvwa); window.open(linkWA(v.telefone, msgPos(b.dataset.m, v)), '_blank'); });
+  $$('[data-pvped]', el).forEach(b => b.onclick = () => { const v = venda(b.dataset.pvped); imprimirPedido(v, (v.venda_itens || []).sort((a, c) => a.ordem - c.ordem)); });
+  $$('[data-pvok]', el).forEach(b => b.onclick = async () => {
+    const { error } = await sb.from('vendas').update({ [b.dataset.c]: hojeISO() }).eq('id', b.dataset.pvok);
+    if (error) return falhou(error); toast('Marcado como feito ✔'); telaHoje(); });
+}

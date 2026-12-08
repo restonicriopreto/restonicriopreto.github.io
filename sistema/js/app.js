@@ -250,6 +250,7 @@ async function telaHoje() {
     if (error) return falhou(error);
     toast('Marcado como feito ✔'); telaHoje();
   });
+  if (window.posVendaHoje) posVendaHoje($('#corpo'));
 }
 function cartaoTarefa(o, p, tg, tgTxt) {
   const campo = p.tipo === 'reeng' ? 'reeng_feito' : (p.tipo === 'toque' ? p.toque + '_feito' : null);
@@ -912,7 +913,9 @@ async function telaAjustes() {
     ['msg_orcamento', 'Mensagem do orçamento', 'Use {nome}, {numero}, {opcoes}, {link}, {validade}, {atendente}'],
     ['msg_toque2', 'Mensagem do 2º toque', 'Use {nome} e {video} (vídeo Rolled)'],
     ['msg_toque3', 'Mensagem do 3º toque', '{nome}'], ['msg_toque4', 'Mensagem do 4º toque', '{nome}'],
-    ['msg_toque5', 'Mensagem do 5º toque', '{nome}'], ['msg_reeng', 'Mensagem de reengajamento (concorrência, 120 dias)', '{nome}']
+    ['msg_toque5', 'Mensagem do 5º toque', '{nome}'], ['msg_reeng', 'Mensagem de reengajamento (concorrência, 120 dias)', '{nome}'],
+    ['msg_parabens', 'Mensagem de parabéns (pós-venda)', 'Use {nome}, {numero} (pedido) e {atendente} (quem vendeu)'],
+    ['msg_avaliacao', 'Mensagem de avaliação (até 5 dias depois da entrega)', 'Use {link} (link de avaliação do Google)']
   ];
   moldura('aj', `<h1>Ajustes</h1>
     <div class="card"><h3>Vídeos</h3><div id="vids"></div>

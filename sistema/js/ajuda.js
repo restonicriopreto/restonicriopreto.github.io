@@ -10,6 +10,11 @@
         '<b>🟡 Para hoje</b>: toques do dia, retomadas de quem adiou e reengajamentos.',
         '<b>Próximos 3 dias</b>: o que vem por aí.'],
         d: 'O número laranja ao lado de "Hoje", no menu, é quanta coisa está para hoje ou atrasada.' },
+      { p: 'O que é o Pós-venda em Hoje?', r: [
+        '<b>Parabéns</b>: toda venda nova aparece aqui. Toque em <b>💬 WhatsApp</b> (a mensagem vem pronta, assinada por quem vendeu) e mande junto o <b>🧾 Pedido</b>. Depois, <b>✔ Feito</b>.',
+        '<b>Nota, registro e avaliação</b>: aparece quando a venda tem "Entregue em". Emita a nota, registre o colchão e tire o termo na Restonic, toque em <b>⭐ Avaliação</b> e depois em <b>✔ Feito</b>.',
+        'O prazo é de 5 dias depois da entrega; passou disso, fica vermelho.'],
+        d: 'As mensagens de parabéns e de avaliação podem ser mudadas em Ajustes.' },
       { p: 'Como faço o toque do dia?', r: [
         'Toque em <b>💬 WhatsApp</b> no cliente. A conversa abre com a mensagem pronta.',
         'Confira e envie a mensagem.',
