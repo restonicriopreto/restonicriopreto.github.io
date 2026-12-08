@@ -1,0 +1,264 @@
+// ===== Restonic Rio Preto – Vendas (fechar venda, lista, detalhe, pedido impresso) =====
+const FORMAS = { pix: 'PIX', dinheiro: 'Dinheiro', cartao: 'Cartão', a_prazo: 'A prazo' };
+const TIPO_TXT = { colchao: 'Colchão', base: 'Base/cama', acessorio: 'Acessório' };
+const arred = (v, base) => (Number(base) % 10 === 0 ? r0 : r9)(v);
+
+// fator de preço pela forma de pagamento (18x = tabela; 10x −5%; PIX/dinheiro −10%)
+function fatorForma(forma, parcelas) {
+  if (forma === 'pix' || forma === 'dinheiro') return 0.90;
+  if (forma === 'cartao' && Number(parcelas) <= 10) return 0.95;
+  return 1;
+}
+
+// ---------- itens do orçamento -> itens da venda ----------
+function itensDoOrcamento(o) {
+  const its = [];
+  o.opcoes.forEach((op, i) => {
+    if (!op.medida) return;
+    const p = produto(op.produto_id);
+    op.linhas.forEach((l, j) => {
+      const c = calcLinha(op, l, o.arquiteto);
+      const grupo = `Opção ${i + 1}${op.linhas.length > 1 ? '.' + (j + 1) : ''}`;
+      const fav = !!l.favorita;
+      its.push({ grupo, fav, produto_id: op.produto_id, descricao: op.produto_nome, tipo: p?.tipo || 'colchao', medida: op.medida, tecido: op.tecido || '', obs: p?.tipo === 'colchao' ? '' : (l.tecido || ''), qtd: 1, tabela: c.colchao });
+      if (l.base_id) { const b = produto(l.base_id); its.push({ grupo, fav, produto_id: l.base_id, descricao: l.base_nome, tipo: b?.tipo || 'base', medida: medidaBase(b, op.medida), tecido: b?.tecs.length ? (l.tecido || '') : '', obs: b?.tecs.length ? '' : (l.tecido || ''), qtd: 1, tabela: c.base }); }
+      (l.extras || []).forEach((x, k) => { const xp = produto(x.produto_id); its.push({ grupo, fav, produto_id: x.produto_id, descricao: x.nome, tipo: xp?.tipo || 'acessorio', medida: x.medida, tecido: x.tecido || '', obs: '', qtd: 1, tabela: c.extras[k]?.valor || x.preco_18x }); });
+    });
+  });
+  // mesma peça em duas opções (ex.: o colchão nas linhas de base) aparece uma vez só
+  const vistos = {}, unicos = [];
+  its.forEach(x => { const k = [x.grupo.split('.')[0], x.produto_id, x.medida, x.tecido].join('|'); if (vistos[k]) { if (x.fav) vistos[k].fav = true; return; } vistos[k] = x; unicos.push(x); });
+  return unicos
+    .map((x, n) => ({ ...x, ordem: n, sel: x.fav, manual: false, origem: 'pedido', data_pedido: hojeISO(), valor: x.tabela }));
+}
+
+async function saldosEstoque(ids) {
+  if (!ids.length) return {};
+  const { data } = await sb.from('estoque_saldo').select('*').in('produto_id', ids);
+  const m = {}; (data || []).forEach(s => m[[s.produto_id, s.medida, s.tecido || ''].join('|')] = s); return m;
+}
+
+// ---------- tela "Fechar venda" ----------
+async function fecharVenda(o) {
+  if (!o.id) return toast('Salve o orçamento antes de virar venda', true);
+  const { data: ja } = await sb.from('vendas').select('id,numero').eq('orcamento_id', o.id).maybeSingle();
+  if (ja && !confirm(`Este orçamento já virou a venda nº ${ja.numero}. Fazer outra venda mesmo assim?`)) return;
+  let cli = {};
+  if (o.cliente_id) { const { data } = await sb.from('clientes').select('*').eq('id', o.cliente_id).maybeSingle(); cli = data || {}; }
+  const its = itensDoOrcamento(o);
+  const saldos = await saldosEstoque([...new Set(its.map(x => x.produto_id).filter(Boolean))]);
+  const V = {
+    orcamento_id: o.id, cliente_id: o.cliente_id || null, cliente_nome: o.cliente_nome, telefone: o.telefone,
+    cpf: cli.cpf || '', email: cli.email || '', endereco: cli.endereco || '', numero_end: cli.numero_end || '', bairro: cli.bairro || '',
+    cidade: cli.cidade || o.cidade || '', uf: cli.uf || 'SP', cep: cli.cep || '', referencia: cli.referencia || '',
+    vendedor: o.atendente_nome || S.perfil?.nome || '', data: hojeISO(), forma: 'pix', parcelas: 1, intervalo_dias: 30,
+    conta: 'Itaú', taxa_pct: 0, entrega_prevista: '', obs: ''
+  };
+  const m = document.createElement('div'); m.className = 'modal';
+  document.body.appendChild(m);
+  let mexeu = false;
+  const fechar = () => { if (mexeu && !confirm('Sair sem salvar a venda?')) return; m.remove(); };
+  m.__fechar = fechar;
+
+  const recalc = () => its.forEach(x => { if (!x.manual) x.valor = arred(x.tabela * fatorForma(V.forma, V.parcelas), x.tabela) * x.qtd; });
+  const total = () => its.filter(x => x.sel).reduce((s, x) => s + Number(x.valor || 0), 0);
+  const chave = x => [x.produto_id, x.medida, x.tecido || ''].join('|');
+
+  let desenhando = false;
+  const desenhar = () => {
+    if (desenhando) return; desenhando = true;
+    const ae = document.activeElement; if (ae && m.contains(ae)) ae.blur();
+    const tot = total(), liq = Math.round(tot * (1 - Number(V.taxa_pct || 0) / 100) * 100) / 100;
+    const grupos = [...new Set(its.map(x => x.grupo.split('.')[0]))];
+    m.innerHTML = `<div class="painel" style="max-width:1100px;width:100%">
+      <div class="row"><h1 style="margin:0">Fechar venda</h1><span class="muted">Orçamento nº ${o.numero} · ${esc(o.cliente_nome)}</span><span class="sp"></span><button class="x" id="vfX">×</button></div>
+      <div class="vcols">
+       <div>
+        <div class="card"><h3>Itens — marque só o que fechou e ajuste o valor</h3>
+         ${grupos.map(g => `<div class="small muted" style="margin:8px 0 4px">${g}</div>` + its.map((x, n) => x.grupo.split('.')[0] !== g ? '' : (() => {
+            const s = saldos[chave(x)], tem = s ? s.saldo : 0;
+            return `<div class="vit ${x.sel ? '' : 'off'}" data-n="${n}">
+             <div class="row"><input type="checkbox" data-sel ${x.sel ? 'checked' : ''}><div class="sp"><b>${esc(x.descricao)}</b><div class="small muted">${TIPO_TXT[x.tipo] || ''} · ${esc(medidaTxt(x.medida) || 'tamanho único')}${x.tecido ? ' · ' + esc(x.tecido) : ''}</div></div>
+              <input class="in" data-qtd value="${x.qtd}" inputmode="numeric" style="width:52px;text-align:center" title="Quantidade">
+              <input class="in" data-val value="${num(x.valor)}" inputmode="decimal" style="width:110px;text-align:right;font-weight:700" title="Valor total do item"></div>
+             ${x.sel ? `<div class="row" style="margin:8px 0 0 26px;flex-wrap:wrap">
+              <span class="estq ${tem > 0 ? 'ok' : ''}">${tem > 0 ? tem + ' na loja' : '0 na loja'}</span>
+              <div class="seg" data-orig><span class="${x.origem === 'estoque' ? 'on' : ''}" data-o="estoque">Usar do estoque</span><span class="${x.origem === 'pedido' ? 'on' : ''}" data-o="pedido">Pedir ao fornecedor</span></div>
+              ${x.origem === 'pedido' ? `<span class="small muted">Data do pedido</span><input type="date" class="in" data-dped value="${x.data_pedido || ''}" style="width:auto">` : ''}
+              <input class="in" data-obs value="${esc(x.obs || '')}" placeholder="Obs. (cor, pés, detalhe)" style="flex:1;min-width:160px">
+             </div>` : ''}
+            </div>`; })()).join('')).join('')}
+        </div>
+        <div class="card"><h3>Cliente (complete o que faltar)</h3>
+         <div class="grid" style="grid-template-columns:2fr 1fr 1fr">
+          <div><label class="l">Nome completo</label><input class="in" data-v="cliente_nome" value="${esc(V.cliente_nome)}"></div>
+          <div><label class="l">CPF</label><input class="in" data-v="cpf" value="${esc(V.cpf)}" inputmode="numeric"></div>
+          <div><label class="l">Telefone</label><input class="in" data-v="telefone" value="${esc(V.telefone)}"></div>
+          <div><label class="l">Endereço</label><input class="in" data-v="endereco" value="${esc(V.endereco)}"></div>
+          <div><label class="l">Nº</label><input class="in" data-v="numero_end" value="${esc(V.numero_end)}"></div>
+          <div><label class="l">Bairro</label><input class="in" data-v="bairro" value="${esc(V.bairro)}"></div>
+          <div><label class="l">Cidade</label><input class="in" data-v="cidade" value="${esc(V.cidade)}"></div>
+          <div><label class="l">UF · CEP</label><div class="row"><input class="in" data-v="uf" value="${esc(V.uf)}" style="width:56px"><input class="in" data-v="cep" value="${esc(V.cep)}" inputmode="numeric"></div></div>
+          <div><label class="l">E-mail</label><input class="in" data-v="email" value="${esc(V.email)}"></div>
+          <div style="grid-column:1/-1"><label class="l">Referência</label><input class="in" data-v="referencia" value="${esc(V.referencia)}"></div>
+         </div></div>
+       </div>
+       <div>
+        <div class="card"><h3>Pagamento</h3>
+         <div class="chips" id="vForma">${Object.entries(FORMAS).map(([k, t]) => `<span class="chip ${V.forma === k ? 'on' : ''}" data-f="${k}">${t}</span>`).join('')}</div>
+         <div class="grid" style="grid-template-columns:1fr 1fr;margin-top:10px">
+          ${V.forma === 'cartao' || V.forma === 'a_prazo' ? `<div><label class="l">Parcelas</label><input class="in" data-v="parcelas" value="${V.parcelas}" inputmode="numeric"></div>` : ''}
+          ${V.forma === 'a_prazo' ? `<div><label class="l">Intervalo (dias)</label><input class="in" data-v="intervalo_dias" value="${V.intervalo_dias}" inputmode="numeric"></div>` : ''}
+          ${V.forma === 'cartao' ? `<div><label class="l">Taxa da máquina (%)</label><input class="in" data-v="taxa_pct" value="${V.taxa_pct}" inputmode="decimal"></div>` : ''}
+          <div><label class="l">Conta</label><input class="in" data-v="conta" value="${esc(V.conta)}"></div>
+          <div><label class="l">Vendedor</label><input class="in" data-v="vendedor" value="${esc(V.vendedor)}"></div>
+         </div>
+         <p class="small muted" style="margin-top:8px">Os valores dos itens seguem a política: 18x · 10x −5% · PIX/dinheiro −10%. Se mudar um valor à mão, ele fica como você digitou.</p>
+        </div>
+        <div class="card"><h3>Entrega</h3>
+         <label class="l">Entrega prevista</label><input type="date" class="in" data-v="entrega_prevista" value="${V.entrega_prevista}">
+         <label class="l" style="margin-top:8px">Observações (endereço de entrega diferente, horário…)</label><textarea class="in" data-v="obs" rows="2">${esc(V.obs)}</textarea>
+        </div>
+        <div class="card"><h3>Resumo</h3>
+         <div class="row"><span class="sp">Itens (${its.filter(x => x.sel).length})</span><b>${brl(tot)}</b></div>
+         ${V.forma === 'cartao' ? `<div class="row"><span class="sp">Taxa da máquina</span><span>− ${brl(tot - liq)}</span></div><div class="row"><span class="sp">Valor líquido</span><b>${brl(liq)}</b></div>` : ''}
+         ${V.forma === 'a_prazo' ? `<div class="small muted" style="margin-top:6px">${V.parcelas}x de ${brl(tot / (V.parcelas || 1))} a cada ${V.intervalo_dias} dias → Contas a receber</div>` : ''}
+         <div class="row" style="border-top:1px solid #eceff5;margin-top:8px;padding-top:8px;font-size:17px"><b class="sp">Total</b><b>${brl(tot)}</b></div>
+         <button class="btn wa" id="vfOk" style="width:100%;margin-top:12px;font-size:15px">✔ Confirmar venda</button>
+         <p class="small muted" style="margin-top:8px">Ao confirmar: a oportunidade vira "Venda Efetuada", o estoque baixa, o pedido ganha número e o parabéns aparece em Hoje.</p>
+        </div>
+       </div>
+      </div></div>`;
+    $('#vfX', m).onclick = fechar;
+    $$('.vit', m).forEach(el => {
+      const x = its[Number(el.dataset.n)];
+      $('[data-sel]', el).onchange = e => { x.sel = e.target.checked; mexeu = true; desenhar(); };
+      $('[data-qtd]', el).onchange = e => { const q = Math.max(1, parseInt(e.target.value) || 1); if (!x.manual) x.valor = arred(x.tabela * fatorForma(V.forma, V.parcelas), x.tabela) * q; else x.valor = x.valor / x.qtd * q; x.qtd = q; mexeu = true; desenhar(); };
+      $('[data-val]', el).onchange = e => { const v = Number(String(e.target.value).replace(/\./g, '').replace(',', '.')); if (!isNaN(v)) { x.valor = v; x.manual = true; } mexeu = true; desenhar(); };
+      $$('[data-o]', el).forEach(s => s.onclick = () => { x.origem = s.dataset.o; mexeu = true; desenhar(); });
+      const dp = $('[data-dped]', el); if (dp) dp.onchange = e => { x.data_pedido = e.target.value; mexeu = true; };
+      const ob = $('[data-obs]', el); if (ob) ob.oninput = e => { x.obs = e.target.value; mexeu = true; };
+    });
+    $$('[data-v]', m).forEach(i => i.oninput = () => { mexeu = true; V[i.dataset.v] = i.value; if (['parcelas', 'taxa_pct', 'intervalo_dias'].includes(i.dataset.v)) { V[i.dataset.v] = Number(String(i.value).replace(',', '.')) || 0; } });
+    $$('[data-v="parcelas"],[data-v="taxa_pct"],[data-v="intervalo_dias"]', m).forEach(i => i.onchange = () => { recalc(); desenhar(); });
+    $$('#vForma .chip', m).forEach(c => c.onclick = () => { V.forma = c.dataset.f; if (V.forma !== 'cartao') V.taxa_pct = 0; if (V.forma === 'pix' || V.forma === 'dinheiro') V.parcelas = 1; mexeu = true; recalc(); desenhar(); });
+    $('#vfOk', m).onclick = confirmar;
+    desenhando = false;
+  };
+
+  const confirmar = async () => {
+    const sel = its.filter(x => x.sel);
+    if (!sel.length) return toast('Marque pelo menos um item', true);
+    if (!V.cliente_nome.trim()) return toast('Falta o nome do cliente', true);
+    if (sel.some(x => x.origem === 'estoque' && !((saldos[chave(x)]?.saldo || 0) >= x.qtd)) && !confirm('Algum item marcado "Usar do estoque" não tem saldo suficiente no sistema. Confirmar mesmo assim?')) return;
+    const tot = total();
+    const liq = Math.round(tot * (1 - Number(V.taxa_pct || 0) / 100) * 100) / 100;
+    const parc = [];
+    if (V.forma === 'a_prazo') { const n = Math.max(1, V.parcelas || 1), vp = Math.round(tot / n * 100) / 100; for (let i = 1; i <= n; i++) parc.push({ parcela: i, vencimento: somaDias(V.data, V.intervalo_dias * i), valor: i < n ? vp : Math.round((tot - vp * (n - 1)) * 100) / 100 }); }
+    const itens = sel.map((x, n) => ({ ordem: n, produto_id: x.produto_id, descricao: x.descricao, tipo: x.tipo, medida: x.medida, tecido: x.tecido, obs: x.obs, qtd: x.qtd, valor: x.valor, origem: x.origem, data_pedido: x.origem === 'pedido' ? x.data_pedido : null }));
+    $('#vfOk', m).disabled = true;
+    const { data, error } = await sb.rpc('salvar_venda', { v: { ...V, valor_total: tot, valor_liquido: liq }, itens, parcelas: parc });
+    if (error) { $('#vfOk', m).disabled = false; return falhou(error); }
+    m.remove(); toast(`Venda nº ${data.numero} registrada ✔`);
+    location.hash = '#venda/' + data.id;
+  };
+  recalc(); desenhar();
+}
+
+// ---------- lista de vendas ----------
+const FV = { f: 'abertas', q: '' };
+function situacao(v) {
+  const its = v.venda_itens || [];
+  if (v.entregue_em) return 'entregue';
+  if (its.some(i => i.origem === 'pedido' && !i.chegou_em)) return 'chegar';
+  return 'entregar';
+}
+async function telaVendas() {
+  const main = moldura('vendas', `<h1>Vendas</h1>
+    <div class="filtros"><div class="chips" id="fvf">${[['abertas', 'Em andamento'], ['chegar', 'A chegar'], ['entregar', 'A entregar'], ['entregue', 'Entregues'], ['todas', 'Todas']].map(([k, t]) => `<span class="chip ${FV.f === k ? 'on' : ''}" data-v="${k}">${t}</span>`).join('')}</div>
+    <input class="in" id="fvq" placeholder="Buscar cliente, nº, CPF ou telefone…" value="${esc(FV.q)}"></div><div id="lv"><p class="muted">Carregando…</p></div>`);
+  const { data, error } = await sb.from('vendas').select('*, venda_itens(origem, chegou_em, descricao)').order('numero', { ascending: false }).limit(500);
+  if (error) return falhou(error);
+  const render = () => {
+    const q = semEsp(FV.q);
+    const l = (data || []).filter(v => { const s = situacao(v); return (FV.f === 'todas' || (FV.f === 'abertas' ? s !== 'entregue' : s === FV.f)) && (!q || semEsp([v.numero, v.cliente_nome, v.cpf, v.telefone].join(' ')).includes(q)); });
+    const tag = { chegar: '<span class="vtag a">A chegar</span>', entregar: '<span class="vtag c">A entregar</span>', entregue: '<span class="vtag v">Entregue</span>' };
+    $('#lv').innerHTML = l.length ? `<table class="t"><tr><th>Nº</th><th>Data</th><th>Cliente</th><th>Itens</th><th>Pagamento</th><th style="text-align:right">Total</th><th>Situação</th></tr>
+      ${l.map(v => `<tr class="lnk" data-id="${v.id}"><td><b>${v.numero}</b></td><td>${fmtData(v.data)}</td><td>${esc(v.cliente_nome)}</td><td class="small">${esc((v.venda_itens || []).map(i => i.descricao).join(' + '))}</td><td>${FORMAS[v.forma]}${v.parcelas > 1 ? ' ' + v.parcelas + 'x' : ''}</td><td style="text-align:right">${brl(v.valor_total)}</td><td>${tag[situacao(v)]}</td></tr>`).join('')}</table>` : '<div class="vazio">Nenhuma venda aqui.</div>';
+    $$('#lv tr[data-id]').forEach(tr => tr.onclick = () => location.hash = '#venda/' + tr.dataset.id);
+  };
+  $$('#fvf .chip').forEach(c => c.onclick = () => { FV.f = c.dataset.v; $$('#fvf .chip').forEach(x => x.classList.toggle('on', x === c)); render(); });
+  $('#fvq').oninput = e => { FV.q = e.target.value; render(); };
+  render();
+}
+
+// ---------- detalhe da venda ----------
+async function telaVenda(id) {
+  const { data: v, error } = await sb.from('vendas').select('*, venda_itens(*), receber(*)').eq('id', id).single();
+  if (error) return falhou(error);
+  const its = (v.venda_itens || []).sort((a, b) => a.ordem - b.ordem), rec = (v.receber || []).sort((a, b) => a.parcela - b.parcela);
+  const cmv = its.reduce((s, i) => s + (i.custo_unit != null ? i.custo_unit * i.qtd : 0), 0), semCusto = its.some(i => i.custo_unit == null);
+  const main = moldura('vendas', `<h1>Venda nº ${v.numero} <span>${fmtData(v.data)} · ${esc(v.vendedor || '')}${v.orcamento_id ? ` · <a href="#orc/${v.orcamento_id}">ver orçamento</a>` : ''}</span></h1>
+   <div class="cols"><div class="colL">
+    <div class="card"><h3>Itens</h3>
+     <table class="t" style="box-shadow:none"><tr><th>Item</th><th>Qtd</th><th style="text-align:right">Valor</th><th>Origem</th><th></th></tr>
+     ${its.map(i => `<tr><td><b>${esc(i.descricao)}</b><div class="small muted">${esc(medidaTxt(i.medida) || '')}${i.tecido ? ' · ' + esc(i.tecido) : ''}${i.obs ? ' · ' + esc(i.obs) : ''}${i.serie ? ' · série ' + esc(i.serie) : ''}</div></td><td>${i.qtd}</td><td style="text-align:right">${brl(i.valor)}</td>
+       <td>${i.origem === 'estoque' ? 'Estoque da loja' : `Pedido em ${fmtData(i.data_pedido)}`}</td>
+       <td>${i.origem === 'pedido' ? (i.chegou_em ? `<span class="vtag v">Chegou ${fmtDataCurta(i.chegou_em)}</span>` : `<button class="btn sec peq" data-cheg="${i.id}">Marcar que chegou</button>`) : ''}</td></tr>`).join('')}
+     </table>
+     <div class="row" style="margin-top:10px"><span class="sp muted small">CMV ${semCusto ? '(parcial: itens pedidos ganham custo na entrada da nota)' : ''}</span><b>${brl(cmv)}</b></div>
+    </div>
+    <div class="card"><h3>Cliente</h3><p>${esc(v.cliente_nome)}${v.cpf ? ' · CPF ' + esc(v.cpf) : ''}<br>${esc([v.endereco, v.numero_end].filter(Boolean).join(', '))}${v.bairro ? ' · ' + esc(v.bairro) : ''}<br>${esc([v.cidade, v.uf].filter(Boolean).join('/'))}${v.cep ? ' · CEP ' + esc(v.cep) : ''}${v.referencia ? '<br>Ref.: ' + esc(v.referencia) : ''}<br>${esc(v.telefone || '')}${v.email ? ' · ' + esc(v.email) : ''}</p></div>
+   </div><div class="colR">
+    <div class="card"><h3>Pagamento</h3><p><b>${FORMAS[v.forma]}</b>${v.parcelas > 1 ? ' em ' + v.parcelas + 'x' : ''} · ${esc(v.conta || '')}</p>
+     <div class="row"><span class="sp">Total</span><b>${brl(v.valor_total)}</b></div>
+     ${v.taxa_pct ? `<div class="row"><span class="sp">Líquido (taxa ${v.taxa_pct}%)</span><b>${brl(v.valor_liquido)}</b></div>` : ''}
+     ${rec.length ? `<h3 style="margin-top:12px">Parcelas a receber</h3>${rec.map(r => `<div class="row" style="margin-bottom:4px"><span class="sp">${r.parcela}ª · ${fmtData(r.vencimento)} · ${brl(r.valor)}</span>${r.recebido_em ? `<span class="vtag v">Recebido ${fmtDataCurta(r.recebido_em)}</span>` : `<button class="btn sec peq" data-rec="${r.id}">Recebi</button>`}</div>`).join('')}` : ''}
+    </div>
+    <div class="card"><h3>Entrega</h3>
+     <label class="l">Entrega prevista</label><input type="date" class="in" id="vdPrev" value="${v.entrega_prevista || ''}">
+     <label class="l" style="margin-top:8px">Entregue em</label><input type="date" class="in" id="vdEnt" value="${v.entregue_em || ''}">
+     ${v.obs ? `<p class="small" style="margin-top:8px">${esc(v.obs)}</p>` : ''}
+    </div>
+    <div class="card"><h3>Documentos</h3>
+     <div class="docs"><button class="btn sec peq" id="vdPed">🧾 Pedido</button><span class="doc off" title="Vem com a emissão de nota">📄 Nota · falta</span><span class="doc off">🛡️ Termo · falta</span><span class="doc off">✅ Registro · falta</span></div>
+    </div>
+    <button class="btn sec" id="vdWa" style="width:100%">💬 WhatsApp do cliente</button>
+   </div></div>`);
+  const salvar = async (campos, msg) => { const { error } = await sb.from('vendas').update({ ...campos, atualizado_em: new Date().toISOString() }).eq('id', v.id); if (error) return falhou(error); toast(msg || 'Salvo ✔'); telaVenda(v.id); };
+  $('#vdPrev').onchange = e => salvar({ entrega_prevista: e.target.value || null });
+  $('#vdEnt').onchange = e => salvar({ entregue_em: e.target.value || null }, e.target.value ? 'Entrega registrada ✔' : 'Salvo ✔');
+  $$('[data-cheg]').forEach(b => b.onclick = async () => { const { error } = await sb.from('venda_itens').update({ chegou_em: hojeISO() }).eq('id', b.dataset.cheg); if (error) return falhou(error); telaVenda(v.id); });
+  $$('[data-rec]').forEach(b => b.onclick = async () => { const { error } = await sb.from('receber').update({ recebido_em: hojeISO() }).eq('id', b.dataset.rec); if (error) return falhou(error); telaVenda(v.id); });
+  $('#vdPed').onclick = () => imprimirPedido(v, its);
+  $('#vdWa').onclick = () => window.open(linkWA(v.telefone, ''), '_blank');
+}
+
+// ---------- pedido impresso (no lugar do talão) ----------
+function imprimirPedido(v, its) {
+  const w = window.open('', '_blank');
+  const pg = { pix: 'PIX', dinheiro: 'Dinheiro', cartao: `Cartão em ${v.parcelas}x`, a_prazo: `A prazo em ${v.parcelas}x` }[v.forma];
+  w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Pedido ${v.numero}</title><style>
+    body{font-family:Arial,sans-serif;font-size:13px;color:#111;margin:24px}h1{margin:0;font-size:26px;letter-spacing:1px}
+    .top{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #111;padding-bottom:8px}
+    .box{border:2px solid #111;border-radius:8px;padding:6px 14px;text-align:center}.box b{font-size:20px}
+    table{width:100%;border-collapse:collapse;margin-top:10px}td,th{border:1px solid #999;padding:5px 7px;text-align:left}th{background:#eee}
+    .g{display:grid;grid-template-columns:repeat(3,1fr);gap:4px 14px;margin-top:10px}.g div{border-bottom:1px solid #ccc;padding:3px 0}.g small{color:#666;display:block;font-size:10px}
+    .tot{text-align:right;font-size:16px;font-weight:bold;margin-top:8px}.cond{font-size:11px;margin-top:16px}
+    .ass{display:flex;justify-content:space-between;margin-top:50px}.ass div{width:45%;border-top:1px solid #111;text-align:center;padding-top:4px;font-size:11px}
+    @media print{body{margin:10mm}}</style></head><body>
+    <div class="top"><div><h1>RESTONIC</h1><div>AMERICAN MATTRESS · Rio Preto</div><div>TEL: (17) 3222-7270 · @restonic.riopreto</div></div>
+     <div style="text-align:right"><b>Casa Concept Colchões Ltda.</b><br>CNPJ 47.190.232/0001-12 · I.E. 124.371.000.110<br><div class="box" style="margin-top:6px">PEDIDO <b>${v.numero}</b></div></div></div>
+    <div class="g"><div><small>Data da venda</small>${fmtData(v.data)}</div><div><small>Entrega prevista</small>${fmtData(v.entrega_prevista)}</div><div><small>Vendedor</small>${esc(v.vendedor || '')}</div>
+     <div style="grid-column:span 2"><small>Nome</small>${esc(v.cliente_nome)}</div><div><small>CPF</small>${esc(v.cpf || '')}</div>
+     <div style="grid-column:span 2"><small>Endereço</small>${esc([v.endereco, v.numero_end].filter(Boolean).join(', '))}</div><div><small>CEP</small>${esc(v.cep || '')}</div>
+     <div><small>Bairro</small>${esc(v.bairro || '')}</div><div><small>Cidade/UF</small>${esc([v.cidade, v.uf].filter(Boolean).join('/'))}</div><div><small>Referência</small>${esc(v.referencia || '')}</div>
+     <div><small>Telefone</small>${esc(v.telefone || '')}</div><div style="grid-column:span 2"><small>E-mail</small>${esc(v.email || '')}</div></div>
+    <table><tr><th>Produto</th><th>Medida</th><th>Qtd.</th><th style="text-align:right">Valor</th></tr>
+     ${its.map(i => `<tr><td>${esc(i.descricao)}${i.tecido ? ' · ' + esc(i.tecido) : ''}${i.obs ? '<br><small>' + esc(i.obs) + '</small>' : ''}</td><td>${esc(medidaTxt(i.medida) || '')}</td><td>${i.qtd}</td><td style="text-align:right">${brl(i.valor)}</td></tr>`).join('')}</table>
+    <div class="tot">TOTAL ${brl(v.valor_total)}</div><div><b>Forma de pagamento:</b> ${pg}</div>${v.obs ? `<div style="margin-top:6px"><b>Obs.:</b> ${esc(v.obs)}</div>` : ''}
+    <div class="cond"><b>Condições da venda:</b> 1- Declaro a concordância com as informações e condições da venda no Manual de Instruções que segue dentro dos produtos. 2- Para ter total aproveitamento dos produtos seguir as normas constantes. 3- Os produtos adquiridos foram livremente escolhidos pela minha pessoa.</div>
+    <div class="ass"><div>Data: ${fmtData(v.data)}</div><div>Assinatura do comprador</div></div>
+    <script>window.onload=()=>window.print()<\/script></body></html>`);
+  w.document.close();
+}

@@ -38,6 +38,9 @@
         'Na opção do colchão, escolha a base na lista. "Sem base" é só o colchão.',
         'Para o cliente comparar bases, toque em <b>+ outra base para este colchão</b>.',
         'Para somar cabeceira, cama elétrica, puff etc., toque em <b>+ item no conjunto</b>.'] },
+      { p: 'O cliente fechou. Como vira venda?', r: [
+        'Salve o orçamento (se mudou algo) e toque em <b>✔ Virou venda</b>.',
+        'Marque os itens que fecharam, complete os dados e confirme.'] },
       { p: 'Junto ou Separado: qual a diferença?', r: [
         '<b>Junto</b>: o cliente vê só o valor do conjunto.',
         '<b>Separado</b>: além do total, aparece o valor de cada peça (colchão, base, itens).'] },
@@ -65,6 +68,34 @@
         'Esse produto está sem foto ou sem descrição no Catálogo.',
         'O cliente vai ver o item assim mesmo, mas fica mais bonito completo.'],
         d: 'Para completar, vá em Catálogo e toque no produto.' }
+    ]},
+    vendas: { nome: 'Vendas', qs: [
+      { p: 'Como registro uma venda?', r: [
+        'Abra o orçamento do cliente (em Oportunidades ou Hoje).',
+        'Toque em <b>✔ Virou venda</b>.',
+        'Marque só os itens que o cliente fechou e confira os valores.',
+        'Em cada item, escolha <b>Usar do estoque</b> ou <b>Pedir ao fornecedor</b> (com a data do pedido).',
+        'Complete CPF, endereço e e-mail, escolha o pagamento e toque em <b>✔ Confirmar venda</b>.'],
+        d: 'O número do pedido é gerado sozinho, em sequência. A oportunidade vira "Venda Efetuada".' },
+      { p: 'Os valores mudam com o pagamento?', r: [
+        'Sim: 18x é o preço de tabela; cartão até 10x tem −5%; PIX e dinheiro −10%.',
+        'Se você digitar um valor à mão, ele fica como você digitou.'] },
+      { p: 'Como funciona o "a prazo"?', r: [
+        'Escolha <b>A prazo</b>, o número de parcelas e o intervalo em dias.',
+        'As parcelas aparecem na venda; toque em <b>Recebi</b> quando o cliente pagar.'] },
+      { p: 'Como imprimo o pedido para o cliente assinar?', r: [
+        'Abra a venda (menu <b>Vendas</b>).',
+        'Em <b>Documentos</b>, toque em <b>🧾 Pedido</b> e imprima.'] },
+      { p: 'O item chegou do fornecedor. O que faço?', r: [
+        'Abra a venda e toque em <b>Marcar que chegou</b> no item.',
+        'Quando a entrada de nota estiver pronta, isso vai acontecer sozinho.'] },
+      { p: 'Como registro a entrega?', r: [
+        'Abra a venda e preencha <b>Entregue em</b>.',
+        'A venda sai de "Em andamento" e vai para "Entregues".'] },
+      { p: 'O que significa A chegar / A entregar?', r: [
+        '<b>A chegar</b>: tem item pedido ao fornecedor que ainda não chegou.',
+        '<b>A entregar</b>: está tudo na loja, falta entregar ao cliente.',
+        '<b>Entregues</b>: já foi entregue.'] }
     ]},
     oport: { nome: 'Oportunidades', qs: [
       { p: 'Como acho um orçamento?', r: [
@@ -170,6 +201,7 @@
     if (document.querySelector('.modal #pNome')) return 'prod';
     const h = location.hash || '#hoje';
     if (h === '#novo' || h.startsWith('#orc/')) return 'orc';
+    if (h === '#vendas' || h.startsWith('#venda/')) return 'vendas';
     return { '#oportunidades': 'oport', '#catalogo': 'cat', '#ajustes': 'aj' }[h] || 'hoje';
   };
 

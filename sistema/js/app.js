@@ -123,6 +123,7 @@ function moldura(ativo, conteudo) {
         <a href="#hoje" class="${ativo === 'hoje' ? 'on' : ''}">Hoje <span class="badge hide" id="bHoje"></span></a>
         <a href="#novo" class="${ativo === 'novo' ? 'on' : ''}">+ Novo orçamento</a>
         <a href="#oportunidades" class="${ativo === 'oport' ? 'on' : ''}">Oportunidades</a>
+        <a href="#vendas" class="${ativo === 'vendas' ? 'on' : ''}">Vendas</a>
         <a href="#catalogo" class="${ativo === 'cat' ? 'on' : ''}" title="Produtos sem foto ou descrição">Catálogo ${contaFaltando() ? `<span class="badge">⚠️ ${contaFaltando()}</span>` : ''}</a>
         <a href="#ajustes" class="${ativo === 'aj' ? 'on' : ''}">Ajustes</a>
       </nav>
@@ -159,6 +160,8 @@ async function rotear() {
   try {
     if (h.startsWith('#orc/')) return telaOrcamento(Number(h.split('/')[1]));
     if (h === '#novo') return telaOrcamento(null);
+    if (h === '#vendas') return telaVendas();
+    if (h.startsWith('#venda/')) return telaVenda(Number(h.split('/')[1]));
     if (h === '#oportunidades') return telaOportunidades();
     if (h === '#catalogo') return telaCatalogo();
     if (h === '#ajustes') return telaAjustes();
@@ -322,6 +325,7 @@ function desenharOrc() {
         <label class="l" style="margin-top:10px">Nome do contato no WhatsApp</label>
         <div class="row"><input class="in" id="nContato" readonly><button class="btn sec peq" id="bCop">Copiar</button></div>
       </div>
+      ${o.id && o.status !== 'Venda Efetuada' ? '<button class="btn" id="bVenda" style="width:100%;margin-bottom:8px;font-size:15px">✔ Virou venda</button>' : ''}
       <button class="btn wa" id="bEnviar" style="width:100%;font-size:15.5px">💬 Salvar e enviar no WhatsApp</button>
       <div class="row" style="margin-top:8px">
         <button class="btn sec sp" id="bImp">🖨️ Imprimir / PDF</button>
@@ -354,6 +358,7 @@ function desenharOrc() {
   $('#bCop').onclick = () => { navigator.clipboard.writeText($('#nContato').value); toast('Nome copiado'); };
   $('#bSalvar').onclick = () => salvarOrc('salvar');
   $('#bEnviar').onclick = () => salvarOrc('enviar');
+  const bVenda = $('#bVenda'); if (bVenda) bVenda.onclick = () => { if (window.__sujo) return toast('Você mudou o orçamento: toque em "Só salvar" antes de virar venda', true); fecharVenda(E); };
   $('#bImp').onclick = () => salvarOrc('imprimir');
   ligarBusca();
   desenharOpcoes();
