@@ -119,6 +119,14 @@
         'Marque os itens que chegaram, confira a data e toque em <b>Marcar chegada dos marcados</b>.',
         'Item de venda fica "Chegou" na venda; item de estoque entra no saldo da loja.',
         'Pedido pago na retirada (sem nota): ao confirmar a chegada, a conta do fornecedor é criada com vencimento no dia.'] },
+      { p: 'Chegou a nota do fornecedor. Como dou entrada?', r: [
+        'Em <b>Compras</b>, toque em <b>📄 Entrada de nota</b> e escolha o arquivo <b>XML</b> da nota (vem por e-mail).',
+        'O sistema acha o pedido pelo nº da fábrica que vem na nota e reconhece os produtos pelo código. Confira cada linha.',
+        'Código novo: escolha o produto, a medida e o fator (÷2 para base que vem em 2 metades; ×4, ×12… para caixa com várias unidades). O sistema aprende para as próximas.',
+        'Item com <b>⚠️ acima</b> veio mais caro que o esperado: reclame com a fábrica.',
+        'Para cada colchão, digite o nº de série e tire a foto de uma das etiquetas.',
+        'Toque em <b>✔ Lançar nota</b>.'],
+        d: 'Pedido a prazo: as contas saem das duplicatas da nota, com o espelho da LR. Antecipado: as contas já existem. Item de venda fica "Chegou"; o resto entra no estoque.' },
       { p: 'Como o sistema calcula a previsão de chegada?', r: [
         'Orbhes e Ultraflex: pedido pago até sexta 13h entra na produção, que leva de 1 a 2 semanas.',
         'Depois, o que é faturado até segunda 11h chega na quarta.',

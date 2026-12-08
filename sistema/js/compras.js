@@ -41,9 +41,10 @@ const FCP = { aba: 'comprar', f: 'chegar' };
 async function telaCompras() {
   const main = moldura('compras', `<h1>Compras</h1>
     <div class="filtros"><div class="chips" id="cAba"><span class="chip ${FCP.aba === 'comprar' ? 'on' : ''}" data-a="comprar">Não comprado</span><span class="chip ${FCP.aba === 'pedidos' ? 'on' : ''}" data-a="pedidos">Pedidos feitos</span></div>
-    <span class="sp"></span><button class="btn sec" id="cNovo">+ Pedido para estoque</button></div><div id="cCorpo"><p class="muted">Carregando…</p></div>`);
+    <span class="sp"></span><button class="btn" id="cNota">📄 Entrada de nota</button><button class="btn sec" id="cNovo">+ Pedido para estoque</button></div><div id="cCorpo"><p class="muted">Carregando…</p></div>`);
   $$('#cAba .chip').forEach(c => c.onclick = () => { FCP.aba = c.dataset.a; telaCompras(); });
   $('#cNovo').onclick = () => novaCompra(null, []);
+  $('#cNota').onclick = () => entradaNota();
   try { await carregarCustos(); } catch (e) { return falhou(e); }
   if (FCP.aba === 'comprar') return abaComprar();
   return abaPedidos();
