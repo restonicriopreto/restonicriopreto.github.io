@@ -506,8 +506,8 @@ function textoOpcoes(o) {
     const med = op.medida === 'Único' ? '' : op.medida;
     const linhas = op.linhas.map(l => {
       const c = calcLinha(op, l, o.arquiteto);
-      const preco = `${brl(c.total)} em 18x de ${num(c.x18)} · 10x de ${num(c.x10)} · *PIX ${brl(c.pix)}*`;
-      const sep = l.base_nome && l.separado ? `\n(colchão ${brl(c.colchao)} + base ${brl(c.base)})` : '';
+      const preco = `${c.de ? `De ${num(c.de)} por ` : ''}*${num(c.total)}* em 18x de ${num(c.x18)} · 10x de ${num(c.x10)} · *PIX ${num(c.pix)}*`;
+      const sep = l.base_nome && l.separado ? `\n(colchão ${num(c.colchao)} + base ${num(c.base)})` : '';
       const base = l.base_nome ? '+ ' + minus(l.base_nome) : (p?.tipo === 'colchao' ? 'só o colchão' : '');
       return { base, preco, sep };
     });
