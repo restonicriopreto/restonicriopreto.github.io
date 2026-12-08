@@ -84,10 +84,25 @@ async function carregarBase(user) {
     sb.from('config').select('*')
   ]);
   S.perfil = pf.data || { id: user.id, nome: user.email.split('@')[0] };
-  S.produtos = (pr.data || []).map(p => ({ ...p, precos: Object.fromEntries((p.produto_precos || []).map(x => [x.medida, x])) }));
+  S.produtos = (pr.data || []).map(prepProduto);
   S.videos = vd.data || [];
   S.config = Object.fromEntries((cf.data || []).map(c => [c.chave, c.valor]));
 }
+// preços por tecido: precosT[tecido][medida]; tecs = tecidos/faixas do produto (vazio = preço único)
+function prepProduto(p) {
+  const precosT = {};
+  (p.produto_precos || []).forEach(x => { const t = x.tecido || ''; (precosT[t] = precosT[t] || {})[x.medida] = x; });
+  const tecs = [...new Set([...(p.tecidos || []).filter(t => precosT[t]), ...Object.keys(precosT)])].filter(t => t !== '' || Object.keys(precosT).length === 1);
+  const precos = {};
+  tecs.forEach(t => Object.entries(precosT[t] || {}).forEach(([m, x]) => { if (!precos[m]) precos[m] = x; }));
+  return { ...p, precosT, tecs: tecs.filter(t => t !== ''), precos };
+}
+const precoDe = (p, m, t) => (p && ((t && p.precosT[t] && p.precosT[t][m]) || (!p.tecs.length && p.precos[m]))) || null;
+const tecPadrao = (p, m, t) => (!p || !p.tecs.length) ? '' : (t && p.precosT[t] && (!m || p.precosT[t][m]) ? t : (p.tecs.find(x => !m || p.precosT[x][m]) || p.tecs[0]));
+// vídeos do produto: os marcados no cadastro + os que têm o nome da tecnologia na descrição
+const semEsp = s => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const videosAuto = p => S.videos.filter(v => v.uso === 'tecnologia' && semEsp(v.titulo).length > 3 && semEsp((p.descricao || '') + ' ' + p.nome).includes(semEsp(v.titulo))).map(v => v.id);
+const videosDoProduto = p => [...new Set([...(p.video_ids || []), ...videosAuto(p)])];
 const produto = id => S.produtos.find(p => p.id === id);
 // o que falta no cadastro do produto (foto / descrição)
 const falta = p => [!(p.fotos || []).length && 'foto', !p.descricao && 'descrição'].filter(Boolean);
@@ -348,11 +363,11 @@ function ligarBusca() {
     const q = norm(inp.value).trim();
     if (!q) { drop.classList.add('hide'); return; }
     const termos = q.split(/\s+/);
-    lista = S.produtos.filter(p => p.ativo && p.tipo !== 'base' && termos.every(t => norm(p.nome + ' ' + p.nome_lista + ' ' + p.grupo).includes(t))).slice(0, 12);
+    lista = S.produtos.filter(p => p.ativo && termos.every(t => norm(p.nome + ' ' + p.nome_lista + ' ' + p.grupo + ' ' + (p.fornecedor || '')).includes(t))).slice(0, 15);
     hl = 0;
     drop.innerHTML = lista.length ? lista.map((p, i) => `<div class="dopt ${i === hl ? 'hl' : ''}" data-i="${i}">
       ${p.fotos[0] ? `<img class="thumb" src="${esc(p.fotos[0])}">` : '<div class="thumb"></div>'}
-      <div class="sp"><b>${esc(p.nome)}</b><small>${esc(p.grupo || '')} · ${p.tipo === 'colchao' ? 'colchão' : 'acessório'}</small></div>
+      <div class="sp"><b>${esc(p.nome)}</b><small>${esc(p.fornecedor && p.fornecedor !== 'Restonic' ? p.fornecedor + ' · ' : '')}${esc(p.grupo || '')} · ${{ colchao: 'colchão', base: 'base / cama', acessorio: 'acessório' }[p.tipo]}</small></div>
       <div class="chips">${ORDEM_MEDIDAS.filter(m => p.precos[m]).map(m => `<span class="chip">${m === 'Solt. Americano' ? 'S.Amer.' : m}</span>`).join('')}</div></div>`).join('')
       : '<div class="dopt muted">Nada encontrado</div>';
     drop.classList.remove('hide');
@@ -361,12 +376,12 @@ function ligarBusca() {
   const escolher = p => {
     if (!p) return;
     const meds = ORDEM_MEDIDAS.filter(m => p.precos[m]);
-    const op = { produto_id: p.id, produto_nome: p.nome, medida: null, preco_18x: 0, preco_de: null, linhas: [{ base_id: null, base_nome: null, tecido: '', preco_base_18x: 0, preco_base_de: null, separado: false, favorita: !E.opcoes.length }] };
+    const op = { produto_id: p.id, produto_nome: p.nome, medida: null, tecido: tecPadrao(p), preco_18x: 0, preco_de: null, linhas: [{ base_id: null, base_nome: null, tecido: '', preco_base_18x: 0, preco_base_de: null, separado: false, favorita: !E.opcoes.length }] };
     if (meds.length === 1) definirMedida(op, meds[0]);
     // se já existe opção, sugere a mesma medida
     else if (E.opcoes.length && E.opcoes[0].medida && p.precos[E.opcoes[0].medida]) definirMedida(op, E.opcoes[0].medida);
     E.opcoes.push(op);
-    E.video_ids = [...new Set([...E.video_ids, ...(p.video_ids || [])])];
+    E.video_ids = [...new Set([...E.video_ids, ...videosDoProduto(p)])];
     $$('[data-vid]').forEach(c => c.checked = E.video_ids.includes(Number(c.dataset.vid)));
     inp.value = ''; drop.classList.add('hide');
     desenharOpcoes();
@@ -386,19 +401,24 @@ function ligarBusca() {
 
 function definirMedida(op, m) {
   const p = produto(op.produto_id);
-  const pr = p?.precos[m];
+  op.tecido = tecPadrao(p, m, op.tecido);
+  const pr = precoDe(p, m, op.tecido) || p?.precos[m];
   op.medida = m;
   op.preco_18x = pr ? Number(pr.preco_18x) : 0;
   op.preco_de = pr && pr.preco_de ? Number(pr.preco_de) : null;
   // atualiza preço das bases para a nova medida
   op.linhas.forEach(l => {
     if (!l.base_id) return;
-    const b = produto(l.base_id), bp = b?.precos[medidaBase(m)];
+    const b = produto(l.base_id), mb = medidaBase(b, m);
+    if (b && b.tecs.length) l.tecido = tecPadrao(b, mb, l.tecido);
+    const bp = precoDe(b, mb, l.tecido);
     if (bp) { l.preco_base_18x = Number(bp.preco_18x); l.preco_base_de = bp.preco_de ? Number(bp.preco_de) : null; }
     else { l.base_id = null; l.base_nome = null; l.preco_base_18x = 0; l.preco_base_de = null; }
   });
 }
-const medidaBase = m => (m === 'Viúva' ? 'Casal' : m); // viúva usa a base de casal (ajustar se precisar)
+// medida da base para a medida do colchão: a mesma; viúva usa casal se não tiver viúva; peça de preço único serve pra todas
+const medidaBase = (b, m) => (!b ? m : b.precos[m] ? m : (m === 'Viúva' && b.precos['Casal']) ? 'Casal' : b.precos['Único'] ? 'Único' : m);
+const selTecido = (p, m, atual, attr) => `<select class="in" ${attr} style="width:auto" title="Tecido / faixa de preço">${p.tecs.filter(t => p.precosT[t][m]).map(t => `<option ${t === atual ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
 
 function desenharOpcoes() {
   const box = $('#opcoes'); if (!box) return;
@@ -412,16 +432,19 @@ function desenharOpcoes() {
       <div class="oh"><span class="on1">OPÇÃO ${i + 1}</span><span class="oname">${esc(op.produto_nome)}</span>${p && falta(p).length ? `<span class="falta" title="O cliente vai ver este item sem ${falta(p).join(' e ')}. Complete no Catálogo.">⚠️ sem ${falta(p).join(' e ')}</span>` : ''}<span class="sp"></span>
         ${i > 0 ? `<button class="btn lnk peq" data-sobe="${i}" title="Subir">↑</button>` : ''}
         <button class="x" data-rmop="${i}" title="Remover opção">×</button></div>
+      ${p && p.tecs.length && op.medida ? `<div class="row" style="margin-top:8px"><span class="small muted">Tecido / faixa:</span>${selTecido(p, op.medida, op.tecido, 'data-optec')}</div>` : ''}
       ${meds.length > 1 ? `<div class="chips" style="margin-top:8px">${meds.map(m => `<span class="chip ${op.medida === m ? 'on' : ''}" data-med="${m}">${m}${MEDIDAS[m] ? ' <small style="opacity:.7">' + MEDIDAS[m] + '</small>' : ''}</span>`).join('')}</div>` : ''}
       ${!op.medida ? '<p class="small" style="color:#a2621c;margin-top:8px">Escolha a medida ☝️</p>' : op.linhas.map((l, j) => {
         const c = calcLinha(op, l, arq);
-        const bases = S.produtos.filter(b => b.tipo === 'base' && b.ativo && b.precos[medidaBase(op.medida)]);
+        const bases = S.produtos.filter(b => b.tipo === 'base' && b.ativo && b.precos[medidaBase(b, op.medida)]);
+        const fornB = [...new Set(bases.map(b => b.fornecedor || 'Outros'))];
+        const bSel = produto(l.base_id);
         return `<div class="linha ${l.favorita ? 'fav' : ''}" data-l="${j}">
           <div class="row" style="flex-wrap:wrap">
             <button class="star ${l.favorita ? 'on' : ''}" data-fav>${l.favorita ? '★' : '☆'} Favorita</button>
             ${ehColchao ? `<select class="in" data-base style="width:auto;max-width:330px"><option value="">Sem base (só o colchão)</option>
-              ${bases.map(b => `<option value="${b.id}" ${l.base_id === b.id ? 'selected' : ''}>${esc(b.nome)}</option>`).join('')}</select>
-            <input class="in" data-tec placeholder="Tecido / detalhe" value="${esc(l.tecido || '')}" style="width:170px">` : ''}
+              ${fornB.map(f => `<optgroup label="${esc(f)}">${bases.filter(b => (b.fornecedor || 'Outros') === f).map(b => `<option value="${b.id}" ${l.base_id === b.id ? 'selected' : ''}>${esc(b.nome)}</option>`).join('')}</optgroup>`).join('')}</select>
+            ${bSel && bSel.tecs.length ? selTecido(bSel, medidaBase(bSel, op.medida), l.tecido, 'data-btec') : `<input class="in" data-tec placeholder="Tecido / detalhe" value="${esc(l.tecido || '')}" style="width:170px">`}` : ''}
             <span class="sp"></span>
             ${l.base_id ? `<div class="seg" data-segm><span class="${!l.separado ? 'on' : ''}" data-s="0">Junto</span><span class="${l.separado ? 'on' : ''}" data-s="1">Separado</span></div>` : ''}
             ${op.linhas.length > 1 ? `<button class="x" data-rml title="Remover">×</button>` : ''}
@@ -442,6 +465,7 @@ function desenharOpcoes() {
   $$('.opt', box).forEach(el => {
     const i = Number(el.dataset.op), op = E.opcoes[i];
     $$('[data-med]', el).forEach(c => c.onclick = () => { definirMedida(op, c.dataset.med); desenharOpcoes(); });
+    const otec = $('[data-optec]', el); if (otec) otec.onchange = () => { op.tecido = otec.value; definirMedida(op, op.medida); desenharOpcoes(); };
     const rm = $('[data-rmop]', el); if (rm) rm.onclick = () => { if (confirm('Remover esta opção?')) { E.opcoes.splice(i, 1); garantirFavorita(); desenharOpcoes(); } };
     const sobe = $('[data-sobe]', el); if (sobe) sobe.onclick = () => { E.opcoes.splice(i - 1, 0, E.opcoes.splice(i, 1)[0]); desenharOpcoes(); };
     const add = $('[data-addl]', el); if (add) add.onclick = () => { op.linhas.push({ base_id: null, base_nome: null, tecido: '', preco_base_18x: 0, preco_base_de: null, separado: false, favorita: false }); desenharOpcoes(); };
@@ -452,10 +476,11 @@ function desenharOpcoes() {
       if (sel) sel.onchange = () => {
         const b = produto(Number(sel.value));
         if (!b) { Object.assign(l, { base_id: null, base_nome: null, preco_base_18x: 0, preco_base_de: null }); }
-        else { const bp = b.precos[medidaBase(op.medida)]; Object.assign(l, { base_id: b.id, base_nome: b.nome, preco_base_18x: Number(bp.preco_18x), preco_base_de: bp.preco_de ? Number(bp.preco_de) : null }); }
+        else { const mb = medidaBase(b, op.medida); if (b.tecs.length) l.tecido = tecPadrao(b, mb, ''); const bp = precoDe(b, mb, l.tecido); Object.assign(l, { base_id: b.id, base_nome: b.nome, preco_base_18x: Number(bp.preco_18x), preco_base_de: bp.preco_de ? Number(bp.preco_de) : null }); }
         desenharOpcoes();
       };
       const tec = $('[data-tec]', le); if (tec) tec.oninput = () => l.tecido = tec.value;
+      const btec = $('[data-btec]', le); if (btec) btec.onchange = () => { l.tecido = btec.value; const b = produto(l.base_id), bp = precoDe(b, medidaBase(b, op.medida), l.tecido); if (bp) { l.preco_base_18x = Number(bp.preco_18x); l.preco_base_de = bp.preco_de ? Number(bp.preco_de) : null; } desenharOpcoes(); };
       $$('[data-segm] span', le).forEach(s => s.onclick = () => { l.separado = s.dataset.s === '1'; desenharOpcoes(); });
       const rml = $('[data-rml]', le); if (rml) rml.onclick = () => { op.linhas.splice(Number(le.dataset.l), 1); garantirFavorita(); desenharOpcoes(); };
     });
@@ -537,7 +562,7 @@ async function salvarOrc(acao) {
     // opções e linhas (regrava tudo)
     await sb.from('orcamento_opcoes').delete().eq('orcamento_id', salvo.id);
     for (const [i, op] of o.opcoes.entries()) {
-      const { data: no, error: e1 } = await sb.from('orcamento_opcoes').insert({ orcamento_id: salvo.id, ordem: i + 1, produto_id: op.produto_id, produto_nome: op.produto_nome, medida: op.medida, preco_18x: op.preco_18x, preco_de: op.preco_de }).select('id').single();
+      const { data: no, error: e1 } = await sb.from('orcamento_opcoes').insert({ orcamento_id: salvo.id, ordem: i + 1, produto_id: op.produto_id, produto_nome: op.produto_nome, medida: op.medida, tecido: op.tecido || '', preco_18x: op.preco_18x, preco_de: op.preco_de }).select('id').single();
       if (e1) throw e1;
       const linhas = op.linhas.map((l, j) => ({ opcao_id: no.id, ordem: j + 1, base_id: l.base_id, base_nome: l.base_nome, tecido: l.tecido, preco_base_18x: l.preco_base_18x || 0, preco_base_de: l.preco_base_de, separado: !!l.separado, favorita: !!l.favorita }));
       const { error: e2 } = await sb.from('orcamento_linhas').insert(linhas);
@@ -614,12 +639,12 @@ async function telaCatalogo() {
   $('#fcq').oninput = e => { FC.q = e.target.value; render(); };
   $('#fFalta').onclick = () => { FC.falta = !FC.falta; $('#fFalta').classList.toggle('on', FC.falta); render(); };
   $('#bImpFotos').onchange = e => importarFotos([...e.target.files]);
-  $('#bNovoP').onclick = () => editarProduto({ id: null, tipo: FC.tipo, nome: '', grupo: '', fornecedor: '', fotos: [], video_ids: [], ativo: true, precos: {} });
+  $('#bNovoP').onclick = () => editarProduto({ id: null, tipo: FC.tipo, nome: '', grupo: '', fornecedor: '', fotos: [], video_ids: [], ativo: true, precos: {}, precosT: {}, tecs: [] });
   render();
 }
 async function recarregarProdutos() {
   const { data } = await sb.from('produtos').select('*, produto_precos(*)').order('ordem');
-  S.produtos = (data || []).map(p => ({ ...p, precos: Object.fromEntries((p.produto_precos || []).map(x => [x.medida, x])) }));
+  S.produtos = (data || []).map(prepProduto);
 }
 
 function editarProduto(p0) {
@@ -645,10 +670,11 @@ function editarProduto(p0) {
     <label class="l" style="margin-top:12px">Fotos (a primeira é a capa)</label>
     <div class="fotos" id="pFotos"></div>
     ${p.tipo !== 'base' ? `<label class="l" style="margin-top:12px">Vídeos de tecnologia deste produto (marcados sozinhos no orçamento)</label>
-    ${S.videos.filter(v => v.uso === 'tecnologia').map(v => `<label class="vid"><input type="checkbox" data-pv="${v.id}" ${p.video_ids.includes(v.id) ? 'checked' : ''}> ${esc(v.titulo)}</label>`).join('')}` : ''}
+    ${S.videos.filter(v => v.uso === 'tecnologia').map(v => videosAuto(p).includes(v.id) ? `<label class="vid"><input type="checkbox" checked disabled> ${esc(v.titulo)} <small class="muted">(automático: está na descrição)</small></label>` : `<label class="vid"><input type="checkbox" data-pv="${v.id}" ${p.video_ids.includes(v.id) ? 'checked' : ''}> ${esc(v.titulo)}</label>`).join('')}` : ''}
+    <label class="l" style="margin-top:12px">Tecidos / faixas de preço (separe por vírgula; deixe vazio se o preço não muda com o tecido)</label>
+    <input class="in" id="pTecs" value="${esc(p.tecs.join(', '))}" placeholder="Ex.: Linho, Suede">
     <label class="l" style="margin-top:12px">Preços 18x${p.tipo === 'colchao' ? ' e "De"' : ''} por medida</label>
-    <table class="t" style="box-shadow:none;border:1px solid #eceff5"><tr><th>Medida</th><th>18x</th>${p.tipo === 'colchao' ? '<th>"De"</th>' : ''}</tr>
-      ${meds.map(md => `<tr><td>${md}</td><td><input class="in" data-p18="${md}" value="${p.precos[md]?.preco_18x ?? ''}" inputmode="decimal"></td>${p.tipo === 'colchao' ? `<td><input class="in" data-pde="${md}" value="${p.precos[md]?.preco_de ?? ''}" inputmode="decimal"></td>` : ''}</tr>`).join('')}</table>
+    <div id="pPrecos" style="overflow-x:auto"></div>
     <p class="small muted" style="margin-top:4px">Deixe em branco a medida que não existe.</p>
     <div class="row" style="margin-top:12px"><div class="tog ${p.ativo ? 'on' : ''}" id="pAtivo"><div class="sw"></div> Ativo (aparece na busca do orçamento)</div></div>
     <div class="row" style="margin-top:18px"><button class="btn sp" id="pSalvar">Salvar produto</button><button class="btn sec" id="pCanc">Cancelar</button></div>
@@ -658,6 +684,26 @@ function editarProduto(p0) {
   $('#fechar', m).onclick = fechar; $('#pCanc', m).onclick = fechar;
   m.onclick = e => { if (e.target === m) fechar(); };
   $('#pAtivo', m).onclick = () => { p.ativo = !p.ativo; $('#pAtivo', m).classList.toggle('on', p.ativo); };
+  // tabela de preços (medida × tecido)
+  const lerNum = v => { v = String(v ?? '').trim(); if (!v) return null; return Number(v.replace(/R\$|\s|\./g, '').replace(',', '.')); };
+  let tecsEd = p.tecs.length ? [...p.tecs] : [''];
+  const valsEd = {}; // 'tec|med' -> {a: 18x, d: De}
+  tecsEd.forEach(t => meds.forEach(md => { const x = (p.precosT || {})[t]?.[md]; if (x) valsEd[t + '|' + md] = { a: x.preco_18x, d: x.preco_de }; }));
+  const lerTabela = () => $$('[data-pt]', m).forEach(i => { const k = i.dataset.pt; valsEd[k] = valsEd[k] || {}; valsEd[k][i.dataset.c] = i.value; });
+  const desenharPrecos = () => {
+    const comDe = p.tipo === 'colchao' && tecsEd.length === 1;
+    $('#pPrecos', m).innerHTML = `<table class="t" style="box-shadow:none;border:1px solid #eceff5"><tr><th>Medida</th>${tecsEd.map(t => `<th>${t ? esc(t) : '18x'}</th>`).join('')}${comDe ? '<th>"De"</th>' : ''}</tr>
+      ${meds.map(md => `<tr><td>${md}</td>${tecsEd.map(t => `<td><input class="in" data-pt="${esc(t + '|' + md)}" data-c="a" value="${valsEd[t + '|' + md]?.a ?? ''}" inputmode="decimal" style="min-width:80px"></td>`).join('')}${comDe ? `<td><input class="in" data-pt="${esc(tecsEd[0] + '|' + md)}" data-c="d" value="${valsEd[tecsEd[0] + '|' + md]?.d ?? ''}" inputmode="decimal"></td>` : ''}</tr>`).join('')}</table>`;
+  };
+  desenharPrecos();
+  $('#pTecs', m).onchange = () => {
+    lerTabela();
+    const novos = $('#pTecs', m).value.split(',').map(s => s.trim()).filter(Boolean);
+    // se antes era sem tecido e agora tem, os preços únicos passam pro primeiro tecido
+    if (tecsEd.length === 1 && tecsEd[0] === '' && novos.length) meds.forEach(md => { if (valsEd['|' + md]) valsEd[novos[0] + '|' + md] = valsEd['|' + md]; });
+    tecsEd = novos.length ? novos : [''];
+    desenharPrecos();
+  };
   $$('[data-pv]', m).forEach(c => c.onchange = () => { const v = Number(c.dataset.pv); p.video_ids = c.checked ? [...new Set([...p.video_ids, v])] : p.video_ids.filter(x => x !== v); });
 
   const desenharFotos = () => {
@@ -688,8 +734,9 @@ function editarProduto(p0) {
     };
     if (!reg.nome) return toast('Falta o nome', true);
     if (!reg.fornecedor) return toast('Falta o fornecedor', true);
-    const lerNum = v => { v = String(v).trim(); if (!v) return null; return Number(v.replace(/R\$|\s|\./g, '').replace(',', '.')); };
-    const precos = meds.map(md => ({ medida: md, preco_18x: lerNum($(`[data-p18="${md}"]`, m).value), preco_de: p.tipo === 'colchao' ? lerNum($(`[data-pde="${md}"]`, m).value) : null }));
+    lerTabela();
+    reg.tecidos = tecsEd[0] === '' ? null : tecsEd;
+    const precos = tecsEd.flatMap(t => meds.map(md => { const v = valsEd[t + '|' + md] || {}; return { medida: md, tecido: t, preco_18x: lerNum(v.a), preco_de: p.tipo === 'colchao' ? lerNum(v.d) : null }; }));
     if (precos.some(x => x.preco_18x != null && isNaN(x.preco_18x))) return toast('Algum preço está inválido', true);
     try {
       let id = p.id;
@@ -773,7 +820,9 @@ async function telaAjustes() {
   ];
   moldura('aj', `<h1>Ajustes</h1>
     <div class="card"><h3>Vídeos</h3><div id="vids"></div>
-      <div class="row" style="margin-top:10px"><input class="in" id="vT" placeholder="Título (ex.: Látex natural)"><input class="in" id="vU" placeholder="Link do vídeo"><select class="in" id="vUso" style="width:auto"><option value="tecnologia">Tecnologia (vai no link)</option><option value="toque2">2º toque (Rolled)</option></select><button class="btn peq" id="vAdd">Adicionar</button></div></div>
+      <div class="row" style="margin-top:10px"><input class="in" id="vT" placeholder="Título (ex.: Látex natural)"><input class="in" id="vU" placeholder="Link do vídeo"><select class="in" id="vUso" style="width:auto"><option value="tecnologia">Tecnologia (vai no link)</option><option value="toque2">2º toque (Rolled)</option></select><button class="btn peq" id="vAdd">Adicionar</button></div>
+      <div class="row" style="margin-top:10px"><label class="btn sec peq">📹 Enviar vídeos do computador<input type="file" id="vArq" accept="video/*" multiple hidden></label>
+      <span class="small muted">O nome do arquivo vira o nome da tecnologia (ex.: VIDEO COOPER COOLING.mp4 → Cooper Cooling). O vídeo vai sozinho no orçamento de todo colchão que tem esse nome na descrição.</span></div></div>
     <div class="card"><h3>Geral</h3><div class="grid" style="grid-template-columns:1fr 1fr">
       <div><label class="l">WhatsApp da loja (botão da página do cliente)</label><input class="in" id="aWa" value="${esc(c.whatsapp_loja || '')}"></div>
       <div><label class="l">Validade padrão do orçamento (dias)</label><input class="in" id="aVal" value="${esc(c.validade_dias || 7)}"></div></div></div>
@@ -790,6 +839,23 @@ async function telaAjustes() {
     const { data, error } = await sb.from('videos').insert({ titulo, url, uso }).select('*').single();
     if (error) return falhou(error);
     S.videos.push(data); $('#vT').value = ''; $('#vU').value = ''; desenharVids();
+  };
+  $('#vArq').onchange = async e => {
+    const arqs = [...e.target.files]; e.target.value = '';
+    for (const f of arqs) {
+      const titulo = f.name.replace(/\.[^.]+$/, '').replace(/^v[ií]deo\s*/i, '').trim().toLowerCase().replace(/(^|\s)\S/g, s => s.toUpperCase());
+      const ja = S.videos.find(v => semEsp(v.titulo) === semEsp(titulo));
+      if (ja) { toast(`${titulo}: já cadastrado`); continue; }
+      if (f.size > 50e6) { toast(`${titulo}: maior que 50 MB, não dá pra subir`, true); continue; }
+      toast(`Enviando ${titulo}…`);
+      const caminho = 'videos/' + semEsp(titulo) + '-' + Date.now() + '.' + (f.name.split('.').pop() || 'mp4').toLowerCase();
+      const { error } = await sb.storage.from('fotos').upload(caminho, f, { contentType: f.type || 'video/mp4' });
+      if (error) { falhou(error); continue; }
+      const url = sb.storage.from('fotos').getPublicUrl(caminho).data.publicUrl;
+      const { data, error: e2 } = await sb.from('videos').insert({ titulo, url, uso: 'tecnologia' }).select('*').single();
+      if (e2) { falhou(e2); continue; }
+      S.videos.push(data); desenharVids(); toast(`${titulo} ✔`);
+    }
   };
   $('#aSalvar').onclick = async () => {
     const linhas = [{ chave: 'whatsapp_loja', valor: soDigitos($('#aWa').value) }, { chave: 'validade_dias', valor: Number($('#aVal').value) || 7 },
