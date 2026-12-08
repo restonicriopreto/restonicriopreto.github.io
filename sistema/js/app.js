@@ -395,7 +395,7 @@ function ligarBusca() {
   const escolher = p => {
     if (!p) return;
     const meds = ORDEM_MEDIDAS.filter(m => p.precos[m]);
-    const op = { produto_id: p.id, produto_nome: p.nome, medida: null, tecido: tecPadrao(p), preco_18x: 0, preco_de: null, linhas: [{ base_id: null, base_nome: null, tecido: '', preco_base_18x: 0, preco_base_de: null, separado: false, favorita: !E.opcoes.length }] };
+    const op = { produto_id: p.id, produto_nome: p.nome, medida: null, tecido: tecPadrao(p), preco_18x: 0, preco_de: null, linhas: [{ base_id: null, base_nome: null, tecido: '', preco_base_18x: 0, preco_base_de: null, separado: false, favorita: !E.opcoes.length, extras: [] }] };
     if (meds.length === 1) definirMedida(op, meds[0]);
     // se já existe opção, sugere a mesma medida
     else if (E.opcoes.length && E.opcoes[0].medida && p.precos[E.opcoes[0].medida]) definirMedida(op, E.opcoes[0].medida);
@@ -434,8 +434,17 @@ function definirMedida(op, m) {
     if (bp) { l.preco_base_18x = Number(bp.preco_18x); l.preco_base_de = bp.preco_de ? Number(bp.preco_de) : null; }
     else { l.base_id = null; l.base_nome = null; l.preco_base_18x = 0; l.preco_base_de = null; }
   });
+  op.linhas.forEach(l => { l.extras = (l.extras || []).filter(x => precoExtra(op, x)); });
 }
 // medida da base para a medida do colchão: a mesma; viúva usa casal se não tiver viúva; peça de preço único serve pra todas
+// preço de um item extra na medida da opção (some se o item não tem essa medida)
+function precoExtra(op, x) {
+  const p = produto(x.produto_id); if (!p) return false;
+  const mb = medidaBase(p, op.medida); x.medida = mb;
+  if (p.tecs.length) x.tecido = tecPadrao(p, mb, x.tecido);
+  const pr = precoDe(p, mb, x.tecido); if (!pr) return false;
+  x.preco_18x = Number(pr.preco_18x); x.preco_de = pr.preco_de ? Number(pr.preco_de) : null; return true;
+}
 const medidaBase = (b, m) => (!b ? m : b.precos[m] ? m : (m === 'Viúva' && b.precos['Casal']) ? 'Casal' : b.precos['Único'] ? 'Único' : m);
 const selTecido = (p, m, atual, attr) => `<select class="in" ${attr} style="width:auto" title="Tecido / faixa de preço">${p.tecs.filter(t => p.precosT[t][m]).map(t => `<option ${t === atual ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
 
@@ -458,6 +467,10 @@ function desenharOpcoes() {
         const bases = S.produtos.filter(b => b.tipo === 'base' && b.ativo && b.precos[medidaBase(b, op.medida)]);
         const fornB = [...new Set(bases.map(b => b.fornecedor || 'Outros'))];
         const bSel = produto(l.base_id);
+        const ext = l.extras || [];
+        const cand = S.produtos.filter(x => x.ativo && x.id !== op.produto_id && x.precos[medidaBase(x, op.medida)]);
+        const gCand = [...new Set(cand.map(x => ({ colchao: 'Colchões', base: 'Bases e camas', acessorio: 'Acessórios' }[x.tipo]) + ' · ' + (x.fornecedor || 'Outros')))];
+        const gDe = x => ({ colchao: 'Colchões', base: 'Bases e camas', acessorio: 'Acessórios' }[x.tipo]) + ' · ' + (x.fornecedor || 'Outros');
         return `<div class="linha ${l.favorita ? 'fav' : ''}" data-l="${j}">
           <div class="row" style="flex-wrap:wrap">
             <button class="star ${l.favorita ? 'on' : ''}" data-fav>${l.favorita ? '★' : '☆'} Favorita</button>
@@ -465,10 +478,12 @@ function desenharOpcoes() {
               ${fornB.map(f => `<optgroup label="${esc(f)}">${bases.filter(b => (b.fornecedor || 'Outros') === f).map(b => `<option value="${b.id}" ${l.base_id === b.id ? 'selected' : ''}>${esc(b.nome)}</option>`).join('')}</optgroup>`).join('')}</select>
             ${bSel && bSel.tecs.length ? selTecido(bSel, medidaBase(bSel, op.medida), l.tecido, 'data-btec') : `<input class="in" data-tec placeholder="Tecido / detalhe" value="${esc(l.tecido || '')}" style="width:170px">`}` : ''}
             <span class="sp"></span>
-            ${l.base_id ? `<div class="seg" data-segm><span class="${!l.separado ? 'on' : ''}" data-s="0">Junto</span><span class="${l.separado ? 'on' : ''}" data-s="1">Separado</span></div>` : ''}
+            ${l.base_id || ext.length ? `<div class="seg" data-segm><span class="${!l.separado ? 'on' : ''}" data-s="0">Junto</span><span class="${l.separado ? 'on' : ''}" data-s="1">Separado</span></div>` : ''}
             ${op.linhas.length > 1 ? `<button class="x" data-rml title="Remover">×</button>` : ''}
           </div>
-          ${l.base_id && l.separado ? `<div class="sep">Colchão: <b>${brl(c.colchao)}</b> · ${esc(l.base_nome)}: <b>${brl(c.base)}</b></div>` : ''}
+          <div class="xtras">${ext.map((x, k) => { const xp = produto(x.produto_id); return `<span class="xtra">+ ${esc(x.nome)}${xp && xp.tecs.length ? ' ' + selTecido(xp, x.medida, x.tecido, `data-xtec="${k}"`) : ''} <b>${brl(x.preco_18x)}</b><button class="x" data-xrm="${k}" title="Tirar">×</button></span>`; }).join('')}
+            <select class="in peq" data-xadd title="Somar outro item a este conjunto (cabeceira, cama elétrica, puff…)"><option value="">+ item no conjunto</option>${gCand.map(g => `<optgroup label="${esc(g)}">${cand.filter(x => gDe(x) === g).map(x => `<option value="${x.id}">${esc(x.nome)}</option>`).join('')}</optgroup>`).join('')}</select></div>
+          ${(l.base_id || ext.length) && l.separado ? `<div class="sep">${ehColchao ? 'Colchão' : esc(op.produto_nome)}: <b>${brl(c.colchao)}</b>${l.base_id ? ` · ${esc(l.base_nome)}: <b>${brl(c.base)}</b>` : ''}${c.extras.map(e => ` · ${esc(e.nome)}: <b>${brl(e.valor)}</b>`).join('')}</div>` : ''}
           <div class="prices">
             ${c.de ? `<div class="p de"><small>"De"</small><b>${brl(c.de)}</b></div>` : ''}
             <div class="p main"><small>18x</small><b>${brl(c.total)}</b><i>18x de ${num(c.x18)}</i></div>
@@ -486,7 +501,7 @@ function desenharOpcoes() {
     const otec = $('[data-optec]', el); if (otec) otec.onchange = () => { op.tecido = otec.value; definirMedida(op, op.medida); desenharOpcoes(); };
     const rm = $('[data-rmop]', el); if (rm) rm.onclick = () => { if (confirm('Remover esta opção?')) { E.opcoes.splice(i, 1); garantirFavorita(); desenharOpcoes(); } };
     const sobe = $('[data-sobe]', el); if (sobe) sobe.onclick = () => { E.opcoes.splice(i - 1, 0, E.opcoes.splice(i, 1)[0]); desenharOpcoes(); };
-    const add = $('[data-addl]', el); if (add) add.onclick = () => { op.linhas.push({ base_id: null, base_nome: null, tecido: '', preco_base_18x: 0, preco_base_de: null, separado: false, favorita: false }); desenharOpcoes(); };
+    const add = $('[data-addl]', el); if (add) add.onclick = () => { op.linhas.push({ base_id: null, base_nome: null, tecido: '', preco_base_18x: 0, preco_base_de: null, separado: false, favorita: false, extras: [] }); desenharOpcoes(); };
     $$('.linha', el).forEach(le => {
       const l = op.linhas[Number(le.dataset.l)];
       $('[data-fav]', le).onclick = () => { E.opcoes.forEach(o2 => o2.linhas.forEach(x => x.favorita = false)); l.favorita = true; desenharOpcoes(); };
@@ -499,6 +514,15 @@ function desenharOpcoes() {
       };
       const tec = $('[data-tec]', le); if (tec) tec.oninput = () => l.tecido = tec.value;
       const btec = $('[data-btec]', le); if (btec) btec.onchange = () => { l.tecido = btec.value; const b = produto(l.base_id), bp = precoDe(b, medidaBase(b, op.medida), l.tecido); if (bp) { l.preco_base_18x = Number(bp.preco_18x); l.preco_base_de = bp.preco_de ? Number(bp.preco_de) : null; } desenharOpcoes(); };
+      const xadd = $('[data-xadd]', le);
+      if (xadd) xadd.onchange = () => {
+        const p2 = produto(Number(xadd.value)); if (!p2) return;
+        const x = { produto_id: p2.id, nome: p2.nome, medida: null, tecido: '', preco_18x: 0, preco_de: null };
+        if (precoExtra(op, x)) { (l.extras = l.extras || []).push(x); E.video_ids = [...new Set([...E.video_ids, ...videosDoProduto(p2)])]; }
+        desenharOpcoes();
+      };
+      $$('[data-xrm]', le).forEach(b => b.onclick = () => { l.extras.splice(Number(b.dataset.xrm), 1); desenharOpcoes(); });
+      $$('[data-xtec]', le).forEach(s => s.onchange = () => { const x = l.extras[Number(s.dataset.xtec)]; x.tecido = s.value; precoExtra(op, x); desenharOpcoes(); });
       // gaveta escondida: segure o clique no PIX para ver (solta, some)
       const pix = $('[data-pix]', le);
       if (pix) {
@@ -526,8 +550,9 @@ function textoOpcoes(o) {
     const linhas = op.linhas.map(l => {
       const c = calcLinha(op, l, o.arquiteto);
       const preco = `${c.de ? `De ${num(c.de)} por ` : ''}*${num(c.total)}* em 18x de ${num(c.x18)} · 10x de ${num(c.x10)} · *PIX ${num(c.pix)}*`;
-      const sep = l.base_nome && l.separado ? `\n(colchão ${num(c.colchao)} + base ${num(c.base)})` : '';
-      const base = l.base_nome ? '+ ' + minus(l.base_nome) : (p?.tipo === 'colchao' ? 'só o colchão' : '');
+      const pecas = [l.base_nome, ...(l.extras || []).map(x => x.nome)].filter(Boolean);
+      const sep = pecas.length && l.separado ? `\n(${[`${p?.tipo === 'colchao' ? 'colchão' : minus(op.produto_nome)} ${num(c.colchao)}`, l.base_nome ? `${minus(l.base_nome)} ${num(c.base)}` : '', ...c.extras.map(e => `${minus(e.nome)} ${num(e.valor)}`)].filter(Boolean).join(' + ')})` : '';
+      const base = pecas.length ? '+ ' + pecas.map(minus).join(' + ') : (p?.tipo === 'colchao' ? 'só o colchão' : '');
       return { base, preco, sep };
     });
     if (linhas.length === 1) {
@@ -592,7 +617,7 @@ async function salvarOrc(acao) {
     for (const [i, op] of o.opcoes.entries()) {
       const { data: no, error: e1 } = await sb.from('orcamento_opcoes').insert({ orcamento_id: salvo.id, ordem: i + 1, produto_id: op.produto_id, produto_nome: op.produto_nome, medida: op.medida, tecido: op.tecido || '', preco_18x: op.preco_18x, preco_de: op.preco_de }).select('id').single();
       if (e1) throw e1;
-      const linhas = op.linhas.map((l, j) => ({ opcao_id: no.id, ordem: j + 1, base_id: l.base_id, base_nome: l.base_nome, tecido: l.tecido, preco_base_18x: l.preco_base_18x || 0, preco_base_de: l.preco_base_de, separado: !!l.separado, favorita: !!l.favorita }));
+      const linhas = op.linhas.map((l, j) => ({ opcao_id: no.id, ordem: j + 1, base_id: l.base_id, base_nome: l.base_nome, tecido: l.tecido, preco_base_18x: l.preco_base_18x || 0, preco_base_de: l.preco_base_de, separado: !!l.separado, favorita: !!l.favorita, extras: l.extras || [] }));
       const { error: e2 } = await sb.from('orcamento_linhas').insert(linhas);
       if (e2) throw e2;
     }
