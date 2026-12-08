@@ -3,9 +3,9 @@ const FORMAS = { pix: 'PIX', dinheiro: 'Dinheiro', cartao: 'Cartão', a_prazo: '
 const TIPO_TXT = { colchao: 'Colchão', base: 'Base/cama', acessorio: 'Acessório' };
 const arred = (v, base) => (Number(base) % 10 === 0 ? r0 : r9)(v);
 
-// fator de preço pela forma de pagamento (18x = tabela; 10x −5%; PIX/dinheiro −10%)
-function fatorForma(forma, parcelas) {
-  if (forma === 'pix' || forma === 'dinheiro') return 0.90;
+// fator de preço pela forma de pagamento (18x = tabela; 10x −5%; PIX/dinheiro/débito −10%)
+function fatorForma(forma, parcelas, debito) {
+  if (forma === 'pix' || forma === 'dinheiro' || (forma === 'cartao' && debito)) return 0.90;
   if (forma === 'cartao' && Number(parcelas) <= 10) return 0.95;
   return 1;
 }
@@ -61,7 +61,7 @@ async function fecharVenda(o) {
   const fechar = () => { if (mexeu && !confirm('Sair sem salvar a venda?')) return; m.remove(); };
   m.__fechar = fechar;
 
-  const recalc = () => its.forEach(x => { if (!x.manual) x.valor = arred(x.tabela * fatorForma(V.forma, V.parcelas), x.tabela) * x.qtd; });
+  const recalc = () => its.forEach(x => { if (!x.manual) x.valor = arred(x.tabela * fatorForma(V.forma, V.parcelas, V.debito), x.tabela) * x.qtd; });
   const total = () => its.filter(x => x.sel).reduce((s, x) => s + Number(x.valor || 0), 0);
   const chave = x => [x.produto_id, x.medida, x.tecido || ''].join('|');
 
@@ -116,7 +116,7 @@ async function fecharVenda(o) {
           <div><label class="l">Conta</label><input class="in" data-v="conta" value="${esc(V.conta)}"></div>
           <div><label class="l">Vendedor</label><input class="in" data-v="vendedor" value="${esc(V.vendedor)}"></div>
          </div>
-         <p class="small muted" style="margin-top:8px">Os valores dos itens seguem a política: 18x · 10x −5% · PIX/dinheiro −10%. Se mudar um valor à mão, ele fica como você digitou.</p>
+         <p class="small muted" style="margin-top:8px">Os valores dos itens seguem a política: 18x · 10x −5% · PIX/dinheiro/débito −10%. Se mudar um valor à mão, ele fica como você digitou.</p>
         </div>
         <div class="card"><h3>Entrega</h3>
          <label class="l">Entrega prevista</label><input type="date" class="in" data-v="entrega_prevista" value="${V.entrega_prevista}">
@@ -136,7 +136,7 @@ async function fecharVenda(o) {
     $$('.vit', m).forEach(el => {
       const x = its[Number(el.dataset.n)];
       $('[data-sel]', el).onchange = e => { x.sel = e.target.checked; mexeu = true; desenhar(); };
-      $('[data-qtd]', el).onchange = e => { const q = Math.max(1, parseInt(e.target.value) || 1); if (!x.manual) x.valor = arred(x.tabela * fatorForma(V.forma, V.parcelas), x.tabela) * q; else x.valor = x.valor / x.qtd * q; x.qtd = q; mexeu = true; desenhar(); };
+      $('[data-qtd]', el).onchange = e => { const q = Math.max(1, parseInt(e.target.value) || 1); if (!x.manual) x.valor = arred(x.tabela * fatorForma(V.forma, V.parcelas, V.debito), x.tabela) * q; else x.valor = x.valor / x.qtd * q; x.qtd = q; mexeu = true; desenhar(); };
       $('[data-val]', el).onchange = e => { const v = Number(String(e.target.value).replace(/\./g, '').replace(',', '.')); if (!isNaN(v)) { x.valor = v; x.manual = true; } mexeu = true; desenhar(); };
       $$('[data-o]', el).forEach(s => s.onclick = () => { x.origem = s.dataset.o; mexeu = true; desenhar(); });
       const dp = $('[data-dped]', el); if (dp) dp.onchange = e => { x.data_pedido = e.target.value; mexeu = true; };
