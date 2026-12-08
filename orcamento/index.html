@@ -67,7 +67,7 @@ body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;back
 </head>
 <body>
 <div class="wrap" id="app"><div class="msg">Carregando seu orçamento…</div></div>
-<script src="../sistema/js/comum.js?v=8"></script>
+<script src="../sistema/js/comum.js?v=12"></script>
 <script>
 (async () => {
   const qs = new URLSearchParams(location.search);
@@ -80,13 +80,16 @@ body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;back
   const nOp = o.opcoes.length;
   const cartao = (op, i) => {
     const fotos = [...(op.fotos || [])];
-    (op.linhas || []).forEach(l => (l.fotos_base || []).slice(0, 1).forEach(f => fotos.push(f)));
+    (op.linhas || []).forEach(l => { (l.fotos_base || []).slice(0, 1).forEach(f => fotos.push(f)); (l.extras || []).forEach(x => (x.fotos || []).slice(0, 1).forEach(f => fotos.push(f))); });
     const specs = [op.conforto, op.suporte_peso && ('Suporte ' + op.suporte_peso), op.altura].filter(Boolean);
     const precos = (op.linhas || []).map(l => {
       const c = calcLinha(op, { ...l, base_nome: l.base }, o.arquiteto);
-      const rot = l.base ? 'Com ' + l.base.charAt(0).toLowerCase() + l.base.slice(1) : (op.linhas.length > 1 ? 'Só o colchão' : '');
+      const minus = s => s.charAt(0).toLowerCase() + s.slice(1);
+      const pecas = [l.base, ...(l.extras || []).map(x => x.nome)].filter(Boolean);
+      const rot = pecas.length ? 'Com ' + pecas.map(minus).join(' + ') : (op.linhas.length > 1 && op.tipo === 'colchao' ? 'Só o colchão' : '');
+      const sep = [`${op.tipo === 'colchao' ? 'Colchão' : op.produto} ${brl(c.colchao)}`, l.base ? `${l.base} ${brl(c.base)}` : '', ...c.extras.map(e => `${e.nome} ${brl(e.valor)}`)].filter(Boolean).join(' + ');
       return `<div class="pr">${rot ? `<div class="lb">${esc(rot)}</div>` : ''}
-        ${l.base && l.separado ? `<div class="sep">Colchão ${brl(c.colchao)} + base ${brl(c.base)}</div>` : ''}
+        ${pecas.length && l.separado ? `<div class="sep">${esc(sep)}</div>` : ''}
         ${c.de ? `<s>De ${brl(c.de)}</s>` : ''}
         <div class="big">${brl(c.total)} <span>em até 18x de ${num(c.x18)}</span></div>
         <div class="l2">10x de <b>${num(c.x10)}</b> · PIX <b>${brl(c.pix)}</b></div></div>`;
