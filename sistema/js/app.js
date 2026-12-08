@@ -780,38 +780,50 @@ function editarProduto(p0) {
 
 // Importa várias fotos de uma vez: o nome do arquivo diz a qual produto pertence
 // (ex.: "SHARON.jpeg" -> Sharon; "MICHIGAN.jpeg" -> todos os Michigan)
+const FOTO_LINHA_TODA = ['MICHIGAN']; // arquivos que valem pra todos os produtos com esse nome
 const MAPA_FOTOS = {
-  'HARWAY 25': ['HARWAY FIRME 25'], 'HARWAY LATEX': ['HARWAY LATEX POLIAMIDA 30', 'HARWAY PILLOW TOP 35 POLIAMIDA'],
+  'HARWAY 25': ['HARWAY FIRME 25'], 'HARWAY LATEX': ['HARWAY LATEX POLIAMIDA 30'],
   'ECOPURE': ['STALLION ECOPURE TALALAY'], 'HIGH RESILIENCE': ['HIGH RES 22'], 'FIRM': ['FIRM 25 SUPERLASTIC'],
   'STRONG': ['STRONG 29 POSTURE'], 'STRONG EURO': ['STRONG EURO FIRME 29 POSTURE'],
   'MASTER': ['MASTER AG SUPERLASTIC 28', 'MASTER ENSACADO 30 ICE', 'MASTER LATEX ENSACADO 30'],
-  'BOX TRADICIONAL RESTONIC': ['BASE TRADICIONAL'], 'BICAMA RESTONIC': ['BICAMA'], 'CAMA DE EMBUTIR': ['CAMA INVERTIDA EMBUTIR'],
+  'BOX TRADICIONAL RESTONIC': ['BASE TRADICIONAL PÉ MADEIRA'], 'BICAMA RESTONIC': ['BICAMA BAIXA'], 'CAMA DE EMBUTIR': ['CAMA INVERTIDA EMBUTIR 45° CHUMBO (29CM)'],
+  'TRIUMPH VISCO': ['TRIUMPH VISCO 30 HIGHCORE'],
   'PILLOW TOP': ['PILLOW TOP'], 'BABY SLEEP': ['BABYSAFE']
 };
 async function importarFotos(arquivos) {
   if (!arquivos.length) return;
   const norm = s => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim();
-  const achados = [], semDono = [];
+  const achados = [], semDono = [], ambiguas = [];
   for (const f of arquivos) {
     const chave = norm(f.name.replace(/\.[^.]+$/, ''));
     const alvos = MAPA_FOTOS[chave] || [chave];
-    const prods = S.produtos.filter(p => alvos.some(a => norm(p.nome_lista || p.nome).startsWith(norm(a))));
+    let prods = S.produtos.filter(p => alvos.some(a => norm(p.nome_lista || p.nome).startsWith(norm(a))));
+    // uma foto só vai pra vários produtos quando é a mesma foto pra linha toda (ex.: Michigan)
+    if (prods.length > 1 && !FOTO_LINHA_TODA.includes(chave)) {
+      const exato = prods.filter(p => alvos.some(a => norm(p.nome_lista || p.nome) === norm(a)));
+      if (exato.length === 1) prods = exato; else { ambiguas.push(`${f.name} (${prods.map(p => p.nome).join(' / ')})`); continue; }
+    }
     if (prods.length) achados.push({ f, prods }); else semDono.push(f.name);
   }
   if (!achados.length) return toast('Nenhuma foto bateu com o nome de um produto', true);
   const lista = achados.map(a => `• ${a.f.name} → ${a.prods.length > 1 ? a.prods.length + ' produtos (' + a.prods[0].nome + '…)' : a.prods[0].nome}`).join('\n');
-  if (!confirm(`Vou colocar estas fotos:\n\n${lista}${semDono.length ? `\n\nSem produto no catálogo (ignoradas):\n${semDono.join(', ')}` : ''}\n\nContinuar?`)) return;
+  if (!confirm(`Vou colocar estas fotos:\n\n${lista}${semDono.length ? `\n\nSem produto no catálogo (ignoradas):\n${semDono.join(', ')}` : ''}${ambiguas.length ? `\n\nServem pra mais de um produto, coloque pelo Catálogo no produto certo:\n${ambiguas.join('\n')}` : ''}\n\nA foto da pasta vira a capa do produto (se subir de novo, ela troca a capa, não duplica).\n\nContinuar?`)) return;
   toast('Enviando fotos… aguarde');
   let n = 0;
   try {
     for (const a of achados) {
       const blob = await reduzirImagem(a.f, 1600);
-      const caminho = `produtos/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.jpg`;
-      const { error } = await sb.storage.from('fotos').upload(caminho, blob, { contentType: 'image/jpeg' });
+      const chave = semEsp(a.f.name.replace(/\.[^.]+$/, ''));
+      const caminho = `produtos/pasta-${chave}.jpg`;
+      const { error } = await sb.storage.from('fotos').upload(caminho, blob, { contentType: 'image/jpeg', upsert: true });
       if (error) throw error;
-      const url = sb.storage.from('fotos').getPublicUrl(caminho).data.publicUrl;
+      const url = sb.storage.from('fotos').getPublicUrl(caminho).data.publicUrl + '?v=' + Date.now();
+      const nosso = u => u.includes('/storage/v1/object/public/fotos/produtos/');
       for (const p of a.prods) {
-        const fotos = [...(p.fotos || []), url];
+        // tira a versão anterior desta mesma foto e troca a capa se ela era nossa (não duplica ao subir de novo)
+        let fotos = (p.fotos || []).filter(u => !u.includes(`/produtos/pasta-${chave}.jpg`));
+        if (fotos.length && nosso(fotos[0]) && !fotos[0].includes('/produtos/pasta-')) fotos = fotos.slice(1);
+        fotos = [url, ...fotos];
         const { error: e2 } = await sb.from('produtos').update({ fotos }).eq('id', p.id);
         if (e2) throw e2;
         p.fotos = fotos; n++;
