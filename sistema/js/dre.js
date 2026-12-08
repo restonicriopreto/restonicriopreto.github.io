@@ -59,5 +59,5 @@ async function telaDRE() {
     ${ind('Ponto de equilíbrio', pe, v => f(v))}
     </table></div>
     ${S12(semCusto) ? `<p class="small" style="margin-top:8px">⚠️ ${S12(semCusto)} item(ns) vendido(s) sem custo: o CMV desses meses está menor que o real.</p>` : ''}
-    <p class="small muted" style="margin-top:8px">VP (verba de propaganda) e desconto Ultraflex entram depois, quando definirmos a VP.</p>`;
+    <p class="small muted" style="margin-top:8px">VP (verba de propaganda) entra depois, quando definirmos a VP.</p>`;
 }

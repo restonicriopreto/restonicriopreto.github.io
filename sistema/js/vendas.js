@@ -57,7 +57,7 @@ async function fecharVenda(o) {
     cpf: cli.cpf || '', email: cli.email || '', endereco: cli.endereco || '', numero_end: cli.numero_end || '', bairro: cli.bairro || '',
     cidade: cli.cidade || o.cidade || '', uf: cli.uf || 'SP', cep: cli.cep || '', referencia: cli.referencia || '',
     vendedor: o.atendente_nome || S.perfil?.nome || '', data: hojeISO(), forma: 'pix', parcelas: 1, intervalo_dias: 30,
-    conta: 'Itaú', taxa_pct: 0, entrega_prevista: '', obs: '', bandeira: 'Visa/Master', debito: false
+    conta: 'Itaú', taxa_pct: 0, entrega_prevista: '', obs: '', bandeira: 'Visa/Master', debito: false, comissao: !!o.arquiteto, arquiteto_nome: ''
   };
   const taxaAuto = () => { const t = (S.config.taxas_cartao || {})[V.bandeira] || {}; return Number(V.debito ? t.debito : t[String(V.parcelas || 1)]) || 0; };
   const m = document.createElement('div'); m.className = 'modal';
@@ -132,6 +132,8 @@ async function fecharVenda(o) {
          ${V.forma === 'cartao' ? `<div class="row"><span class="sp">Taxa da máquina</span><span>− ${brl(tot - liq)}</span></div><div class="row"><span class="sp">Valor líquido</span><b>${brl(liq)}</b></div>` : ''}
          ${V.forma === 'a_prazo' ? `<div class="small muted" style="margin-top:6px">${V.parcelas}x de ${brl(tot / (V.parcelas || 1))} a cada ${V.intervalo_dias} dias → Contas a receber</div>` : ''}
          <div class="row" style="border-top:1px solid #eceff5;margin-top:8px;padding-top:8px;font-size:17px"><b class="sp">Total</b><b>${brl(tot)}</b></div>
+         ${o.arquiteto ? `<div style="margin-top:10px;padding:8px;border-radius:8px;background:#eef2fb"><label class="tog"><input type="checkbox" id="vCom" ${V.comissao ? 'checked' : ''}> Gerar comissão do arquiteto: <b>${brl(Math.round(liq * 0.10 * 100) / 100)}</b> (10% do líquido)</label>
+           ${V.comissao ? `<input class="in" data-v="arquiteto_nome" value="${esc(V.arquiteto_nome)}" placeholder="Nome do arquiteto" style="margin-top:6px">` : ''}</div>` : ''}
          <button class="btn wa" id="vfOk" style="width:100%;margin-top:12px;font-size:15px">✔ Confirmar venda</button>
          <p class="small muted" style="margin-top:8px">Ao confirmar: a oportunidade vira "Venda Efetuada", o estoque baixa, o pedido ganha número e o parabéns aparece em Hoje.</p>
         </div>
@@ -152,6 +154,7 @@ async function fecharVenda(o) {
     const vb = $('#vBand', m); if (vb) vb.onchange = () => { V.bandeira = vb.value; V.taxa_pct = taxaAuto(); mexeu = true; desenhar(); };
     const vdb = $('#vDeb', m); if (vdb) vdb.onchange = () => { V.debito = vdb.checked; if (V.debito) V.parcelas = 1; V.taxa_pct = taxaAuto(); mexeu = true; recalc(); desenhar(); };
     $$('#vForma .chip', m).forEach(c => c.onclick = () => { V.forma = c.dataset.f; V.taxa_pct = V.forma === 'cartao' ? taxaAuto() : 0; if (V.forma === 'pix' || V.forma === 'dinheiro') V.parcelas = 1; mexeu = true; recalc(); desenhar(); });
+    const vc = $('#vCom', m); if (vc) vc.onchange = () => { V.comissao = vc.checked; mexeu = true; desenhar(); };
     $('#vfOk', m).onclick = confirmar;
     desenhando = false;
   };
@@ -160,6 +163,7 @@ async function fecharVenda(o) {
     const sel = its.filter(x => x.sel);
     if (!sel.length) return toast('Marque pelo menos um item', true);
     if (!V.cliente_nome.trim()) return toast('Falta o nome do cliente', true);
+    if (V.comissao && !V.arquiteto_nome.trim()) return toast('Falta o nome do arquiteto da comissão', true);
     if (sel.some(x => x.origem === 'estoque' && !((saldos[chave(x)]?.saldo || 0) >= x.qtd)) && !confirm('Algum item marcado "Usar do estoque" não tem saldo suficiente no sistema. Confirmar mesmo assim?')) return;
     const tot = total();
     const liq = Math.round(tot * (1 - Number(V.taxa_pct || 0) / 100) * 100) / 100;
@@ -169,6 +173,11 @@ async function fecharVenda(o) {
     $('#vfOk', m).disabled = true;
     const { data, error } = await sb.rpc('salvar_venda', { v: { ...V, bandeira: V.forma === 'cartao' ? V.bandeira + (V.debito ? ' débito' : '') : '', valor_total: tot, valor_liquido: liq }, itens, parcelas: parc });
     if (error) { $('#vfOk', m).disabled = false; return falhou(error); }
+    if (V.comissao) {
+      const { error: ec } = await sb.from('pagar').insert({ fornecedor: V.arquiteto_nome.trim(), descricao: `Comissão da venda nº ${data.numero} (10% do líquido) · lançar os pontos no Estrelas`,
+        categoria: 'Comissões', subcategoria: 'Arquitetos', valor: Math.round(liq * 0.10 * 100) / 100, vencimento: V.data, competencia: V.data.slice(0, 7) + '-01' });
+      if (ec) toast('Venda registrada, mas a comissão não foi lançada: ' + ec.message, true);
+    }
     m.remove(); toast(`Venda nº ${data.numero} registrada ✔`);
     location.hash = '#venda/' + data.id;
   };
