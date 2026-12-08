@@ -5,7 +5,7 @@ const FABRICA = ['Orbhes', 'Ultraflex'];
 const numBR = s => { const v = Number(String(s ?? '').replace(/\s|R\$/g, '').replace(/\./g, '').replace(',', '.')); return isNaN(v) ? 0 : v; };
 const brl2 = v => (v == null || isNaN(v)) ? '' : 'R$ ' + Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-// custos da tabela (aba CUSTOS): produto_id|medida -> { custo_nota, faturador, espelho_lr }
+// custos da tabela (aba CUSTOS): produto_id|medida -> { custo_tabela (custo cheio), faturador, espelho_lr }
 async function carregarCustos(forcar) {
   if (S.custos && !forcar) return S.custos;
   const { data, error } = await sb.from('produto_custos').select('*');
@@ -15,7 +15,19 @@ async function carregarCustos(forcar) {
 }
 const custoDe = (pid, med) => (S.custos || {})[pid + '|' + med] || null;
 const fornecedorDe = (pid, med) => custoDe(pid, med)?.faturador || produto(pid)?.fornecedor || 'Sem fornecedor';
-const realDe = c => c ? Math.round((c.espelho_lr ? c.custo_nota / 0.75 : c.custo_nota) * 100) / 100 : null;
+// custo da tabela = custo cheio; com LR, a nota da fábrica é 75% e a LR Móveis 25%
+const notaDe = x => x.espelho_lr ? Math.round(x.custo * 0.75 * 100) / 100 : x.custo;
+// itens vendidos para pedir: quantos ainda não foram comprados (alerta no menu e na lista)
+async function itensNaoComprados() {
+  const { data } = await sb.from('venda_itens').select('*, vendas(id, numero, cliente_nome, data), compra_itens(id)').eq('origem', 'pedido').is('chegou_em', null).order('id');
+  return (data || []).filter(i => !(i.compra_itens || []).length);
+}
+async function badgeCompras() {
+  const b = $('#bCompras'); if (!b) return;
+  const l = await itensNaoComprados(), atras = l.filter(i => (i.data_pedido || i.vendas?.data || '') <= hojeISO()).length;
+  b.textContent = atras ? '⚠️ ' + atras : l.length; b.classList.toggle('hide', !l.length);
+  b.title = l.length + ' item(ns) vendido(s) ainda não comprado(s)';
+}
 
 // Orbhes/Ultraflex: pedido até sexta 13h entra na produção (1 a 2 semanas); faturou até segunda 11h, chega na quarta
 function previsaoFabrica(iso) {
@@ -28,7 +40,7 @@ function previsaoFabrica(iso) {
 const FCP = { aba: 'comprar', f: 'chegar' };
 async function telaCompras() {
   const main = moldura('compras', `<h1>Compras</h1>
-    <div class="filtros"><div class="chips" id="cAba"><span class="chip ${FCP.aba === 'comprar' ? 'on' : ''}" data-a="comprar">A comprar</span><span class="chip ${FCP.aba === 'pedidos' ? 'on' : ''}" data-a="pedidos">Pedidos feitos</span></div>
+    <div class="filtros"><div class="chips" id="cAba"><span class="chip ${FCP.aba === 'comprar' ? 'on' : ''}" data-a="comprar">Não comprado</span><span class="chip ${FCP.aba === 'pedidos' ? 'on' : ''}" data-a="pedidos">Pedidos feitos</span></div>
     <span class="sp"></span><button class="btn sec" id="cNovo">+ Pedido para estoque</button></div><div id="cCorpo"><p class="muted">Carregando…</p></div>`);
   $$('#cAba .chip').forEach(c => c.onclick = () => { FCP.aba = c.dataset.a; telaCompras(); });
   $('#cNovo').onclick = () => novaCompra(null, []);
@@ -38,19 +50,18 @@ async function telaCompras() {
 }
 
 async function abaComprar() {
-  const { data, error } = await sb.from('venda_itens').select('*, vendas(id, numero, cliente_nome, data), compra_itens(id)').eq('origem', 'pedido').is('chegou_em', null).order('id');
-  if (error) return falhou(error);
-  const its = (data || []).filter(i => !(i.compra_itens || []).length);
+  const its = await itensNaoComprados(), hoje = hojeISO();
   if (!its.length) { $('#cCorpo').innerHTML = '<div class="vazio">Nada para comprar. Os itens marcados "Pedir ao fornecedor" nas vendas aparecem aqui.</div>'; return; }
   const grupos = {};
   its.forEach(i => (grupos[fornecedorDe(i.produto_id, i.medida)] = grupos[fornecedorDe(i.produto_id, i.medida)] || []).push(i));
   $('#cCorpo').innerHTML = Object.entries(grupos).map(([f, l]) => `<div class="card" data-forn="${esc(f)}">
     <div class="row"><h3 style="margin:0" class="sp">${esc(f)} <span class="muted small">· ${l.length} ${l.length > 1 ? 'itens' : 'item'}</span></h3><button class="btn peq" data-fazer>Fazer pedido com os marcados</button></div>
-    <table class="t" style="box-shadow:none;margin-top:8px"><tr><th></th><th>Item</th><th>Venda</th><th>Vendido em</th><th style="text-align:right">Custo da nota</th></tr>
+    <table class="t" style="box-shadow:none;margin-top:8px"><tr><th></th><th>Item</th><th>Venda</th><th>Pedir</th><th style="text-align:right">Custo</th></tr>
     ${l.map(i => { const c = custoDe(i.produto_id, i.medida); return `<tr><td><input type="checkbox" data-it="${i.id}" checked></td>
       <td><b>${esc(i.descricao)}</b> ${i.qtd > 1 ? '× ' + i.qtd : ''}<div class="small muted">${esc(medidaTxt(i.medida) || '')}${i.tecido ? ' · ' + esc(i.tecido) : ''}${i.obs ? ' · ' + esc(i.obs) : ''}</div></td>
-      <td><a href="#venda/${i.vendas?.id}">nº ${i.vendas?.numero}</a> · ${esc(i.vendas?.cliente_nome || '')}</td><td>${fmtData(i.vendas?.data)}</td>
-      <td style="text-align:right">${c ? brl2(c.custo_nota * i.qtd) : '<span class="vtag a">sem custo</span>'}</td></tr>`; }).join('')}</table></div>`).join('');
+      <td><a href="#venda/${i.vendas?.id}">nº ${i.vendas?.numero}</a> · ${esc(i.vendas?.cliente_nome || '')}</td><td>${(() => { const d = i.data_pedido || i.vendas?.data || hoje, dias = Math.round((new Date(hoje) - new Date(d)) / 864e5);
+        return d > hoje ? `<span class="small">Pedir em ${fmtDataCurta(d)}</span>` : `<span class="vtag a" title="Vendido em ${fmtData(i.vendas?.data)}">⚠️ Não pedido${dias > 0 ? ' · ' + dias + (dias > 1 ? ' dias' : ' dia') : ' · hoje'}</span>`; })()}</td>
+      <td style="text-align:right">${c ? brl2(c.custo_tabela * i.qtd) : '<span class="vtag a">sem custo</span>'}</td></tr>`; }).join('')}</table></div>`).join('');
   $$('[data-forn]').forEach(card => $('[data-fazer]', card).onclick = () => {
     const ids = $$('[data-it]:checked', card).map(x => Number(x.dataset.it));
     if (!ids.length) return toast('Marque pelo menos um item', true);
@@ -88,7 +99,7 @@ async function novaCompra(forn, vendaItens) {
   await carregarCustos();
   const fornecedores = [...new Set([...FABRICA, ...Object.values(S.custos).map(c => c.faturador)])].sort();
   const C = { fornecedor: forn || 'Orbhes', numero_pedido: '', data: hojeISO(), pagamento: pagtoPadrao(forn || 'Orbhes'), obs: '' };
-  const its = vendaItens.map(i => { const c = custoDe(i.produto_id, i.medida); return { venda_item_id: i.id, venda: i.vendas, produto_id: i.produto_id, descricao: i.descricao, medida: i.medida, tecido: i.tecido || '', qtd: i.qtd, custo_nota: c ? Number(c.custo_nota) : 0, espelho_lr: !!c?.espelho_lr }; });
+  const its = vendaItens.map(i => { const c = custoDe(i.produto_id, i.medida); return { venda_item_id: i.id, venda: i.vendas, produto_id: i.produto_id, descricao: i.descricao, medida: i.medida, tecido: i.tecido || '', qtd: i.qtd, custo: c ? Number(c.custo_tabela) : 0, espelho_lr: !!c?.espelho_lr }; });
   let parc = [];
   const prev = () => FABRICA.includes(C.fornecedor) ? previsaoFabrica(C.data) : { de: '', ate: '' };
   let P = prev();
@@ -100,8 +111,8 @@ async function novaCompra(forn, vendaItens) {
   const m = document.createElement('div'); m.className = 'modal'; document.body.appendChild(m);
   let mexeu = false;
   m.__fechar = () => { if (mexeu && !confirm('Sair sem salvar o pedido?')) return; m.remove(); };
-  const totNota = () => its.reduce((s, x) => s + x.custo_nota * x.qtd, 0);
-  const totLR = () => its.filter(x => x.espelho_lr).reduce((s, x) => s + x.custo_nota * x.qtd / 3, 0);
+  const totNota = () => its.reduce((s, x) => s + notaDe(x) * x.qtd, 0);
+  const totLR = () => its.filter(x => x.espelho_lr).reduce((s, x) => s + (x.custo - notaDe(x)) * x.qtd, 0);
   const prodOpts = S.produtos.filter(p => p.ativo).map(p => `<option value="${esc(p.nome_lista || p.nome)}">`).join('');
 
   const desenhar = () => {
@@ -114,11 +125,11 @@ async function novaCompra(forn, vendaItens) {
         ${its.length ? its.map((x, n) => `<div class="vit" data-n="${n}"><div class="row">
           <div class="sp"><b>${esc(x.descricao)}</b> ${x.espelho_lr ? '<span class="vtag c" title="Nota = 75%; 25% vai para a LR Móveis">+ LR 25%</span>' : ''}<div class="small muted">${esc(medidaTxt(x.medida) || 'tamanho único')}${x.tecido ? ' · ' + esc(x.tecido) : ''}${x.venda ? ` · venda nº ${x.venda.numero} (${esc(x.venda.cliente_nome)})` : ' · para estoque'}</div></div>
           <input class="in" data-qtd value="${x.qtd}" inputmode="numeric" style="width:52px;text-align:center" title="Quantidade">
-          <input class="in" data-cn value="${x.custo_nota.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}" inputmode="decimal" style="width:110px;text-align:right" title="Custo da nota por peça">
+          <input class="in" data-cn value="${x.custo.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}" inputmode="decimal" style="width:110px;text-align:right" title="Custo cheio (tabela). Com LR: nota = 75%, LR = 25%">
           ${x.venda ? '' : '<button class="x" data-del title="Tirar">×</button>'}</div></div>`).join('') : '<p class="muted small">Nenhum item ainda.</p>'}
         <div class="row" style="margin-top:8px;flex-wrap:wrap"><input class="in" id="cpProd" list="cpLista" placeholder="Adicionar produto para estoque…" style="flex:1;min-width:220px"><datalist id="cpLista">${prodOpts}</datalist>
          <select class="in" id="cpMed" style="width:auto"></select><button class="btn sec peq" id="cpAdd">+ Adicionar</button></div>
-        <p class="small muted" style="margin-top:6px">O custo vem da tabela (custo da nota por peça). Se a fábrica cobrou diferente, corrija aqui.</p>
+        <p class="small muted" style="margin-top:6px">O custo é o da tabela (custo cheio). Com LR, a nota vem com 75% e a LR Móveis recebe 25%.</p>
        </div></div><div>
        <div class="card"><h3>Pedido</h3><div class="grid" style="grid-template-columns:1fr 1fr">
         <div><label class="l">Fornecedor</label><select class="in" id="cpForn">${fornecedores.map(f => `<option ${f === C.fornecedor ? 'selected' : ''}>${esc(f)}</option>`).join('')}</select></div>
@@ -145,13 +156,13 @@ async function novaCompra(forn, vendaItens) {
     $('[data-x]', m).onclick = m.__fechar;
     $$('.vit', m).forEach(el => { const x = its[Number(el.dataset.n)];
       $('[data-qtd]', el).onchange = e => { x.qtd = Math.max(1, parseInt(e.target.value) || 1); mexeu = true; desenhar(); };
-      $('[data-cn]', el).onchange = e => { x.custo_nota = numBR(e.target.value); mexeu = true; desenhar(); };
+      $('[data-cn]', el).onchange = e => { x.custo = numBR(e.target.value); mexeu = true; desenhar(); };
       const d = $('[data-del]', el); if (d) d.onclick = () => { its.splice(Number(el.dataset.n), 1); desenhar(); }; });
     const selProd = () => S.produtos.find(p => (p.nome_lista || p.nome) === $('#cpProd', m).value);
     $('#cpProd', m).oninput = () => { const p = selProd(); $('#cpMed', m).innerHTML = p ? ORDEM_MEDIDAS.filter(md => custoDe(p.id, md)).map(md => `<option value="${md}">${md}</option>`).join('') || '<option value="Único">Único</option>' : ''; };
     $('#cpAdd', m).onclick = () => { const p = selProd(); if (!p) return toast('Escolha um produto da lista', true);
       const md = $('#cpMed', m).value || 'Único', c = custoDe(p.id, md);
-      its.push({ produto_id: p.id, descricao: p.nome_lista || p.nome, medida: md, tecido: '', qtd: 1, custo_nota: c ? Number(c.custo_nota) : 0, espelho_lr: !!c?.espelho_lr }); mexeu = true; desenhar(); };
+      its.push({ produto_id: p.id, descricao: p.nome_lista || p.nome, medida: md, tecido: '', qtd: 1, custo: c ? Number(c.custo_tabela) : 0, espelho_lr: !!c?.espelho_lr }); mexeu = true; desenhar(); };
     $('#cpForn', m).onchange = e => { C.fornecedor = e.target.value; C.pagamento = pagtoPadrao(C.fornecedor); P = prev(); montarParc(); desenhar(); };
     $$('[data-c]', m).forEach(i => i.onchange = () => { C[i.dataset.c] = i.value; mexeu = true; if (i.dataset.c === 'data') { P = prev(); montarParc(); desenhar(); } });
     $('#cpPde', m).onchange = e => P.de = e.target.value; $('#cpPate', m).onchange = e => P.ate = e.target.value;
@@ -161,7 +172,7 @@ async function novaCompra(forn, vendaItens) {
   };
   const salvar = async () => {
     if (!its.length) return toast('Coloque pelo menos um item', true);
-    if (its.some(x => !x.custo_nota) && !confirm('Tem item sem custo. Registrar mesmo assim?')) return;
+    if (its.some(x => !x.custo) && !confirm('Tem item sem custo. Registrar mesmo assim?')) return;
     if (FABRICA.includes(C.fornecedor) && !C.numero_pedido && !confirm('Sem o nº do pedido da fábrica fica mais difícil bater com a nota. Registrar mesmo assim?')) return;
     $('#cpOk', m).disabled = true;
     const { data, error } = await sb.rpc('salvar_compra', { c: { ...C, previsao_chegada: P.de || '', previsao_ate: P.ate || '' }, itens: its.map(x => ({ ...x, venda: undefined })), parcelas: parc });

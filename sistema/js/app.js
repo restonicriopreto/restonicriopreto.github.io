@@ -124,7 +124,7 @@ function moldura(ativo, conteudo) {
         <a href="#novo" class="${ativo === 'novo' ? 'on' : ''}">+ Novo orçamento</a>
         <a href="#oportunidades" class="${ativo === 'oport' ? 'on' : ''}">Oportunidades</a>
         <a href="#vendas" class="${ativo === 'vendas' ? 'on' : ''}">Vendas</a>
-        <a href="#compras" class="${ativo === 'compras' ? 'on' : ''}">Compras</a>
+        <a href="#compras" class="${ativo === 'compras' ? 'on' : ''}">Compras <span class="badge hide" id="bCompras"></span></a>
         <a href="#pagar" class="${ativo === 'pagar' ? 'on' : ''}">Contas a pagar</a>
         <a href="#catalogo" class="${ativo === 'cat' ? 'on' : ''}" title="Produtos sem foto ou descrição">Catálogo ${contaFaltando() ? `<span class="badge">⚠️ ${contaFaltando()}</span>` : ''}</a>
         <a href="#ajustes" class="${ativo === 'aj' ? 'on' : ''}">Ajustes</a>
@@ -135,6 +135,7 @@ function moldura(ativo, conteudo) {
   </div>`;
   $('#sair').onclick = async () => { await sb.auth.signOut(); location.hash = ''; location.reload(); };
   atualizarBadge();
+  if (window.badgeCompras) badgeCompras();
   return $('#main');
 }
 

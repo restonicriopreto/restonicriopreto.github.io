@@ -99,16 +99,16 @@
     ]},
     compras: { nome: 'Compras', qs: [
       { p: 'Como faço o pedido à fábrica?', r: [
-        'No menu, toque em <b>Compras</b>. A aba <b>A comprar</b> mostra os itens das vendas marcados "Pedir ao fornecedor", separados por fornecedor.',
+        'No menu, toque em <b>Compras</b>. A aba <b>Não comprado</b> mostra os itens das vendas marcados "Pedir ao fornecedor", separados por fornecedor.',
         'Deixe marcados os itens que vão no pedido e toque em <b>Fazer pedido com os marcados</b>.',
-        'Digite o <b>nº do pedido da fábrica</b> e confira o custo de cada item (vem da tabela).',
+        'Digite o <b>nº do pedido da fábrica</b> e confira o custo de cada item (vem da tabela, custo cheio).',
         'Escolha o pagamento: <b>Antecipado</b> (as contas saem na hora, 2 dias depois), <b>A prazo</b> (os vencimentos vêm da nota) ou <b>Paga na retirada</b> (Sergio, sem nota).',
         'Toque em <b>✔ Registrar pedido</b>.'],
-        d: 'O nº do pedido da fábrica é o que liga o pedido à nota fiscal quando ela chegar.' },
+        d: 'Item vendido e ainda não pedido aparece com ⚠️ Não pedido, e o número laranja ao lado de Compras, no menu, mostra quantos são.' },
       { p: 'Para que serve o "+ LR 25%"?', r: [
         'A nota da fábrica vem com 75% do valor do produto; os outros 25% são pagos à <b>LR Móveis</b>.',
         'O sistema cria as duas contas sozinho, com o mesmo vencimento: uma da fábrica e outra da LR Móveis.',
-        'O custo real do produto (nota ÷ 0,75) vai para o CMV da venda.'],
+        'O custo cheio da tabela vai para o CMV da venda.'],
         d: 'Bases e camas design não têm LR. Master e bases são faturados pela Ultraflex.' },
       { p: 'Quero comprar para deixar no estoque. Como faço?', r: [
         'Em <b>Compras</b>, toque em <b>+ Pedido para estoque</b>.',
