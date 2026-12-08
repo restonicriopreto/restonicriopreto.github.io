@@ -83,12 +83,13 @@ function situacaoCompra(c) {
   if (l.length && l.every(i => i.chegou_em)) return 'recebido';
   if (l.some(i => i.chegou_em)) return 'parcial';
   if (c.data > hojeISO()) return 'pedir';
+  if (c.status === 'enviado') return 'espelho';
   return 'chegar';
 }
 async function abaPedidos() {
   const { data, error } = await sb.from('compras').select('*, compra_itens(descricao, qtd, custo_nota, chegou_em)').order('data', { ascending: false }).order('id', { ascending: false }).limit(300);
   if (error) return falhou(error);
-  const tag = { chegar: '<span class="vtag a">A chegar</span>', parcial: '<span class="vtag c">Chegou parte</span>', recebido: '<span class="vtag v">Recebido</span>', pedir: '<span class="vtag a">A pedir</span>' };
+  const tag = { chegar: '<span class="vtag a">A chegar</span>', parcial: '<span class="vtag c">Chegou parte</span>', recebido: '<span class="vtag v">Recebido</span>', pedir: '<span class="vtag a">A pedir</span>', espelho: '<span class="vtag a">⏳ Aguardando espelho</span>' };
   const render = () => {
     const l = (data || []).filter(c => FCP.f === 'todos' || (FCP.f === 'chegar' ? situacaoCompra(c) !== 'recebido' : situacaoCompra(c) === 'recebido'));
     $('#cLista').innerHTML = l.length ? `<table class="t"><tr><th>Data</th><th>Fornecedor</th><th>Nº pedido</th><th>Itens</th><th style="text-align:right">Total da nota</th><th>Previsão</th><th>Situação</th></tr>
@@ -107,21 +108,23 @@ async function abaPedidos() {
 async function novaCompra(forn, vendaItens) {
   await carregarCustos();
   const fornecedores = [...new Set([...FABRICA, ...Object.values(S.custos).map(c => c.faturador)])].sort();
-  const C = { fornecedor: forn || 'Orbhes', numero_pedido: '', verificador: '', data: hojeISO(), pagamento: pagtoPadrao(forn || 'Orbhes'), obs: '' };
+  const C = { fornecedor: forn || 'Orbhes', numero_pedido: '', verificador: '', lr_split: true, data: hojeISO(), pagamento: pagtoPadrao(forn || 'Orbhes'), obs: '' };
   const its = vendaItens.map(i => { const c = custoDe(i.produto_id, i.medida); return { venda_item_id: i.id, venda: i.vendas, produto_id: i.produto_id, descricao: i.descricao, medida: i.medida, tecido: i.tecido || '', qtd: i.qtd, custo: c ? Number(c.custo_tabela) : 0, espelho_lr: !!c?.espelho_lr }; });
   let parc = [];
   const prev = () => FABRICA.includes(C.fornecedor) ? previsaoFabrica(C.data) : { de: '', ate: '' };
   let P = prev();
   const montarParc = () => {
-    if (C.pagamento === 'antecipado') parc = [{ vencimento: somaDias(C.data, 2), pct: 100 }];
+    if (C.pagamento === 'antecipado' && !FABRICA.includes(C.fornecedor)) parc = [{ vencimento: somaDias(C.data, 2), pct: 100 }];
     else parc = [];
   };
   montarParc();
   const m = document.createElement('div'); m.className = 'modal'; document.body.appendChild(m);
   let mexeu = false;
   m.__fechar = () => { if (mexeu && !confirm('Sair sem salvar o pedido?')) return; m.remove(); };
-  const totNota = () => its.reduce((s, x) => s + notaDe(x) * x.qtd, 0);
-  const totLR = () => its.filter(x => x.espelho_lr).reduce((s, x) => s + (x.custo - notaDe(x)) * x.qtd, 0);
+  const lrDe = x => x.espelho_lr && C.lr_split;
+  const notaX = x => lrDe(x) ? Math.round(x.custo * 0.75 * 100) / 100 : x.custo;
+  const totNota = () => its.reduce((s, x) => s + notaX(x) * x.qtd, 0);
+  const totLR = () => its.filter(lrDe).reduce((s, x) => s + (x.custo - notaX(x)) * x.qtd, 0);
   const prodOpts = S.produtos.filter(p => p.ativo).map(p => `<option value="${esc(p.nome_lista || p.nome)}">`).join('');
 
   const desenhar = () => {
@@ -150,6 +153,8 @@ async function novaCompra(forn, vendaItens) {
        </div>
        <div class="card"><h3>Pagamento</h3>
         <div class="chips" id="cpPg">${Object.entries(PAGTO_COMPRA).map(([k, t]) => `<span class="chip ${C.pagamento === k ? 'on' : ''}" data-p="${k}">${t}</span>`).join('')}</div>
+        ${its.some(x => x.espelho_lr) ? `<label class="tog" style="margin-top:8px"><input type="checkbox" id="cpLr" ${C.lr_split ? 'checked' : ''}> Pedido 75/25 (com LR Móveis)</label>` : ''}
+        ${FABRICA.includes(C.fornecedor) && C.pagamento === 'antecipado' ? '<p class="small muted" style="margin-top:8px">As contas são criadas quando você conferir o espelho da fábrica (vencendo 2 dias depois), com o valor que veio no espelho.</p>' : ''}
         ${C.pagamento === 'prazo' ? `<p class="small muted" style="margin-top:8px">As contas${tl > 0 ? ' (fornecedor e LR Móveis)' : ''} são criadas na entrada da nota, com os vencimentos que vierem nela.</p>` : ''}
         ${C.pagamento === 'retirada' ? '<p class="small muted" style="margin-top:8px">Sem nota: a conta é criada quando você confirmar a chegada (pagamento na retirada).</p>' : ''}
         ${parc.length ? `<table class="t" style="box-shadow:none;margin-top:8px"><tr><th>Vencimento</th><th style="text-align:right">${esc(C.fornecedor)}</th>${tl > 0 ? '<th style="text-align:right">LR Móveis</th>' : ''}</tr>
@@ -159,7 +164,7 @@ async function novaCompra(forn, vendaItens) {
         <div class="row"><span class="sp">Nota ${esc(C.fornecedor)}</span><b>${brl2(tn)}</b></div>
         ${tl > 0 ? `<div class="row"><span class="sp">LR Móveis (25%)</span><b>${brl2(tl)}</b></div>` : ''}
         <div class="row" style="border-top:1px solid #eceff5;margin-top:8px;padding-top:8px"><b class="sp">Custo real total</b><b>${brl2(tn + tl)}</b></div>
-        <button class="btn" id="cpOk" style="width:100%;margin-top:12px">✔ Registrar pedido</button>
+        <button class="btn" id="cpOk" style="width:100%;margin-top:12px">${FABRICA.includes(C.fornecedor) ? '✔ Registrar e abrir o e-mail do pedido' : '✔ Registrar pedido'}</button>
         <p class="small muted" style="margin-top:8px">Ao registrar: as contas entram em Contas a pagar${tl > 0 ? ' (fornecedor e LR Móveis no mesmo vencimento)' : ''} e o custo real vai para o CMV das vendas.</p>
        </div></div></div></div>`;
     $('[data-x]', m).onclick = m.__fechar;
@@ -177,15 +182,22 @@ async function novaCompra(forn, vendaItens) {
     $('#cpPde', m).onchange = e => P.de = e.target.value; $('#cpPate', m).onchange = e => P.ate = e.target.value;
     $$('#cpPg .chip', m).forEach(c => c.onclick = () => { C.pagamento = c.dataset.p; montarParc(); desenhar(); });
     $$('[data-venc]', m).forEach(i => i.onchange = () => parc[Number(i.dataset.venc)].vencimento = i.value);
+    const cl = $('#cpLr', m); if (cl) cl.onchange = () => { C.lr_split = cl.checked; mexeu = true; desenhar(); };
     $('#cpOk', m).onclick = salvar;
   };
   const salvar = async () => {
     if (!its.length) return toast('Coloque pelo menos um item', true);
     if (its.some(x => !x.custo) && !confirm('Tem item sem custo. Registrar mesmo assim?')) return;
     $('#cpOk', m).disabled = true;
-    const { data, error } = await sb.rpc('salvar_compra', { c: { ...C, previsao_chegada: P.de || '', previsao_ate: P.ate || '' }, itens: its.map(x => ({ ...x, venda: undefined })), parcelas: parc });
+    const fab = FABRICA.includes(C.fornecedor);
+    let ref = [...new Set(its.filter(x => x.venda).map(x => String(x.venda.numero).padStart(4, '0')))].join('/');
+    if (!ref && fab) { const r = await sb.rpc('proximo_pedido_estoque'); if (r.error) { $('#cpOk', m).disabled = false; return falhou(r.error); } ref = r.data; }
+    const itensEnv = its.map(x => ({ ...x, venda: undefined, espelho_lr: lrDe(x) }));
+    const { data, error } = await sb.rpc('salvar_compra', { c: { ...C, previsao_chegada: P.de || '', previsao_ate: P.ate || '', status: fab ? 'enviado' : 'confirmado', ref_loja: ref }, itens: itensEnv, parcelas: parc });
     if (error) { $('#cpOk', m).disabled = false; return falhou(error); }
-    m.remove(); toast('Pedido registrado ✔'); location.hash = '#compra/' + data.id;
+    m.remove(); toast('Pedido registrado ✔');
+    if (fab) emailPedido({ ...C, ref_loja: ref }, itensEnv.map(x => ({ ...x, custo_nota: notaX(x) })));
+    location.hash = '#compra/' + data.id;
   };
   desenhar();
 }
@@ -208,6 +220,10 @@ async function telaCompra(id) {
      <div class="row" style="margin-top:10px"><span class="sp">Total nota / custo real</span><b>${brl2(tn)} / ${brl2(tr)}</b></div>
     </div>
    </div><div class="colR">
+    ${FABRICA.includes(c.fornecedor) && c.status === 'enviado' ? `<div class="card" style="border:2px solid #f0b37e"><h3>Aguardando o espelho da fábrica</h3>
+      <p class="small">Pedido ${esc(c.ref_loja || '')} enviado ${c.enviado_em ? 'em ' + fmtData(c.enviado_em) : ''}. Quando o espelho chegar por e-mail, suba o PDF: o sistema confere os valores${c.pagamento === 'antecipado' ? ' e cria as contas para pagar' : ''}.</p>
+      <div class="row" style="flex-wrap:wrap"><label class="btn peq">📄 Conferir espelho (PDF)<input type="file" id="cdEsp" accept="application/pdf" style="display:none"></label><button class="btn sec peq" id="cdMail">✉️ Abrir o e-mail de novo</button></div></div>` : ''}
+    ${c.status === 'confirmado' && c.confirmado_em ? `<p class="small muted">✔ Espelho conferido em ${fmtData(c.confirmado_em)}</p>` : ''}
     <div class="card"><h3>Dados</h3>
      <label class="l">Nº do pedido na fábrica · código verificador</label><div class="row"><input class="in" id="cdNum" value="${esc(c.numero_pedido || '')}" placeholder="quando a fábrica mandar"><input class="in" id="cdVer" value="${esc(c.verificador || '')}" placeholder="Verificador" style="width:110px"></div>
      <label class="l" style="margin-top:8px">Chegada prevista</label><div class="row"><input type="date" class="in" id="cdPde" value="${c.previsao_chegada || ''}"><span class="small muted">a</span><input type="date" class="in" id="cdPate" value="${c.previsao_ate || ''}"></div>
@@ -222,6 +238,8 @@ async function telaCompra(id) {
   const upd = async campos => { const { error } = await sb.from('compras').update(campos).eq('id', c.id); if (error) return falhou(error); toast('Salvo ✔'); };
   $('#cdNum').onchange = e => upd({ numero_pedido: e.target.value || null });
   $('#cdVer').onchange = e => upd({ verificador: e.target.value || null });
+  const em = $('#cdMail'); if (em) em.onclick = () => emailPedido(c, its);
+  const ce = $('#cdEsp'); if (ce) ce.onchange = async () => { const f = ce.files[0]; if (!f) return; try { conferirEspelho(c, its, await lerEspelho(f)); } catch (er) { falhou(er); } };
   $('#cdPde').onchange = e => upd({ previsao_chegada: e.target.value || null });
   $('#cdPate').onchange = e => upd({ previsao_ate: e.target.value || null });
   if ($('#cdNf')) $('#cdNf').onchange = e => upd({ nf_numero: e.target.value || null });
@@ -395,4 +413,63 @@ async function fecharMes(fechados) {
     if (!confirm(`Fechar ${ym.slice(5)}/${ym.slice(0, 4)}? Depois disso as contas desse mês ficam travadas.`)) return;
     const { error } = await sb.from('meses_fechados').insert({ mes: mesIni(ym) }); if (error) return falhou(error);
     m.remove(); toast('Mês fechado 🔒'); telaPagar(); };
+}
+
+// ---------- e-mail do pedido para o representante (sai do Gmail da loja) ----------
+const fmtCod = s => { const d = String(s || '').replace(/\D/g, ''); return d.length === 11 ? `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5, 7)}.${d.slice(7, 9)}-${d.slice(9)}` : (d.length === 9 ? `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5, 7)}.${d.slice(7, 9)}-?? (cor)` : (s || 's/ código')); };
+function emailPedido(c, its) {
+  const tot = its.reduce((s, x) => s + Number(x.custo_nota || 0) * x.qtd, 0), lr = its.some(x => x.espelho_lr);
+  const linhas = its.map(x => `- ${fmtCod(custoDe(x.produto_id, x.medida)?.codigo_fornecedor)} · ${x.descricao} · ${medidaTxt(x.medida) || ''}${x.tecido ? ' · ' + x.tecido : ''} · ${x.qtd} un. · ${brl2(x.custo_nota)}${x.qtd > 1 ? ' cada' : ''}`).join('\n');
+  const corpo = `Olá Eliseu, tudo bem?\n\nSegue o pedido nº ${c.ref_loja || ''} da Restonic Rio Preto.\n\nPagamento: ${c.pagamento === 'antecipado' ? 'ANTECIPADO' : 'A PRAZO'}\nPedido 75/25 (com LR): ${lr ? 'SIM' : 'NÃO'}\n\nItens:\n${linhas}\n\nTotal: ${brl2(tot)}${c.obs ? '\n\nObs.: ' + c.obs : ''}\n\nObrigado!\n${S.perfil?.nome || ''}\nRestonic Rio Preto`;
+  const para = S.config.email_representante || 'eliseu.sp@orbhes.com.br';
+  window.open(`https://mail.google.com/mail/?authuser=restonic.riopreto@gmail.com&view=cm&fs=1&to=${encodeURIComponent(para)}&su=${encodeURIComponent('Pedido ' + (c.ref_loja || '') + ' – Restonic Rio Preto')}&body=${encodeURIComponent(corpo)}`, '_blank');
+}
+
+// ---------- espelho do pedido da fábrica (PDF) ----------
+async function lerEspelho(file) {
+  if (!window.pdfjsLib) await new Promise((ok, erro) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js'; s.onload = ok; s.onerror = () => erro(new Error('Não consegui abrir o leitor de PDF')); document.head.appendChild(s); });
+  pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
+  let txt = '', estrela = false;
+  for (let p = 1; p <= pdf.numPages; p++) { const tc = await (await pdf.getPage(p)).getTextContent(); tc.items.forEach(i => { if (i.str.trim() === '*') estrela = true; txt += i.str + (i.hasEOL ? '\n' : ' '); }); txt += '\n'; }
+  const num = s => Number(String(s).replace(/\./g, '').replace(',', '.'));
+  const itens = [];
+  const re = /(\d{2}\.\d{3}\.\d{2}\.\d{2}-\d{2})\s+([\s\S]*?)\s(\d+,\d+)\s*UN([\s\S]*?)(?=\d{2}\.\d{3}\.\d{2}\.\d{2}-\d{2}|Valor Produtos|$)/g;
+  let mm; while ((mm = re.exec(txt))) {
+    const vals = (mm[4].match(/\d{1,3}(?:\.\d{3})*,\d{2}/g) || []).map(num);
+    itens.push({ codigo: mm[1].replace(/\D/g, ''), desc: mm[2].replace(/\s+/g, ' ').trim(), qtd: num(mm[3]), unit: vals.length >= 3 ? vals[vals.length - 3] : null });
+  }
+  return { numero: (txt.match(/PEDIDO NR\.*:\s*0*(\d+)/) || [])[1] || '', verificador: (txt.match(/Verificador:\s*(\d+)/) || [])[1] || '', estrela, itens, txt };
+}
+
+function conferirEspelho(c, its, E) {
+  const refs = String(c.ref_loja || '').split('/').filter(Boolean);
+  const refOk = !refs.length || refs.some(r => new RegExp('\\b0*' + Number(r) + '\\b').test(E.txt));
+  const usados = new Set();
+  const linhas = its.map(i => {
+    const cod = String(custoDe(i.produto_id, i.medida)?.codigo_fornecedor || '').replace(/\D/g, '');
+    const e = E.itens.find((x, k) => !usados.has(k) && cod && x.codigo.startsWith(cod) && usados.add(k)) || null;
+    return { i, e, unit: e?.unit ?? Number(i.custo_nota) };
+  });
+  const lrPed = its.some(i => i.espelho_lr);
+  const m = document.createElement('div'); m.className = 'modal'; document.body.appendChild(m); m.__fechar = () => m.remove();
+  m.innerHTML = `<div class="painel" style="max-width:860px;width:100%">
+    <div class="row"><h1 style="margin:0">Conferência do espelho</h1><span class="sp"></span><button class="x" data-x>×</button></div>
+    <div class="grid" style="grid-template-columns:1fr 1fr;margin:8px 0"><div><label class="l">Nº do pedido na fábrica</label><input class="in" id="ceNum" value="${esc(E.numero)}"></div><div><label class="l">Código verificador</label><input class="in" id="ceVer" value="${esc(E.verificador)}"></div></div>
+    ${refOk ? `<p class="small">✔ O espelho é do nosso pedido ${esc(c.ref_loja || '')}.</p>` : `<p class="small" style="color:#c0392b">⚠️ Não achei o nº do nosso pedido (${esc(c.ref_loja || '')}) neste espelho. Confira se é o PDF certo.</p>`}
+    ${E.estrela === lrPed ? `<p class="small">✔ ${lrPed ? 'Espelho com * (75/25), como pedimos.' : 'Espelho sem * (sem LR), como pedimos.'}</p>` : `<p class="small" style="color:#c0392b">⚠️ ${E.estrela ? 'O espelho veio com * (75/25), mas o pedido foi sem LR.' : 'O pedido foi 75/25, mas o espelho veio sem o *.'} Reclame com a fábrica.</p>`}
+    <table class="t" style="box-shadow:none"><tr><th>Item</th><th style="text-align:right">Pedimos</th><th style="text-align:right">Veio no espelho</th><th></th></tr>
+    ${linhas.map((l, k) => { const d = l.e && l.e.unit != null ? l.e.unit - Number(l.i.custo_nota) : null;
+      return `<tr><td><b>${esc(l.i.descricao)}</b> <span class="small muted">${esc(medidaTxt(l.i.medida) || '')}${l.i.qtd > 1 ? ' × ' + l.i.qtd : ''}</span></td><td style="text-align:right">${brl2(l.i.custo_nota)}</td>
+        <td style="text-align:right"><input class="in" data-u="${k}" value="${Number(l.unit).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}" style="width:110px;text-align:right"></td>
+        <td>${!l.e ? '<span class="vtag a">não achei no espelho</span>' : d > 0.5 ? `<span class="vtag a">⚠️ ${brl2(d)} acima</span>` : d < -0.5 ? `<span class="vtag v">${brl2(-d)} abaixo</span>` : '<span class="vtag v">✔ igual</span>'}</td></tr>`; }).join('')}</table>
+    ${E.itens.length > linhas.filter(l => l.e).length ? `<p class="small" style="color:#c0392b">⚠️ O espelho tem ${E.itens.length - linhas.filter(l => l.e).length} item(ns) que não estão no nosso pedido.</p>` : ''}
+    <div class="row" style="margin-top:12px"><span class="sp small muted">${c.pagamento === 'antecipado' ? 'Ao confirmar, as contas (fábrica com o valor do espelho e LR Móveis) vencem em 2 dias.' : 'Pedido a prazo: as contas vêm na nota.'}</span><button class="btn" id="ceOk">✔ Confirmar pedido</button></div></div>`;
+  $('[data-x]', m).onclick = m.__fechar;
+  $$('[data-u]', m).forEach(inp => inp.onchange = () => linhas[Number(inp.dataset.u)].unit = numBR(inp.value));
+  $('#ceOk', m).onclick = async () => {
+    const { error } = await sb.rpc('confirmar_compra', { cid: c.id, numero: $('#ceNum', m).value.trim(), verificador: $('#ceVer', m).value.trim(), itens: linhas.map(l => ({ id: l.i.id, nota_unit: l.unit })) });
+    if (error) return falhou(error);
+    m.remove(); toast('Pedido confirmado ✔'); telaCompra(c.id);
+  };
 }
