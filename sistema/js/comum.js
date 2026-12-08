@@ -19,6 +19,14 @@ const ajuste = (v, f, arred) => (v ? arred(v * f) : 0);
 const FAIXAS = [{ k: '18x', n: 18, f: 1, rot: '18x' }, { k: '12x', n: 12, f: 0.96, rot: '12x' }, { k: '10x', n: 10, f: 0.95, rot: '10x' },
   { k: '6x', n: 6, f: 0.93, rot: '6x' }, { k: '4x', n: 4, f: 0.92, rot: '4x' }, { k: 'pix', n: 1, f: 0.90, rot: 'PIX' }];
 const FX_PADRAO = ['18x', '10x', 'pix'];
+// entrada no PIX + resto em 18x: a entrada vale com o desconto do PIX (cobre entrada/0,9 da tabela); o resto fica no preço de tabela
+function calcEntrada(c, entrada, n) {
+  const e = Number(entrada) || 0; n = n || 18;
+  if (!e) return null;
+  const resto = Math.round(c.total - e / 0.9);
+  if (resto <= 0) return { invalida: true, entrada: e };
+  return { entrada: e, resto, n, parcela: Math.floor(resto / n), pago: e + resto };
+}
 
 // calcula uma linha (colchão/produto + base opcional), cada parte com o seu arredondamento
 function calcLinha(opcao, linha, arquiteto) {

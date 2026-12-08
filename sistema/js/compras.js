@@ -152,7 +152,7 @@ async function novaCompra(forn, vendaItens) {
         ${FABRICA.includes(C.fornecedor) ? '<p class="small muted" style="margin-top:6px">Previsão: pago até sexta 13h entra na produção (1 a 2 semanas); faturado até segunda 11h, chega na quarta.</p>' : ''}
        </div>
        <div class="card"><h3>Pagamento</h3>
-        <div class="chips" id="cpPg">${Object.entries(PAGTO_COMPRA).map(([k, t]) => `<span class="chip ${C.pagamento === k ? 'on' : ''}" data-p="${k}">${t}</span>`).join('')}</div>
+        <div class="chips" id="cpPg">${Object.entries(PAGTO_COMPRA).filter(([k]) => FABRICA.includes(C.fornecedor) ? k !== 'retirada' : k !== 'antecipado').map(([k, t]) => `<span class="chip ${C.pagamento === k ? 'on' : ''}" data-p="${k}">${t}</span>`).join('')}</div>
         ${its.some(x => x.espelho_lr) ? `<label class="tog" style="margin-top:8px"><input type="checkbox" id="cpLr" ${C.lr_split ? 'checked' : ''}> Pedido 75/25 (com LR Móveis)</label>` : ''}
         ${FABRICA.includes(C.fornecedor) && C.pagamento === 'antecipado' ? '<p class="small muted" style="margin-top:8px">As contas são criadas quando você conferir o espelho da fábrica (vencendo no mesmo dia), com o valor que veio no espelho.</p>' : ''}
         ${C.pagamento === 'prazo' ? `<p class="small muted" style="margin-top:8px">As contas${tl > 0 ? ' (fornecedor e LR Móveis)' : ''} são criadas na entrada da nota, com os vencimentos que vierem nela.</p>` : ''}

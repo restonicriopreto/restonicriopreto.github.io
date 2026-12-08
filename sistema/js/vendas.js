@@ -57,7 +57,7 @@ async function fecharVenda(o) {
     cpf: cli.cpf || '', email: cli.email || '', endereco: cli.endereco || '', numero_end: cli.numero_end || '', bairro: cli.bairro || '',
     cidade: cli.cidade || o.cidade || '', uf: cli.uf || 'SP', cep: cli.cep || '', referencia: cli.referencia || '',
     vendedor: o.atendente_nome || S.perfil?.nome || '', data: hojeISO(), forma: 'pix', parcelas: 1, intervalo_dias: 30,
-    conta: 'Itaú', taxa_pct: 0, entrega_prevista: '', obs: '', bandeira: 'Visa/Master', debito: false, comissao: !!o.arquiteto, arquiteto_nome: ''
+    conta: 'Itaú', taxa_pct: 0, entrada: 0, entrada_forma: 'pix', sug: (o.faixas || FX_PADRAO).includes('pix') ? 'pix' : '', outro: false, entrega_prevista: '', obs: '', bandeira: 'Visa/Master', debito: false, comissao: !!o.arquiteto, arquiteto_nome: ''
   };
   const taxaAuto = () => { const t = (S.config.taxas_cartao || {})[V.bandeira] || {}; return Number(V.debito ? t.debito : t[String(V.parcelas || 1)]) || 0; };
   const m = document.createElement('div'); m.className = 'modal';
@@ -66,7 +66,24 @@ async function fecharVenda(o) {
   const fechar = () => { if (mexeu && !confirm('Sair sem salvar a venda?')) return; m.remove(); };
   m.__fechar = fechar;
 
-  const recalc = () => its.forEach(x => { if (!x.manual) x.valor = arred(x.tabela * fatorForma(V.forma, V.parcelas, V.debito), x.tabela) * x.qtd; });
+  const recalc = () => {
+    if (V.outro) return;
+    const E = Number(V.entrada) || 0;
+    if (!E) return its.forEach(x => { if (!x.manual) x.valor = arred(x.tabela * fatorForma(V.forma, V.parcelas, V.debito), x.tabela) * x.qtd; });
+    // entrada: vale com o desconto do PIX; o resto segue a forma escolhida. Divide o total entre os itens pelo peso da tabela
+    const sel = its.filter(x => x.sel), T = sel.reduce((s, x) => s + x.tabela * x.qtd, 0);
+    if (!T) return;
+    const resto = Math.max(0, T - E / 0.9), tot = Math.round(E + resto * fatorForma(V.forma, V.parcelas, V.debito));
+    let acum = 0;
+    sel.forEach((x, k) => { x.manual = false; x.valor = k < sel.length - 1 ? Math.round(tot * x.tabela * x.qtd / T) : tot - acum; acum += x.valor; });
+  };
+  // opções que foram para o cliente no orçamento
+  const sugestoes = () => {
+    const s = (o.faixas || FX_PADRAO).map(k => { const f = FAIXAS.find(x => x.k === k); return { k, rot: k === 'pix' ? 'PIX' : f.n + 'x', forma: k === 'pix' ? 'pix' : 'cartao', parcelas: k === 'pix' ? 1 : f.n, entrada: 0 }; });
+    if (o.entrada) s.push({ k: 'ent', rot: 'Entrada ' + brl(o.entrada) + ' + 18x', forma: 'cartao', parcelas: 18, entrada: Number(o.entrada) });
+    return s;
+  };
+  const aplicarSug = g => { Object.assign(V, { forma: g.forma, parcelas: g.parcelas, entrada: g.entrada, entrada_forma: 'pix', debito: false, sug: g.k, outro: false }); V.taxa_pct = V.forma === 'cartao' ? taxaAuto() : 0; its.forEach(x => x.manual = false); recalc(); };
   const total = () => its.filter(x => x.sel).reduce((s, x) => s + Number(x.valor || 0), 0);
   const chave = x => [x.produto_id, x.medida, x.tecido || ''].join('|');
 
@@ -74,7 +91,7 @@ async function fecharVenda(o) {
   const desenhar = () => {
     if (desenhando) return; desenhando = true;
     const ae = document.activeElement; if (ae && m.contains(ae)) ae.blur();
-    const tot = total(), liq = Math.round(tot * (1 - Number(V.taxa_pct || 0) / 100) * 100) / 100;
+    const tot = total(), E = Number(V.entrada) || 0, liq = Math.round((E + (tot - E) * (1 - Number(V.taxa_pct || 0) / 100)) * 100) / 100;
     const grupos = [...new Set(its.map(x => x.grupo.split('.')[0]))];
     m.innerHTML = `<div class="painel" style="max-width:1100px;width:100%">
       <div class="row"><h1 style="margin:0">Fechar venda</h1><span class="muted">Orçamento nº ${o.numero} · ${esc(o.cliente_nome)}</span><span class="sp"></span><button class="x" id="vfX">×</button></div>
@@ -111,6 +128,10 @@ async function fecharVenda(o) {
        </div>
        <div>
         <div class="card"><h3>Pagamento</h3>
+         <label class="l">O que foi passado ao cliente</label>
+         <div class="chips" id="vSug" style="margin-bottom:10px">${sugestoes().map(g => `<span class="chip ${V.sug === g.k && !V.outro ? 'on' : ''}" data-g="${g.k}">${esc(g.rot)}</span>`).join('')}<span class="chip ${V.outro ? 'on' : ''}" data-g="outro">Outro valor</span></div>
+         ${V.outro ? `<div style="margin-bottom:10px"><label class="l">Valor total combinado</label><input class="in" id="vOutro" inputmode="decimal" value="${num(total())}" style="width:160px"><span class="small muted"> é dividido entre os itens</span></div>` : ''}
+         <label class="l">Forma${Number(V.entrada) ? ' do restante' : ''}</label>
          <div class="chips" id="vForma">${Object.entries(FORMAS).map(([k, t]) => `<span class="chip ${V.forma === k ? 'on' : ''}" data-f="${k}">${t}</span>`).join('')}</div>
          <div class="grid" style="grid-template-columns:1fr 1fr;margin-top:10px">
           ${V.forma === 'cartao' || V.forma === 'a_prazo' ? `<div><label class="l">Parcelas</label><input class="in" data-v="parcelas" value="${V.parcelas}" inputmode="numeric"></div>` : ''}
@@ -118,6 +139,8 @@ async function fecharVenda(o) {
           ${V.forma === 'cartao' ? `<div><label class="l">Bandeira</label><select class="in" id="vBand">${Object.keys(S.config.taxas_cartao || { 'Visa/Master': 1, Elo: 1 }).map(b => `<option ${V.bandeira === b ? 'selected' : ''}>${esc(b)}</option>`).join('')}</select></div>
           <div><label class="l">&nbsp;</label><label class="tog"><input type="checkbox" id="vDeb" ${V.debito ? 'checked' : ''}> Débito</label></div>
           <div><label class="l">Taxa da máquina (%)</label><input class="in" data-v="taxa_pct" value="${V.taxa_pct}" inputmode="decimal" title="Vem da tabela do Armazém; pode mudar"></div>` : ''}
+          <div><label class="l">Entrada (PIX/dinheiro)</label><input class="in" id="vEnt" inputmode="decimal" value="${Number(V.entrada) ? num(V.entrada) : ''}" placeholder="sem entrada"></div>
+          ${Number(V.entrada) ? `<div><label class="l">Entrada em</label><select class="in" id="vEntF"><option value="pix" ${V.entrada_forma === 'pix' ? 'selected' : ''}>PIX</option><option value="dinheiro" ${V.entrada_forma === 'dinheiro' ? 'selected' : ''}>Dinheiro</option></select></div>` : ''}
           <div><label class="l">Conta</label><input class="in" data-v="conta" value="${esc(V.conta)}"></div>
           <div><label class="l">Vendedor</label><input class="in" data-v="vendedor" value="${esc(V.vendedor)}"></div>
          </div>
@@ -129,8 +152,9 @@ async function fecharVenda(o) {
         </div>
         <div class="card"><h3>Resumo</h3>
          <div class="row"><span class="sp">Itens (${its.filter(x => x.sel).length})</span><b>${brl(tot)}</b></div>
+         ${E ? `<div class="row"><span class="sp">Entrada (${V.entrada_forma === 'dinheiro' ? 'dinheiro' : 'PIX'})</span><span>${brl(E)}</span></div><div class="row"><span class="sp">Restante ${V.forma === 'cartao' || V.forma === 'a_prazo' ? 'em ' + V.parcelas + 'x de ' + brl(Math.floor((tot - E) / (V.parcelas || 1))) : ''}</span><span>${brl(tot - E)}</span></div>` : ''}
          ${V.forma === 'cartao' ? `<div class="row"><span class="sp">Taxa da máquina</span><span>− ${brl(tot - liq)}</span></div><div class="row"><span class="sp">Valor líquido</span><b>${brl(liq)}</b></div>` : ''}
-         ${V.forma === 'a_prazo' ? `<div class="small muted" style="margin-top:6px">${V.parcelas}x de ${brl(tot / (V.parcelas || 1))} a cada ${V.intervalo_dias} dias → Contas a receber</div>` : ''}
+         ${V.forma === 'a_prazo' ? `<div class="small muted" style="margin-top:6px">${V.parcelas}x de ${brl((tot - E) / (V.parcelas || 1))} a cada ${V.intervalo_dias} dias → Contas a receber</div>` : ''}
          <div class="row" style="border-top:1px solid #eceff5;margin-top:8px;padding-top:8px;font-size:17px"><b class="sp">Total</b><b>${brl(tot)}</b></div>
          ${o.arquiteto ? `<div style="margin-top:10px;padding:8px;border-radius:8px;background:#eef2fb"><label class="tog"><input type="checkbox" id="vCom" ${V.comissao ? 'checked' : ''}> Gerar comissão do arquiteto: <b>${brl(Math.round(liq * 0.10 * 100) / 100)}</b> (10% do líquido)</label>
            ${V.comissao ? `<input class="in" data-v="arquiteto_nome" value="${esc(V.arquiteto_nome)}" placeholder="Nome do arquiteto" style="margin-top:6px">` : ''}</div>` : ''}
@@ -142,7 +166,7 @@ async function fecharVenda(o) {
     $('#vfX', m).onclick = fechar;
     $$('.vit', m).forEach(el => {
       const x = its[Number(el.dataset.n)];
-      $('[data-sel]', el).onchange = e => { x.sel = e.target.checked; mexeu = true; desenhar(); };
+      $('[data-sel]', el).onchange = e => { x.sel = e.target.checked; mexeu = true; recalc(); desenhar(); };
       $('[data-qtd]', el).onchange = e => { const q = Math.max(1, parseInt(e.target.value) || 1); if (!x.manual) x.valor = arred(x.tabela * fatorForma(V.forma, V.parcelas, V.debito), x.tabela) * q; else x.valor = x.valor / x.qtd * q; x.qtd = q; mexeu = true; desenhar(); };
       $('[data-val]', el).onchange = e => { const v = Number(String(e.target.value).replace(/\./g, '').replace(',', '.')); if (!isNaN(v)) { x.valor = v; x.manual = true; } mexeu = true; desenhar(); };
       $$('[data-o]', el).forEach(s => s.onclick = () => { x.origem = s.dataset.o; mexeu = true; desenhar(); });
@@ -154,6 +178,12 @@ async function fecharVenda(o) {
     const vb = $('#vBand', m); if (vb) vb.onchange = () => { V.bandeira = vb.value; V.taxa_pct = taxaAuto(); mexeu = true; desenhar(); };
     const vdb = $('#vDeb', m); if (vdb) vdb.onchange = () => { V.debito = vdb.checked; if (V.debito) V.parcelas = 1; V.taxa_pct = taxaAuto(); mexeu = true; recalc(); desenhar(); };
     $$('#vForma .chip', m).forEach(c => c.onclick = () => { V.forma = c.dataset.f; V.taxa_pct = V.forma === 'cartao' ? taxaAuto() : 0; if (V.forma === 'pix' || V.forma === 'dinheiro') V.parcelas = 1; mexeu = true; recalc(); desenhar(); });
+    $$('#vSug .chip', m).forEach(c => c.onclick = () => { mexeu = true; if (c.dataset.g === 'outro') { V.outro = true; V.sug = ''; } else aplicarSug(sugestoes().find(g => g.k === c.dataset.g)); desenhar(); });
+    const vo = $('#vOutro', m); if (vo) vo.onchange = () => { const T = numBR(vo.value), sel = its.filter(x => x.sel), base = sel.reduce((s, x) => s + x.tabela * x.qtd, 0); if (!T || !base) return;
+      let acum = 0; sel.forEach((x, k) => { x.manual = true; x.valor = k < sel.length - 1 ? Math.round(T * x.tabela * x.qtd / base * 100) / 100 : Math.round((T - acum) * 100) / 100; acum += x.valor; }); mexeu = true; desenhar(); };
+    const ve = $('#vEnt', m); if (ve) ve.onchange = () => { const e = numBR(ve.value); const T = its.filter(x => x.sel).reduce((s, x) => s + x.tabela * x.qtd, 0);
+      if (e / 0.9 >= T) { toast('A entrada cobre a venda toda: use PIX', true); ve.value = ''; return; } V.entrada = e > 0 ? e : 0; V.sug = ''; mexeu = true; recalc(); desenhar(); };
+    const vef = $('#vEntF', m); if (vef) vef.onchange = () => { V.entrada_forma = vef.value; mexeu = true; };
     const vc = $('#vCom', m); if (vc) vc.onchange = () => { V.comissao = vc.checked; mexeu = true; desenhar(); };
     $('#vfOk', m).onclick = confirmar;
     desenhando = false;
@@ -167,9 +197,10 @@ async function fecharVenda(o) {
     if ((V.forma === 'cartao' || V.forma === 'a_prazo') && !(V.parcelas >= 1)) return toast('Informe o número de parcelas', true);
     if (sel.some(x => x.origem === 'estoque' && !((saldos[chave(x)]?.saldo || 0) >= x.qtd)) && !confirm('Algum item marcado "Usar do estoque" não tem saldo suficiente no sistema. Confirmar mesmo assim?')) return;
     const tot = total();
-    const liq = Math.round(tot * (1 - Number(V.taxa_pct || 0) / 100) * 100) / 100;
+    const E = Number(V.entrada) || 0, rest = tot - E;
+    const liq = Math.round((E + rest * (1 - Number(V.taxa_pct || 0) / 100)) * 100) / 100;
     const parc = [];
-    if (V.forma === 'a_prazo') { const n = Math.max(1, V.parcelas || 1), vp = Math.round(tot / n * 100) / 100; for (let i = 1; i <= n; i++) parc.push({ parcela: i, vencimento: somaDias(V.data, V.intervalo_dias * i), valor: i < n ? vp : Math.round((tot - vp * (n - 1)) * 100) / 100 }); }
+    if (V.forma === 'a_prazo') { const n = Math.max(1, V.parcelas || 1), vp = Math.round(rest / n * 100) / 100; for (let i = 1; i <= n; i++) parc.push({ parcela: i, vencimento: somaDias(V.data, V.intervalo_dias * i), valor: i < n ? vp : Math.round((rest - vp * (n - 1)) * 100) / 100 }); }
     const itens = sel.map((x, n) => ({ ordem: n, produto_id: x.produto_id, descricao: x.descricao, tipo: x.tipo, medida: x.medida, tecido: x.tecido, obs: x.obs, qtd: x.qtd, valor: x.valor, origem: x.origem, data_pedido: x.origem === 'pedido' ? x.data_pedido : null }));
     $('#vfOk', m).disabled = true;
     const { data, error } = await sb.rpc('salvar_venda', { v: { ...V, bandeira: V.forma === 'cartao' ? V.bandeira + (V.debito ? ' débito' : '') : '', valor_total: tot, valor_liquido: liq }, itens, parcelas: parc });
@@ -230,7 +261,7 @@ async function telaVenda(id) {
     </div>
     <div class="card"><h3>Cliente</h3><p>${esc(v.cliente_nome)}${v.cpf ? ' · CPF ' + esc(v.cpf) : ''}<br>${esc([v.endereco, v.numero_end].filter(Boolean).join(', '))}${v.bairro ? ' · ' + esc(v.bairro) : ''}<br>${esc([v.cidade, v.uf].filter(Boolean).join('/'))}${v.cep ? ' · CEP ' + esc(v.cep) : ''}${v.referencia ? '<br>Ref.: ' + esc(v.referencia) : ''}<br>${esc(v.telefone || '')}${v.email ? ' · ' + esc(v.email) : ''}</p></div>
    </div><div class="colR">
-    <div class="card"><h3>Pagamento</h3><p><b>${FORMAS[v.forma]}</b>${v.bandeira ? ' ' + esc(v.bandeira) : ''}${v.parcelas > 1 ? ' em ' + v.parcelas + 'x' : ''} · ${esc(v.conta || '')}</p>
+    <div class="card"><h3>Pagamento</h3><p>${Number(v.entrada) ? `Entrada ${brl(v.entrada)} (${v.entrada_forma === 'dinheiro' ? 'dinheiro' : 'PIX'}) + ` : ''}<b>${FORMAS[v.forma]}</b>${v.bandeira ? ' ' + esc(v.bandeira) : ''}${v.parcelas > 1 ? ' em ' + v.parcelas + 'x' : ''} · ${esc(v.conta || '')}</p>
      <div class="row"><span class="sp">Total</span><b>${brl(v.valor_total)}</b></div>
      ${v.taxa_pct ? `<div class="row"><span class="sp">Líquido (taxa ${v.taxa_pct}%)</span><b>${brl(v.valor_liquido)}</b></div>` : ''}
      ${rec.length ? `<h3 style="margin-top:12px">Parcelas a receber</h3>${rec.map(r => `<div class="row" style="margin-bottom:4px"><span class="sp">${r.parcela}ª · ${fmtData(r.vencimento)} · ${brl(r.valor)}</span>${r.recebido_em ? `<span class="vtag v">Recebido ${fmtDataCurta(r.recebido_em)}</span>` : `<button class="btn sec peq" data-rec="${r.id}">Recebi</button>`}</div>`).join('')}` : ''}

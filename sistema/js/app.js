@@ -190,7 +190,7 @@ function proximoPasso(o) {
     if (!o.retomar_em) return { tipo: 'adiou', quando: hoje, txt: '⚠️ Falta data de retomada' };
     return { tipo: 'adiou', toque: 'toque3', quando: o.retomar_em, txt: 'Retomar contato' };
   }
-  const t2 = somaDias(o.data, 2);
+  const t2 = o.chamar_em || somaDias(o.data, 2);
   const t3 = somaDias(o.toque2_feito || t2, 5);
   const t4 = somaDias(o.toque3_feito || t3, 10);
   const t5 = somaDias(o.toque4_feito || t4, 15);
@@ -276,7 +276,7 @@ function novoOrc() {
   return {
     id: null, numero: null, token: null, data: hojeISO(), cliente_nome: '', chamar_de: '', telefone: '', cidade: '',
     interesse: null, padrao: null, comentarios: '', arquiteto: false, validade: somaDias(hojeISO(), dias),
-    video_ids: [], faixas: [...FX_PADRAO], status: 'Pesquisando', retomar_em: null, pedido: '', opcoes: [], visualizacoes: 0
+    video_ids: [], faixas: [...FX_PADRAO], entrada: null, chamar_em: null, status: 'Pesquisando', retomar_em: null, pedido: '', opcoes: [], visualizacoes: 0
   };
 }
 
@@ -308,13 +308,15 @@ function desenharOrc() {
         </div>
         <div class="row" style="margin-top:10px;align-items:flex-end">
           <div class="sp"><label class="l">Comentários (só pra vocês)</label><textarea class="in" id="cCom" rows="2">${esc(o.comentarios)}</textarea></div>
+          <div style="width:170px"><label class="l" title="Se o cliente pediu para chamar em X dias, o 2º toque fica para essa data">Sugestão de chamada</label><div class="row" style="gap:6px"><input class="in" id="cDias" inputmode="numeric" placeholder="em X dias" value="${o.chamar_em ? Math.max(1, Math.round((new Date(o.chamar_em) - new Date(o.data)) / 864e5)) : ''}" style="width:90px"><span class="small muted" id="cDiasD">${o.chamar_em ? fmtData(o.chamar_em).slice(0, 5) : ''}</span></div></div>
           <div class="tog ${o.arquiteto ? 'on' : ''}" id="tArq" style="padding-bottom:10px"><div class="sw"></div> Indicação de arquiteto (+11%)</div>
         </div>
       </div>
       <div class="card">
         <div class="row" style="flex-wrap:wrap"><h3 class="sp" style="margin:0">Opções para o cliente</h3><span class="small muted">Formas que vão para o cliente:</span><div class="chips" id="cFx">${FAIXAS.map(x => `<span class="chip ${(o.faixas || FX_PADRAO).includes(x.k) ? 'on' : ''}" data-k="${x.k}">${x.rot}</span>`).join('')}</div></div>
-        <div class="busca"><input class="in" id="busca" placeholder="Digite o produto pra adicionar uma opção (ex.: sharon, michigan, travesseiro)…" autocomplete="off"><div class="drop hide" id="drop"></div></div>
+        <div class="row" style="margin-top:8px;flex-wrap:wrap"><span class="small muted">Entrada no PIX + resto em 18x (opcional):</span><input class="in" id="cEnt" inputmode="decimal" placeholder="R$ da entrada" value="${o.entrada ? num(o.entrada) : ''}" style="width:130px"><button class="btn lnk peq" id="cEntM" title="Metade no PIX e metade em 18x (pela opção favorita)">½ metade</button></div>
         <div id="opcoes"></div>
+        <div class="busca" style="margin-top:12px"><input class="in" id="busca" placeholder="+ Adicionar colchão ou outro produto (digite: sharon, michigan, travesseiro…)" autocomplete="off"><div class="drop hide" id="drop"></div></div>
       </div>
     </div>
     <div class="colR">
@@ -359,13 +361,17 @@ function desenharOrc() {
   $$('#cFx .chip').forEach(c => c.onclick = () => { const k = c.dataset.k; let f = o.faixas || [...FX_PADRAO]; f = f.includes(k) ? f.filter(x => x !== k) : [...f, k];
     if (!f.length) return toast('Deixe pelo menos uma forma de pagamento', true);
     o.faixas = FAIXAS.map(x => x.k).filter(x => f.includes(x)); window.__sujo = true; c.classList.toggle('on', o.faixas.includes(k)); desenharOpcoes(); });
+  $('#cDias').oninput = e => { const n = parseInt(String(e.target.value).replace(/\D/g, '')); o.chamar_em = n >= 1 ? somaDias(o.data, n) : null; $('#cDiasD').textContent = o.chamar_em ? fmtData(o.chamar_em).slice(0, 5) : ''; window.__sujo = true; };
+  $('#cEnt').onchange = e => { const v = numBR(e.target.value); o.entrada = v > 0 ? v : null; e.target.value = o.entrada ? num(o.entrada) : ''; window.__sujo = true; desenharOpcoes(); };
+  $('#cEntM').onclick = () => { const f = o.opcoes.flatMap(op => op.linhas.map(l => ({ op, l }))).find(x => x.l.favorita); if (!f || !f.op.medida) return toast('Escolha a opção favorita primeiro', true);
+    o.entrada = Math.round(calcLinha(f.op, f.l, o.arquiteto).pix / 2); $('#cEnt').value = num(o.entrada); window.__sujo = true; desenharOpcoes(); };
   $$('[data-vid]').forEach(c => c.onchange = () => { const v = Number(c.dataset.vid); o.video_ids = c.checked ? [...new Set([...o.video_ids, v])] : o.video_ids.filter(x => x !== v); });
   if (o.id) {
     $('#sSt').onchange = e => { o.status = e.target.value; $('#boxRet').classList.toggle('hide', o.status !== 'Adiou'); $('#boxPed').classList.toggle('hide', o.status !== 'Venda Efetuada'); };
     $('#sRet').oninput = e => o.retomar_em = e.target.value || null;
     $('#sPed').oninput = e => o.pedido = e.target.value;
     $$('[data-tq]').forEach(i => i.oninput = () => o[i.dataset.tq] = i.value || null);
-    $('#bDup').onclick = () => { const c = JSON.parse(JSON.stringify(o)); Object.assign(c, { id: null, numero: null, token: null, data: hojeISO(), status: 'Pesquisando', visualizacoes: 0, toque2_feito: null, toque3_feito: null, toque4_feito: null, toque5_feito: null, reeng_feito: null, pedido: '', atendente_nome: null }); c.opcoes.forEach(op => { delete op.id; op.linhas.forEach(l => delete l.id); }); proximoE = c; location.hash = '#novo'; };
+    $('#bDup').onclick = () => { const c = JSON.parse(JSON.stringify(o)); Object.assign(c, { id: null, numero: null, token: null, data: hojeISO(), chamar_em: null, status: 'Pesquisando', visualizacoes: 0, toque2_feito: null, toque3_feito: null, toque4_feito: null, toque5_feito: null, reeng_feito: null, pedido: '', atendente_nome: null }); c.opcoes.forEach(op => { delete op.id; op.linhas.forEach(l => delete l.id); }); proximoE = c; location.hash = '#novo'; };
   }
   $('#bCop').onclick = () => { navigator.clipboard.writeText($('#nContato').value); toast('Nome copiado'); };
   $('#bSalvar').onclick = () => salvarOrc('salvar');
@@ -421,6 +427,7 @@ function ligarBusca() {
     if (meds.length === 1) definirMedida(op, meds[0]);
     // se já existe opção, sugere a mesma medida
     else if (E.opcoes.length && E.opcoes[0].medida && p.precos[E.opcoes[0].medida]) definirMedida(op, E.opcoes[0].medida);
+    E.opcoes.forEach(x => x._ab = false); op._ab = true;
     E.opcoes.push(op);
     E.video_ids = [...new Set([...E.video_ids, ...videosDoProduto(p)])];
     $$('[data-vid]').forEach(c => c.checked = E.video_ids.includes(Number(c.dataset.vid)));
@@ -478,6 +485,12 @@ function desenharOpcoes() {
     const p = produto(op.produto_id);
     const meds = p ? ORDEM_MEDIDAS.filter(m => p.precos[m]) : [];
     const ehColchao = p?.tipo === 'colchao';
+    if (op.medida && !op._ab && E.opcoes.length > 1) { // pronta: linha cinza resumida
+      const resumo = op.linhas.map(l => { const c = calcLinha(op, l, arq); const pc = [l.base_nome, ...(l.extras || []).map(x => x.nome)].filter(Boolean);
+        return `${l.favorita ? '★ ' : ''}${pc.length ? '+ ' + esc(pc.join(' + ')) : (ehColchao ? 'só o colchão' : '')} <b>${brl(c.total)}</b>`; }).join(' · ');
+      return `<div class="opt pronta" data-op="${i}" style="background:#f4f5f8;opacity:.9"><div class="oh"><span class="on1">OPÇÃO ${i + 1}</span><span class="oname">${esc(op.produto_nome)}${op.medida !== 'Único' ? ' · ' + esc(op.medida) : ''}</span><span class="small muted" style="margin-left:6px">${resumo}</span><span class="sp"></span>
+        ${i > 0 ? `<button class="btn lnk peq" data-sobe="${i}" title="Subir">↑</button>` : ''}<button class="btn sec peq" data-ed="${i}">✏️ Mexer</button><button class="x" data-rmop="${i}" title="Remover opção">×</button></div></div>`;
+    }
     return `<div class="opt" data-op="${i}">
       <div class="oh"><span class="on1">OPÇÃO ${i + 1}</span><span class="oname">${esc(op.produto_nome)}</span>${p && falta(p).length ? `<span class="falta" title="O cliente vai ver este item sem ${falta(p).join(' e ')}. Complete no Catálogo.">⚠️ sem ${falta(p).join(' e ')}</span>` : ''}<span class="sp"></span>
         ${i > 0 ? `<button class="btn lnk peq" data-sobe="${i}" title="Subir">↑</button>` : ''}
@@ -490,7 +503,7 @@ function desenharOpcoes() {
         const fornB = [...new Set(bases.map(b => b.fornecedor || 'Outros'))];
         const bSel = produto(l.base_id);
         const ext = l.extras || [];
-        const cand = S.produtos.filter(x => x.ativo && x.id !== op.produto_id && x.precos[medidaBase(x, op.medida)]);
+        const cand = S.produtos.filter(x => x.ativo && x.tipo !== 'colchao' && x.id !== op.produto_id && x.precos[medidaBase(x, op.medida)]);
         const gCand = [...new Set(cand.map(x => ({ colchao: 'Colchões', base: 'Bases e camas', acessorio: 'Acessórios' }[x.tipo]) + ' · ' + (x.fornecedor || 'Outros')))];
         const gDe = x => ({ colchao: 'Colchões', base: 'Bases e camas', acessorio: 'Acessórios' }[x.tipo]) + ' · ' + (x.fornecedor || 'Outros');
         return `<div class="linha ${l.favorita ? 'fav' : ''}" data-l="${j}">
@@ -498,7 +511,7 @@ function desenharOpcoes() {
             <button class="star ${l.favorita ? 'on' : ''}" data-fav>${l.favorita ? '★' : '☆'} Favorita</button>
             ${ehColchao ? `<select class="in" data-base style="width:auto;max-width:330px"><option value="">Sem base (só o colchão)</option>
               ${fornB.map(f => `<optgroup label="${esc(f)}">${bases.filter(b => (b.fornecedor || 'Outros') === f).map(b => `<option value="${b.id}" ${l.base_id === b.id ? 'selected' : ''}>${esc(b.nome)}</option>`).join('')}</optgroup>`).join('')}</select>
-            ${bSel && bSel.tecs.length ? selTecido(bSel, medidaBase(bSel, op.medida), l.tecido, 'data-btec') : `<input class="in" data-tec placeholder="Tecido / detalhe" value="${esc(l.tecido || '')}" style="width:170px">`}` : ''}
+            ${bSel && bSel.tecs.length ? selTecido(bSel, medidaBase(bSel, op.medida), l.tecido, 'data-btec') : ''}` : ''}
             <span class="sp"></span>
             ${l.base_id || ext.length ? `<div class="seg" data-segm><span class="${!l.separado ? 'on' : ''}" data-s="0">Junto</span><span class="${l.separado ? 'on' : ''}" data-s="1">Separado</span></div>` : ''}
             ${op.linhas.length > 1 ? `<button class="x" data-rml title="Remover">×</button>` : ''}
@@ -512,14 +525,18 @@ function desenharOpcoes() {
               if (x.k === '18x') return `<div class="p main${off}"><small>18x</small><b>${brl(x.total)}</b><i>18x de ${num(x.parcela)}</i></div>`;
               if (x.k === 'pix') return `<div class="p${off}" data-pix data-v="${brl(x.total)}" data-g="${brl(c.gaveta)}" style="user-select:none;cursor:default"><small>PIX (−10%)</small><b>${brl(x.total)}</b></div>`;
               return `<div class="p${off}"><small>${x.rot} (−${Math.round((1 - x.f) * 100)}%)</small><b>${brl(x.total)}</b><i>${x.n}x de ${num(x.parcela)}</i></div>`; }).join('')}
+            ${(() => { const en = calcEntrada(c, E.entrada); if (!en) return ''; return en.invalida ? '<div class="p"><small>Entrada</small><b style="color:#c0392b">maior que o PIX</b></div>' : `<div class="p"><small>Entrada + 18x</small><b>${brl(en.entrada)}</b><i>+ 18x de ${num(en.parcela)}</i></div>`; })()}
           </div></div>`;
       }).join('')}
       ${op.medida && ehColchao ? `<button class="add" data-addl="${i}">+ outra base para este colchão</button>` : ''}
+      ${op.medida && E.opcoes.length > 1 ? `<button class="btn sec peq" data-pronta="${i}" style="margin-top:8px">✔ Pronto</button>` : ''}
     </div>`;
   }).join('');
 
   $$('.opt', box).forEach(el => {
     const i = Number(el.dataset.op), op = E.opcoes[i];
+    const ed = $('[data-ed]', el); if (ed) ed.onclick = () => { E.opcoes.forEach(x => x._ab = false); op._ab = true; desenharOpcoes(); };
+    const pr = $('[data-pronta]', el); if (pr) pr.onclick = () => { op._ab = false; desenharOpcoes(); };
     $$('[data-med]', el).forEach(c => c.onclick = () => { definirMedida(op, c.dataset.med); desenharOpcoes(); });
     const otec = $('[data-optec]', el); if (otec) otec.onchange = () => { op.tecido = otec.value; definirMedida(op, op.medida); desenharOpcoes(); };
     const rm = $('[data-rmop]', el); if (rm) rm.onclick = () => { if (confirm('Remover esta opção?')) { E.opcoes.splice(i, 1); garantirFavorita(); desenharOpcoes(); } };
@@ -574,7 +591,8 @@ function textoOpcoes(o) {
       const c = calcLinha(op, l, o.arquiteto);
       const sel = c.faixas.filter(x => (o.faixas || FX_PADRAO).includes(x.k));
       const partes = sel.map(x => x.k === '18x' ? `*${num(x.total)}* em 18x de ${num(x.parcela)}` : x.k === 'pix' ? `*PIX ${num(x.total)}*` : `${x.n}x de ${num(x.parcela)}`);
-      const preco = `${c.de ? `De ${num(c.de)} ${sel[0]?.k === '18x' ? 'por ' : '· '}` : ''}${partes.join(' · ')}`;
+      const en = calcEntrada(c, o.entrada);
+      const preco = `${c.de ? `De ${num(c.de)} ${sel[0]?.k === '18x' ? 'por ' : '· '}` : ''}${partes.join(' · ')}${en && !en.invalida ? ` · ou entrada de ${num(en.entrada)} + 18x de ${num(en.parcela)}` : ''}`;
       const pecas = [l.base_nome, ...(l.extras || []).map(x => x.nome)].filter(Boolean);
       const sep = pecas.length && l.separado ? `\n(${[`${p?.tipo === 'colchao' ? 'colchão' : minus(op.produto_nome)} ${num(c.colchao)}`, l.base_nome ? `${minus(l.base_nome)} ${num(c.base)}` : '', ...c.extras.map(e => `${minus(e.nome)} ${num(e.valor)}`)].filter(Boolean).join(' + ')})` : '';
       const base = pecas.length ? '+ ' + pecas.map(minus).join(' + ') : (p?.tipo === 'colchao' ? 'só o colchão' : '');
@@ -627,7 +645,7 @@ async function salvarOrc(acao) {
     const fav = o.opcoes.flatMap(op => op.linhas.map(l => ({ op, l }))).find(x => x.l.favorita);
     const registro = {
       cliente_id, cliente_nome: o.cliente_nome.trim(), chamar_de: o.chamar_de, telefone: o.telefone, cidade: o.cidade,
-      interesse: o.interesse, padrao: o.padrao, comentarios: o.comentarios, arquiteto: o.arquiteto, faixas: o.faixas || FX_PADRAO, validade: o.validade || null,
+      interesse: o.interesse, padrao: o.padrao, comentarios: o.comentarios, arquiteto: o.arquiteto, faixas: o.faixas || FX_PADRAO, validade: o.validade || null, entrada: o.entrada || null, chamar_em: o.chamar_em || null,
       video_ids: o.video_ids, status: o.status, retomar_em: o.retomar_em || null, pedido: o.pedido || null,
       toque2_feito: o.toque2_feito || null, toque3_feito: o.toque3_feito || null, toque4_feito: o.toque4_feito || null, toque5_feito: o.toque5_feito || null,
       valor_favorita: fav ? calcLinha(fav.op, fav.l, o.arquiteto).total : null
