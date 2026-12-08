@@ -12,3 +12,5 @@ tr.lnk{cursor:pointer}tr.lnk:hover td{background:#f7f9fd}
 .doc{font-size:12.5px;border:1px dashed var(--borda);border-radius:8px;padding:5px 9px;color:var(--cinza)}
 .modal .painel{overflow:auto;max-height:100vh}
 @media (max-width:900px){.vcols{grid-template-columns:1fr}}
+.prices .p.off{opacity:.35}
+.prices{flex-wrap:wrap}
