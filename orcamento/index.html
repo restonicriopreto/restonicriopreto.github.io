@@ -92,7 +92,7 @@ body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;back
         ${pecas.length && l.separado ? `<div class="sep">${esc(sep)}</div>` : ''}
         ${c.de ? `<s>De ${brl(c.de)}</s>` : ''}
         ${(() => { const sel = c.faixas.filter(x => (o.faixas || FX_PADRAO).includes(x.k)), t = sel[0] || c.faixas[0];
-          return `<div class="big">${brl(t.total)} <span>${t.k === 'pix' ? 'no PIX' : `em até ${t.n}x de ${num(t.parcela)}`}</span></div>
+          return `<div class="big">${c.de ? '<span style="font-size:.55em;font-weight:600">por </span>' : ''}${brl(t.total)} <span>${t.k === 'pix' ? 'no PIX' : `em até ${t.n}x de ${num(t.parcela)}`}</span></div>
         ${sel.length > 1 ? `<div class="l2">${sel.slice(1).map(x => x.k === 'pix' ? `PIX <b>${brl(x.total)}</b>` : `${x.n}x de <b>${num(x.parcela)}</b>`).join(' · ')}</div>` : ''}`; })()}</div>`;
     }).join('');
     return `<div class="ic">
