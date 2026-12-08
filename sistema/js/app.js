@@ -89,6 +89,9 @@ async function carregarBase(user) {
   S.config = Object.fromEntries((cf.data || []).map(c => [c.chave, c.valor]));
 }
 const produto = id => S.produtos.find(p => p.id === id);
+// o que falta no cadastro do produto (foto / descrição)
+const falta = p => [!(p.fotos || []).length && 'foto', !p.descricao && 'descrição'].filter(Boolean);
+const contaFaltando = () => S.produtos.filter(p => p.ativo && p.tipo !== 'acessorio' && falta(p).length).length;
 
 // ================= ESTRUTURA =================
 function moldura(ativo, conteudo) {
@@ -100,7 +103,7 @@ function moldura(ativo, conteudo) {
         <a href="#hoje" class="${ativo === 'hoje' ? 'on' : ''}">Hoje <span class="badge hide" id="bHoje"></span></a>
         <a href="#novo" class="${ativo === 'novo' ? 'on' : ''}">+ Novo orçamento</a>
         <a href="#oportunidades" class="${ativo === 'oport' ? 'on' : ''}">Oportunidades</a>
-        <a href="#catalogo" class="${ativo === 'cat' ? 'on' : ''}">Catálogo</a>
+        <a href="#catalogo" class="${ativo === 'cat' ? 'on' : ''}" title="Produtos sem foto ou descrição">Catálogo ${contaFaltando() ? `<span class="badge">⚠️ ${contaFaltando()}</span>` : ''}</a>
         <a href="#ajustes" class="${ativo === 'aj' ? 'on' : ''}">Ajustes</a>
       </nav>
       <div class="user">Logado como <b>${esc(nm)}</b><br><button id="sair">Sair</button></div>
@@ -406,7 +409,7 @@ function desenharOpcoes() {
     const meds = p ? ORDEM_MEDIDAS.filter(m => p.precos[m]) : [];
     const ehColchao = p?.tipo === 'colchao';
     return `<div class="opt" data-op="${i}">
-      <div class="oh"><span class="on1">OPÇÃO ${i + 1}</span><span class="oname">${esc(op.produto_nome)}</span><span class="sp"></span>
+      <div class="oh"><span class="on1">OPÇÃO ${i + 1}</span><span class="oname">${esc(op.produto_nome)}</span>${p && falta(p).length ? `<span class="falta" title="O cliente vai ver este item sem ${falta(p).join(' e ')}. Complete no Catálogo.">⚠️ sem ${falta(p).join(' e ')}</span>` : ''}<span class="sp"></span>
         ${i > 0 ? `<button class="btn lnk peq" data-sobe="${i}" title="Subir">↑</button>` : ''}
         <button class="x" data-rmop="${i}" title="Remover opção">×</button></div>
       ${meds.length > 1 ? `<div class="chips" style="margin-top:8px">${meds.map(m => `<span class="chip ${op.medida === m ? 'on' : ''}" data-med="${m}">${m}${MEDIDAS[m] ? ' <small style="opacity:.7">' + MEDIDAS[m] + '</small>' : ''}</span>`).join('')}</div>` : ''}
@@ -584,27 +587,32 @@ async function telaOportunidades() {
 }
 
 // ================= CATÁLOGO =================
-let FC = { tipo: 'colchao', q: '' };
+let FC = { tipo: 'colchao', q: '', falta: false };
 async function telaCatalogo() {
   await recarregarProdutos();
   moldura('cat', `<h1>Catálogo <span>${S.produtos.length} produtos</span></h1>
     <div class="filtros">
       <div class="chips" id="ftp">${[['colchao', 'Colchões'], ['base', 'Bases e camas'], ['acessorio', 'Acessórios']].map(([v, t]) => `<span class="chip ${FC.tipo === v ? 'on' : ''}" data-v="${v}">${t}</span>`).join('')}</div>
+      <span class="chip ${FC.falta ? 'on' : ''}" id="fFalta" style="cursor:pointer">⚠️ Só os que faltam foto/descrição</span>
       <input class="in" id="fcq" placeholder="Buscar…" value="${esc(FC.q)}">
-      <span class="sp"></span><button class="btn peq" id="bNovoP">+ Produto</button>
+      <span class="sp"></span>
+      <label class="btn sec peq" style="cursor:pointer">📷 Importar fotos da pasta<input type="file" accept="image/*" multiple hidden id="bImpFotos"></label>
+      <button class="btn peq" id="bNovoP">+ Produto</button>
     </div><div id="cat"></div>`);
   const render = () => {
     const q = FC.q.toLowerCase();
-    const lst = S.produtos.filter(p => p.tipo === FC.tipo && (!q || (p.nome + ' ' + p.grupo).toLowerCase().includes(q)));
+    const lst = S.produtos.filter(p => p.tipo === FC.tipo && (!FC.falta || (p.ativo && falta(p).length)) && (!q || (p.nome + ' ' + p.grupo).toLowerCase().includes(q)));
     const grupos = [...new Set(lst.map(p => p.grupo || ''))];
     $('#cat').innerHTML = grupos.map(g => `<h2>${esc(g || 'Outros')}</h2><div class="catgrid">${lst.filter(p => (p.grupo || '') === g).map(p => `
       <div class="prod" data-id="${p.id}"><div class="ft">${p.fotos[0] ? `<img src="${esc(p.fotos[0])}">` : 'sem foto'}</div>
       <div class="pb"><b>${esc(p.nome)}</b><small>${ORDEM_MEDIDAS.filter(m => p.precos[m]).map(m => m === 'Único' ? brl(p.precos[m].preco_18x) : m.replace('Solt. Americano', 'S.Amer.')).join(' · ')}</small>
-      ${!p.ativo ? '<div class="falta">INATIVO</div>' : (p.tipo === 'colchao' && (!p.fotos.length || !p.descricao) ? `<div class="falta">Falta ${[!p.fotos.length && 'foto', !p.descricao && 'descrição'].filter(Boolean).join(' e ')}</div>` : '')}</div></div>`).join('')}</div>`).join('') || '<div class="vazio">Nada encontrado</div>';
+      ${!p.ativo ? '<div class="falta">INATIVO</div>' : (falta(p).length ? `<div class="falta">⚠️ Falta ${falta(p).join(' e ')}</div>` : '')}</div></div>`).join('')}</div>`).join('') || '<div class="vazio">Nada encontrado</div>';
     $$('.prod').forEach(el => el.onclick = () => editarProduto(produto(Number(el.dataset.id))));
   };
   $$('#ftp .chip').forEach(c => c.onclick = () => { FC.tipo = c.dataset.v; $$('#ftp .chip').forEach(x => x.classList.toggle('on', x === c)); render(); });
   $('#fcq').oninput = e => { FC.q = e.target.value; render(); };
+  $('#fFalta').onclick = () => { FC.falta = !FC.falta; $('#fFalta').classList.toggle('on', FC.falta); render(); };
+  $('#bImpFotos').onchange = e => importarFotos([...e.target.files]);
   $('#bNovoP').onclick = () => editarProduto({ id: null, tipo: FC.tipo, nome: '', grupo: '', fotos: [], video_ids: [], ativo: true, precos: {} });
   render();
 }
@@ -689,6 +697,50 @@ function editarProduto(p0) {
       toast('Produto salvo ✔'); fechar(); telaCatalogo();
     } catch (e) { falhou(e); }
   };
+}
+
+// Importa várias fotos de uma vez: o nome do arquivo diz a qual produto pertence
+// (ex.: "SHARON.jpeg" -> Sharon; "MICHIGAN.jpeg" -> todos os Michigan)
+const MAPA_FOTOS = {
+  'HARWAY 25': ['HARWAY FIRME 25'], 'HARWAY LATEX': ['HARWAY LATEX POLIAMIDA 30', 'HARWAY PILLOW TOP 35 POLIAMIDA'],
+  'ECOPURE': ['STALLION ECOPURE TALALAY'], 'HIGH RESILIENCE': ['HIGH RES 22'], 'FIRM': ['FIRM 25 SUPERLASTIC'],
+  'STRONG': ['STRONG 29 POSTURE'], 'STRONG EURO': ['STRONG EURO FIRME 29 POSTURE'],
+  'MASTER': ['MASTER AG SUPERLASTIC 28', 'MASTER ENSACADO 30 ICE', 'MASTER LATEX ENSACADO 30'],
+  'BOX TRADICIONAL RESTONIC': ['BASE TRADICIONAL'], 'BICAMA RESTONIC': ['BICAMA'], 'CAMA DE EMBUTIR': ['CAMA INVERTIDA EMBUTIR'],
+  'PILLOW TOP': ['PILLOW TOP'], 'BABY SLEEP': ['BABYSAFE']
+};
+async function importarFotos(arquivos) {
+  if (!arquivos.length) return;
+  const norm = s => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim();
+  const achados = [], semDono = [];
+  for (const f of arquivos) {
+    const chave = norm(f.name.replace(/\.[^.]+$/, ''));
+    const alvos = MAPA_FOTOS[chave] || [chave];
+    const prods = S.produtos.filter(p => alvos.some(a => norm(p.nome_lista || p.nome).startsWith(norm(a))));
+    if (prods.length) achados.push({ f, prods }); else semDono.push(f.name);
+  }
+  if (!achados.length) return toast('Nenhuma foto bateu com o nome de um produto', true);
+  const lista = achados.map(a => `• ${a.f.name} → ${a.prods.length > 1 ? a.prods.length + ' produtos (' + a.prods[0].nome + '…)' : a.prods[0].nome}`).join('\n');
+  if (!confirm(`Vou colocar estas fotos:\n\n${lista}${semDono.length ? `\n\nSem produto no catálogo (ignoradas):\n${semDono.join(', ')}` : ''}\n\nContinuar?`)) return;
+  toast('Enviando fotos… aguarde');
+  let n = 0;
+  try {
+    for (const a of achados) {
+      const blob = await reduzirImagem(a.f, 1600);
+      const caminho = `produtos/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.jpg`;
+      const { error } = await sb.storage.from('fotos').upload(caminho, blob, { contentType: 'image/jpeg' });
+      if (error) throw error;
+      const url = sb.storage.from('fotos').getPublicUrl(caminho).data.publicUrl;
+      for (const p of a.prods) {
+        const fotos = [...(p.fotos || []), url];
+        const { error: e2 } = await sb.from('produtos').update({ fotos }).eq('id', p.id);
+        if (e2) throw e2;
+        p.fotos = fotos; n++;
+      }
+    }
+    toast(`Pronto: fotos colocadas em ${n} produtos ✔`);
+  } catch (e) { falhou(e); }
+  telaCatalogo();
 }
 
 function reduzirImagem(file, max) {
