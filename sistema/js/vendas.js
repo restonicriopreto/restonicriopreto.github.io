@@ -116,7 +116,7 @@ async function fecharVenda(o) {
              ${x.sel ? `<div class="row" style="margin:8px 0 0 26px;flex-wrap:wrap">
               <span class="estq ${tem > 0 ? 'ok' : ''}">${tem > 0 ? tem + ' na loja' : '0 na loja'}</span>
               <div class="seg" data-orig><span class="${x.origem === 'estoque' ? 'on' : ''}" data-o="estoque">Usar do estoque</span><span class="${x.origem === 'pedido' ? 'on' : ''}" data-o="pedido">Pedir ao fornecedor</span></div>
-              ${x.origem === 'pedido' ? `<span class="small muted">Data do pedido</span><input type="date" class="in" data-dped value="${x.data_pedido || ''}" style="width:auto">` : ''}
+              ${x.origem === 'pedido' ? `<label class="small muted" style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap">Pedir em <input type="date" class="in" data-dped value="${x.data_pedido || ''}" style="width:auto"></label>` : ''}
               <input class="in" data-obs value="${esc(x.obs || '')}" placeholder="Obs. (cor, pés, detalhe)" style="flex:1;min-width:160px">
              </div>` : ''}
             </div>`; })()).join('')).join('')}
@@ -214,7 +214,9 @@ async function fecharVenda(o) {
     if (falta.length) { $$('[data-v]', m).forEach(i => i.style.borderColor = falta.some(([k]) => k === i.dataset.v) ? '#c0392b' : ''); return toast('Complete os dados do cliente: ' + falta.map(x => x[1]).join(', '), true); }
     if (V.comissao && !V.arquiteto_nome.trim()) return toast('Falta o nome do arquiteto da comissão', true);
     if ((V.forma === 'cartao' || V.forma === 'a_prazo') && !(V.parcelas >= 1)) return toast('Informe o número de parcelas', true);
-    if (sel.some(x => x.origem === 'estoque' && !((saldos[chave(x)]?.saldo || 0) >= x.qtd)) && !confirm('Algum item marcado "Usar do estoque" não tem saldo suficiente no sistema. Confirmar mesmo assim?')) return;
+    const semSaldo = sel.filter(x => x.origem === 'estoque' && !((saldos[chave(x)]?.saldo || 0) >= x.qtd));
+    if (semSaldo.length) return toast(`Sem saldo na loja: ${semSaldo.map(x => x.descricao).join(', ')}. Marque "Pedir ao fornecedor".`, true);
+    if (sel.some(x => !(Number(x.valor) > 0))) return toast('Tem item com valor zerado', true);
     const tot = total();
     const E = Number(V.entrada) || 0, rest = tot - E;
     const liq = Math.round((E + rest * (1 - Number(V.taxa_pct || 0) / 100)) * 100) / 100;
@@ -294,6 +296,7 @@ async function telaVenda(id) {
      <div class="docs"><button class="btn sec peq" id="vdPed">🧾 Pedido</button><span class="doc off" title="Vem com a emissão de nota">📄 Nota · falta</span><span class="doc off">🛡️ Termo · falta</span><span class="doc off">✅ Registro · falta</span></div>
     </div>
     <button class="btn sec" id="vdWa" style="width:100%">💬 WhatsApp do cliente</button>
+    <button class="btn lnk" id="vdDesf" style="width:100%;margin-top:8px;color:#c0392b">↩️ Desfazer venda</button>
    </div></div>`);
   const salvar = async (campos, msg) => { const { error } = await sb.from('vendas').update({ ...campos, atualizado_em: new Date().toISOString() }).eq('id', v.id); if (error) return falhou(error); toast(msg || 'Salvo ✔'); telaVenda(v.id); };
   $('#vdPrev').onchange = e => salvar({ entrega_prevista: e.target.value || null });
@@ -301,6 +304,11 @@ async function telaVenda(id) {
   $$('[data-cheg]').forEach(b => b.onclick = async () => { const { error } = await sb.from('venda_itens').update({ chegou_em: hojeISO() }).eq('id', b.dataset.cheg); if (error) return falhou(error); telaVenda(v.id); });
   $$('[data-rec]').forEach(b => b.onclick = async () => { const { error } = await sb.from('receber').update({ recebido_em: hojeISO() }).eq('id', b.dataset.rec); if (error) return falhou(error); telaVenda(v.id); });
   $('#vdPed').onclick = () => imprimirPedido(v, its);
+  $('#vdDesf').onclick = async () => {
+    if (!confirm(`Desfazer a venda nº ${v.numero}?\n\nA venda, as parcelas a receber e a comissão (se tiver) são apagadas, o estoque volta e o orçamento volta para a lista de oportunidades para você corrigir e fechar de novo.`)) return;
+    const { error } = await sb.rpc('cancelar_venda', { vid: v.id }); if (error) return falhou(error);
+    toast('Venda desfeita'); location.hash = v.orcamento_id ? '#orc/' + v.orcamento_id : '#vendas';
+  };
   $('#vdWa').onclick = () => window.open(linkWA(v.telefone, ''), '_blank');
 }
 

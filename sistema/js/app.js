@@ -158,8 +158,19 @@ window.addEventListener('hashchange', e => {
   window.__voltando = false;
 });
 
+// se publicaram uma versão nova do sistema, recarrega sozinho (ao trocar de tela, nunca no meio de um orçamento)
+let __verChecada = 0;
+async function checarVersao() {
+  if (Date.now() - __verChecada < 60000) return; __verChecada = Date.now();
+  try {
+    const atual = (document.querySelector('script[src*="app.js"]')?.src.match(/v=(\d+)/) || [])[1];
+    const html = await fetch('./index.html?nc=' + Date.now(), { cache: 'no-store' }).then(r => r.text());
+    const nova = (html.match(/app\.js\?v=(\d+)/) || [])[1];
+    if (atual && nova && nova !== atual) location.replace(location.pathname + '?v=' + nova + location.hash);
+  } catch (e) { }
+}
 async function rotear() {
-  window.__sujo = false;
+  window.__sujo = false; checarVersao();
   const h = location.hash || '#hoje';
   try {
     if (h.startsWith('#orc/')) return telaOrcamento(Number(h.split('/')[1]));
@@ -347,7 +358,6 @@ function desenharOrc() {
       </div>
       <div class="row" style="margin-top:8px">
         ${o.token ? `<a class="btn lnk sp" href="${urlCliente(o.token)}&nv=1" target="_blank">Ver página do cliente ↗</a>` : ''}
-        ${o.id ? `<button class="btn lnk" id="bDup">Duplicar</button>` : ''}
       </div>
       <p class="small muted" style="margin-top:8px">Ao salvar, o orçamento vira <b>oportunidade</b> com o valor da opção <b>favorita</b> e os toques agendados.</p>
     </div>
@@ -375,7 +385,6 @@ function desenharOrc() {
     $('#sRet').oninput = e => o.retomar_em = e.target.value || null;
     $('#sPed').oninput = e => o.pedido = e.target.value;
     $$('[data-tq]').forEach(i => i.oninput = () => o[i.dataset.tq] = i.value || null);
-    $('#bDup').onclick = () => { const c = JSON.parse(JSON.stringify(o)); Object.assign(c, { id: null, numero: null, token: null, data: hojeISO(), chamar_em: null, status: 'Pesquisando', visualizacoes: 0, toque2_feito: null, toque3_feito: null, toque4_feito: null, toque5_feito: null, reeng_feito: null, pedido: '', atendente_nome: null }); c.opcoes.forEach(op => { delete op.id; op.linhas.forEach(l => delete l.id); }); proximoE = c; location.hash = '#novo'; };
   }
   // o nº do orçamento só é garantido depois de salvar: "Copiar" salva antes se precisar
   $('#bCop').onclick = async () => {
@@ -411,7 +420,7 @@ async function buscarCliente() {
 
 function ligarBusca() {
   const inp = $('#busca'), drop = $('#drop');
-  let lista = [], hl = 0, tBlur = null;
+  let lista = [], hl = 0, tBlur = null; const selMed = {};
   const norm = s => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   const render = () => {
     clearTimeout(tBlur);
@@ -423,18 +432,24 @@ function ligarBusca() {
     drop.innerHTML = lista.length ? lista.map((p, i) => `<div class="dopt ${i === hl ? 'hl' : ''}" data-i="${i}">
       ${p.fotos[0] ? `<img class="thumb" src="${esc(p.fotos[0])}">` : '<div class="thumb"></div>'}
       <div class="sp"><b>${esc(p.nome)}</b><small>${esc(p.fornecedor && p.fornecedor !== 'Restonic' ? p.fornecedor + ' · ' : '')}${esc(p.grupo || '')} · ${{ colchao: 'colchão', base: 'base / cama', acessorio: 'acessório' }[p.tipo]}</small></div>
-      <div class="chips">${ORDEM_MEDIDAS.filter(m => p.precos[m]).map(m => `<span class="chip">${m === 'Solt. Americano' ? 'S.Amer.' : m}</span>`).join('')}</div></div>`).join('')
+      <div class="chips">${ORDEM_MEDIDAS.filter(m => p.precos[m]).map(m => `<span class="chip ${selMed[p.id] === m ? 'on' : ''}" data-m="${m}" title="Clique para escolher; clique de novo para adicionar">${m === 'Solt. Americano' ? 'S.Amer.' : m}</span>`).join('')}</div></div>`).join('')
       : '<div class="dopt muted">Nada encontrado</div>';
     drop.classList.remove('hide');
-    $$('.dopt[data-i]', drop).forEach(d => d.onmousedown = e => { e.preventDefault(); escolher(lista[d.dataset.i]); });
+    $$('.dopt[data-i]', drop).forEach(d => d.onmousedown = e => { e.preventDefault();
+      const p = lista[d.dataset.i], ch = e.target.closest('[data-m]');
+      if (ch) { // medida: 1º clique escolhe, 2º clique (na mesma) adiciona
+        if (selMed[p.id] === ch.dataset.m) return escolher(p, ch.dataset.m);
+        selMed[p.id] = ch.dataset.m; $$('[data-m]', d).forEach(c => c.classList.toggle('on', c === ch)); toast(`Clique de novo em ${ch.dataset.m} para adicionar`); return;
+      }
+      escolher(p, selMed[p.id]); });
   };
-  const escolher = p => {
+  const escolher = (p, med) => {
     if (!p) return;
     const meds = ORDEM_MEDIDAS.filter(m => p.precos[m]);
     const op = { produto_id: p.id, produto_nome: p.nome, medida: null, tecido: tecPadrao(p), preco_18x: 0, preco_de: null, linhas: [{ base_id: null, base_nome: null, tecido: '', preco_base_18x: 0, preco_base_de: null, separado: false, favorita: !E.opcoes.length, extras: [] }] };
-    if (meds.length === 1) definirMedida(op, meds[0]);
-    // se já existe opção, sugere a mesma medida
-    else if (E.opcoes.length && E.opcoes[0].medida && p.precos[E.opcoes[0].medida]) definirMedida(op, E.opcoes[0].medida);
+    // a medida só vem se foi escolhida (2 cliques) ou se o produto só tem uma; senão a pessoa escolhe no cartão
+    if (med && p.precos[med]) definirMedida(op, med);
+    else if (meds.length === 1) definirMedida(op, meds[0]);
     E.opcoes.forEach(x => x._ab = false); op._ab = true;
     E.opcoes.push(op);
     E.video_ids = [...new Set([...E.video_ids, ...videosDoProduto(p)])];
@@ -684,6 +699,8 @@ async function salvarOrc(acao) {
   const o = E;
   // travas contra erros bobos
   if (!o.cliente_nome.trim()) return toast('Falta o nome do cliente', true);
+  if (!o.interesse || !o.padrao) return toast('Marque o interesse e o padrão do cliente', true);
+  if (!String(o.comentarios || '').trim()) return toast('Escreva um comentário sobre o atendimento', true);
   if (acao === 'enviar' && soDigitos(o.telefone).length < 10) return toast('WhatsApp do cliente incompleto (com DDD)', true);
   if (!o.opcoes.length) return toast('Adicione pelo menos uma opção', true);
   if (o.opcoes.some(op => !op.medida)) return toast('Escolha a medida de todas as opções', true);
@@ -713,7 +730,9 @@ async function salvarOrc(acao) {
       interesse: o.interesse, padrao: o.padrao, comentarios: o.comentarios, arquiteto: o.arquiteto, faixas: o.faixas || FX_PADRAO, validade: o.validade || null, entrada: o.entrada || null, entrada_parcelas: o.entrada ? (o.entrada_parcelas || 18) : null, chamar_em: o.chamar_em || null,
       video_ids: o.video_ids, status: o.status, retomar_em: o.retomar_em || null, pedido: o.pedido || null,
       toque2_feito: o.toque2_feito || null, toque3_feito: o.toque3_feito || null, toque4_feito: o.toque4_feito || null, toque5_feito: o.toque5_feito || null,
-      valor_favorita: fav ? calcLinha(fav.op, fav.l, o.arquiteto).total : null
+      valor_favorita: fav ? calcLinha(fav.op, fav.l, o.arquiteto).total : null,
+      video_rotulos: (() => { const rot = {}; o.opcoes.forEach(op => [op.produto_id, ...op.linhas.flatMap(l => [l.base_id, ...(l.extras || []).map(x => x.produto_id)])].filter(Boolean).forEach(pid => { const pr = produto(pid); if (pr) videosDoProduto(pr).forEach(v => (rot[v] = rot[v] || new Set()).add(pr.nome)); }));
+        return Object.fromEntries(Object.entries(rot).map(([k, s]) => [k, [...s].join(', ')])); })()
     };
     if (!o.id) { registro.atendente_id = S.perfil.id; registro.atendente_nome = S.perfil.nome; registro.data = o.data; }
     if (acao === 'enviar') registro.enviado_em = new Date().toISOString();

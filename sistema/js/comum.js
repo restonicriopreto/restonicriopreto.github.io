@@ -95,5 +95,6 @@ function linkWA(tel, texto) {
   return celular ? `https://wa.me/${fone}?text=${t}` : `https://web.whatsapp.com/send?phone=${fone}&text=${t}`;
 }
 function urlCliente(token) {
-  return `${location.origin}/orcamento/?t=${token}`;
+  // link curto: 12 primeiros caracteres do código (impossível de adivinhar)
+  return `${location.origin}/orcamento/?t=${String(token).replace(/-/g, '').slice(0, 12)}`;
 }
