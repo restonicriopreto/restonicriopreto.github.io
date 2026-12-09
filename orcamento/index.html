@@ -23,7 +23,7 @@ body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;back
 .ic{background:#fff;border-radius:14px;overflow:hidden;box-shadow:0 1px 4px #0000001a}
 .fotos{position:relative;display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
 .fotos::-webkit-scrollbar{display:none}
-.fotos img{width:100%;flex-shrink:0;height:250px;object-fit:cover;scroll-snap-align:start}
+.fotos img{width:100%;flex-shrink:0;height:250px;object-fit:cover;object-position:center 80%;scroll-snap-align:start}
 .semfoto{height:150px;background:linear-gradient(160deg,#f5efe5,#e6dccb);display:flex;align-items:flex-end;justify-content:center}
 .matt{width:200px;height:52px;border-radius:14px;background:linear-gradient(#fbf8f2 60%,#d8ccb6 60%);box-shadow:0 6px 12px #0002;margin-bottom:22px}
 .olab{position:absolute;top:10px;left:10px;background:#16295a;color:#fff;font-size:11px;font-weight:800;padding:4px 9px;border-radius:6px;letter-spacing:.5px;z-index:2}
@@ -42,7 +42,7 @@ body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;back
 .pr{margin-top:12px;border-top:1px solid #eef0f5;padding-top:10px}
 .pr + .pr{margin-top:8px}
 .pr .lb{font-size:12.5px;font-weight:700;color:#16295a;margin-bottom:2px}
-.pr s{color:#9aa2b3;font-size:12.5px}
+.pr s{color:#5d6780;font-size:15px;font-weight:600}
 .big{font-size:21px;font-weight:800;color:#16295a}
 .big span{font-size:13px;font-weight:600}
 .l2{font-size:13px;color:#3d4556;margin-top:2px}
@@ -67,7 +67,7 @@ body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;back
 </head>
 <body>
 <div class="wrap" id="app"><div class="msg">Carregando seu orçamento…</div></div>
-<script src="../sistema/js/comum.js?v=34"></script>
+<script src="../sistema/js/comum.js?v=37"></script>
 <script>
 (async () => {
   const qs = new URLSearchParams(location.search);
@@ -94,14 +94,14 @@ body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;back
         ${c.de ? `<s>De ${brl(c.de)}</s>` : ''}
         ${(() => { const sel = c.faixas.filter(x => (o.faixas || FX_PADRAO).includes(x.k)), t = sel[0] || c.faixas[0];
           return `<div class="big">${c.de ? '<span style="font-size:.55em;font-weight:600">por </span>' : ''}${brl(t.total)} <span>${t.k === 'pix' ? 'no PIX' : `em até ${t.n}x de ${num(t.parcela)}`}</span></div>
-        ${sel.length > 1 ? `<div class="l2">${sel.slice(1).map(x => x.k === 'pix' ? `PIX <b>${brl(x.total)}</b>` : `${x.n}x de <b>${num(x.parcela)}</b>`).join(' · ')}</div>` : ''}
-        ${(() => { const en = calcEntrada(c, o.entrada, o.entrada_parcelas); return en && !en.invalida ? `<div class="l2">ou entrada de <b>${brl(en.entrada)}</b> no PIX + ${en.n}x de <b>${num(en.parcela)}</b></div>` : ''; })()}`; })()}</div>`;
+        ${(() => { const outros = sel.slice(1).filter(x => x.k !== 'pix'), px = sel.slice(1).find(x => x.k === 'pix'), en = calcEntrada(c, o.entrada, o.entrada_parcelas);
+          return (outros.length ? `<div class="l2">${outros.map(x => `${x.n}x de <b>${num(x.parcela)}</b>`).join(' · ')}</div>` : '') + (en && !en.invalida ? `<div class="l2">ou entrada de <b>${brl(en.entrada)}</b> no PIX + ${en.n}x de <b>${num(en.parcela)}</b></div>` : '') + (px ? `<div class="l2">PIX <b>${brl(px.total)}</b></div>` : ''); })()}`; })()}</div>`;
     }).join('');
     return `<div class="ic">
       <div class="fotos" data-f="${i}">${nOp > 1 ? `<span class="olab">OPÇÃO ${i + 1}</span>` : ''}
         ${fotos.length ? fotos.map(f => `<img src="${esc(f)}" alt="">`).join('') : '<div class="semfoto" style="width:100%"><div class="matt"></div></div>'}</div>
       ${fotos.length > 1 ? `<div class="dots" data-d="${i}">${fotos.map((_, k) => `<i class="${k ? '' : 'on'}"></i>`).join('')}</div>` : ''}
-      <div class="ib"><h2>${esc(op.produto)}</h2><div class="m">${esc(medidaTxt(op.medida))}</div>
+      <div class="ib"><h2>${esc(op.produto)}</h2><div class="m">${op.qtd > 1 ? op.qtd + ' unidades · ' : ''}${esc(medidaTxt(op.medida))}</div>
         ${specs.length ? `<div class="specs">${specs.map(s => `<span>${esc(s)}</span>`).join('')}</div>` : ''}
         ${op.descricao ? `<div class="desc curta" id="d${i}">${esc(op.descricao)}</div><button class="mais" data-m="${i}">ler mais</button>` : ''}
         ${precos}
