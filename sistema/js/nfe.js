@@ -16,7 +16,7 @@ function montarNFe(v, its, o) {
     const bruto = k === its.length - 1 ? Math.round((alvo - acum) * 100) / 100 : Math.round(Number(i.valor) * alvo / soma * 100) / 100; acum += bruto;
     const st = !!p.icms_st, cfop = o.fabrica ? (fora ? '6120' : '5120') : st ? (fora ? '6404' : '5405') : (fora ? '6102' : '5102');
     const cest = String(p.cest || (/^94042[19]/.test(ncm) ? '2806100' : '')).replace(/\D/g, '');
-    return { numero_item: k + 1, codigo_produto: String(i.produto_id || i.id), descricao: `${(p.nome_lista || i.descricao || '').toUpperCase()} ${medidaTxt(i.medida) || ''}`.trim().slice(0, 120),
+    return { numero_item: k + 1, codigo_produto: String(i.produto_id || i.id), descricao: `${p.nome_lista || i.descricao || ''} ${medidaTxt(i.medida) || ''}`.trim().toUpperCase().slice(0, 120),
       cfop, unidade_comercial: p.unidade || 'UN', quantidade_comercial: Number(i.qtd), valor_unitario_comercial: Math.round(bruto / Number(i.qtd) * 10000) / 10000, valor_bruto: bruto,
       unidade_tributavel: p.unidade || 'UN', quantidade_tributavel: Number(i.qtd), valor_unitario_tributavel: Math.round(bruto / Number(i.qtd) * 10000) / 10000,
       codigo_ncm: ncm, ...(cest ? { cest } : {}), icms_origem: Number(p.origem || 0), icms_situacao_tributaria: st ? '500' : '102', pis_situacao_tributaria: '99', cofins_situacao_tributaria: '99' };
@@ -46,7 +46,7 @@ async function abrirNotaFiscal(vendaId) {
   const desenhar = n => {
     const d = montarNFe(v, its, o), faltam = [];
     if (!d.cpf_destinatario && !d.cnpj_destinatario) faltam.push('CPF do cliente'); if (!d.logradouro_destinatario || !d.cep_destinatario || !d.municipio_destinatario) faltam.push('endereço completo do cliente');
-    d.items.forEach(x => { if (x.codigo_ncm.length !== 8) faltam.push('NCM de ' + x.descricao); });
+    d.items.forEach(x => { if (x.codigo_ncm.length !== 8) faltam.push('a classificação fiscal do produto ' + x.descricao + ' (me avise que eu cadastro)'); });
     const horas = n?.emitida_em ? (Date.now() - new Date(n.emitida_em)) / 36e5 : 0;
     m.innerHTML = `<div class="painel" style="max-width:820px;width:100%"><div class="row"><h1 style="margin:0">Nota fiscal · venda ${v.numero}</h1><span class="sp"></span><button class="x" data-x>×</button></div>
      ${o.amb === 'homologacao' ? '<p><span class="vtag a">TESTE (homologação) · sem valor fiscal</span></p>' : '<p><span class="vtag v">PRODUÇÃO · nota de verdade</span></p>'}
@@ -58,13 +58,13 @@ async function abrirNotaFiscal(vendaId) {
         ${(n.cces || []).length ? `<p class="small muted" style="margin-top:6px">Cartas: ${n.cces.map(c => `<a href="${esc(c.url || '#')}" target="_blank" rel="noopener">${esc(c.data || '')}</a>`).join(' · ')}</p>` : ''}</div>` : ''}
      ${!n || n.status === 'cancelado' ? `<div class="card"><h3>Conferir antes de emitir</h3>
         <p class="small">${esc(d.nome_destinatario)} · ${esc(d.cpf_destinatario || d.cnpj_destinatario || 'sem CPF')}<br>${esc(d.logradouro_destinatario)}, ${esc(d.numero_destinatario)} · ${esc(d.bairro_destinatario)} · ${esc(d.municipio_destinatario)}/${esc(d.uf_destinatario)} · CEP ${esc(d.cep_destinatario)}</p>
-        <table class="t compacto" style="box-shadow:none"><tr><th>Item</th><th>NCM</th><th>CFOP</th><th>CSOSN</th><th style="text-align:right">Qtd</th><th style="text-align:right">Valor</th></tr>
-        ${d.items.map(x => `<tr><td class="small">${esc(x.descricao)}</td><td>${esc(x.codigo_ncm) || '<b style="color:#c0392b">falta</b>'}</td><td>${x.cfop}</td><td>${x.icms_situacao_tributaria}</td><td style="text-align:right">${x.quantidade_comercial}</td><td style="text-align:right">${brl2(x.valor_bruto)}</td></tr>`).join('')}
-        <tr><td colspan="5"><b>Total</b></td><td style="text-align:right"><b>${brl2(d.valor_total)}</b></td></tr></table>
+        <table class="t compacto" style="box-shadow:none"><tr><th>Item</th><th style="text-align:right">Qtd</th><th style="text-align:right">Valor</th></tr>
+        ${d.items.map(x => `<tr><td class="small">${esc(x.descricao)}</td><td style="text-align:right">${x.quantidade_comercial}</td><td style="text-align:right">${brl2(x.valor_bruto)}</td></tr>`).join('')}
+        <tr><td colspan="2"><b>Total</b></td><td style="text-align:right"><b>${brl2(d.valor_total)}</b></td></tr></table>
         <p class="small" style="margin-top:6px">Pagamento: ${d.formas_pagamento.map(f => `${{ '17': 'PIX', '01': 'Dinheiro', '03': 'Crédito', '04': 'Débito', '05': 'Crédito loja/a prazo' }[f.forma_pagamento] || f.forma_pagamento} ${brl2(f.valor_pagamento)}`).join(' + ')}</p>
-        <label class="tog" style="margin-top:6px"><input type="checkbox" id="nfFab" ${o.fabrica ? 'checked' : ''}> A Orbhes entrega direto no cliente (CFOP 5120)</label>
+        <label class="tog" style="margin-top:6px"><input type="checkbox" id="nfFab" ${o.fabrica ? 'checked' : ''}> A Orbhes entrega direto no cliente</label>
         <label class="l" style="margin-top:8px">Informações adicionais</label><textarea class="in" id="nfObs" rows="2">${esc(o.obs)}</textarea>
-        ${faltam.length ? `<p class="small" style="color:#c0392b;margin-top:6px">Falta: ${faltam.map(esc).join(' · ')}. Complete na venda / ficha do produto.</p>` : ''}
+        ${faltam.length ? `<p class="small" style="color:#c0392b;margin-top:6px">Falta: ${faltam.map(esc).join(' · ')}. Complete na venda.</p>` : ''}
         <div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap"><select class="in" id="nfAmb" style="width:auto"><option value="homologacao" ${o.amb === 'homologacao' ? 'selected' : ''}>Teste (homologação)</option><option value="producao" ${o.amb === 'producao' ? 'selected' : ''}>Produção (vale de verdade)</option></select>
           <span class="sp"></span><button class="btn sec" id="nfEsp">📄 Espelho</button><button class="btn" id="nfEmi" ${faltam.length ? 'disabled' : ''}>✅ Emitir</button></div>
         <p class="small muted" style="margin-top:6px">O espelho é um PDF sem valor fiscal, para conferir (e mandar ao Valdinei) antes de enviar à Sefaz.</p></div>` : ''}
