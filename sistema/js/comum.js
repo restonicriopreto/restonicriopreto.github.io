@@ -78,6 +78,14 @@ const hojeISO = () => new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 1
 const somaDias = (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const soDigitos = s => String(s || '').replace(/\D/g, '');
+// CPF/CNPJ: confere os dígitos verificadores
+function cpfValido(s) { const d = soDigitos(s); if (d.length !== 11 || /^(\d)\1+$/.test(d)) return false;
+  const dv = n => { let t = 0; for (let i = 0; i < n; i++) t += Number(d[i]) * (n + 1 - i); const r = (t * 10) % 11; return r === 10 ? 0 : r; };
+  return dv(9) === Number(d[9]) && dv(10) === Number(d[10]); }
+function cnpjValido(s) { const d = soDigitos(s); if (d.length !== 14 || /^(\d)\1+$/.test(d)) return false;
+  const dv = n => { const p = n === 12 ? [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2] : [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]; let t = 0; for (let i = 0; i < n; i++) t += Number(d[i]) * p[i]; const r = t % 11; return r < 2 ? 0 : 11 - r; };
+  return dv(12) === Number(d[12]) && dv(13) === Number(d[13]); }
+const docValido = s => cpfValido(s) || cnpjValido(s);
 // máscaras: aceita só números e formata ao sair do campo
 const fmtTel = s => { let d = soDigitos(s); if (d.length > 11 && d.startsWith('55')) d = d.slice(2); return d.length === 11 ? `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}` : d.length === 10 ? `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}` : String(s || '').trim(); };
 const fmtCep = s => { const d = soDigitos(s); return d.length === 8 ? `${d.slice(0, 5)}-${d.slice(5)}` : String(s || '').trim(); };

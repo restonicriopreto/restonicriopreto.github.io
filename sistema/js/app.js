@@ -1,6 +1,59 @@
 // ===== Restonic Rio Preto – Sistema da Loja (Fase 1: catálogo, orçamentos, oportunidades) =====
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+
+// ===== campos de data: digita só os números (081226 → 08/12/2026; 0812 → ano atual); o calendário fica no 📅 =====
+// todo <input type="date"> vira texto com máscara, mas continua devolvendo a data no formato do sistema (aaaa-mm-dd)
+const VAL = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+function lerDataBR(txt, final) {
+  const d = String(txt || '').replace(/\D/g, ''); const ano = new Date().getFullYear();
+  let dd, mm, aa;
+  if (d.length === 8) { dd = d.slice(0, 2); mm = d.slice(2, 4); aa = d.slice(4); }
+  else if (final && d.length === 6) { dd = d.slice(0, 2); mm = d.slice(2, 4); aa = '20' + d.slice(4); }
+  else if (final && d.length === 4) { dd = d.slice(0, 2); mm = d.slice(2, 4); aa = String(ano); }
+  else return null;
+  const iso = `${aa}-${mm}-${dd}`, dt = new Date(iso + 'T12:00:00');
+  if (isNaN(dt) || dt.toISOString().slice(0, 10) !== iso || Number(aa) < 2000 || Number(aa) > 2100) return null;
+  return iso;
+}
+function campoData(inp) {
+  if (inp.dataset.dbr) return; inp.dataset.dbr = '1';
+  let iso = VAL.get.call(inp) || '';
+  inp.type = 'text'; inp.inputMode = 'numeric'; inp.placeholder = 'dd/mm/aaaa'; inp.autocomplete = 'off'; inp.maxLength = 10;
+  const mostra = v => VAL.set.call(inp, v ? v.split('-').reverse().join('/') : '');
+  Object.defineProperty(inp, 'value', { get: () => iso, set: v => { iso = v || ''; mostra(iso); }, configurable: true });
+  mostra(iso);
+  inp.addEventListener('input', () => { // máscara enquanto digita
+    let d = VAL.get.call(inp).replace(/\D/g, '').slice(0, 8);
+    VAL.set.call(inp, d.length > 4 ? `${d.slice(0, 2)}/${d.slice(2, 4)}/${d.slice(4)}` : d.length > 2 ? `${d.slice(0, 2)}/${d.slice(2)}` : d);
+    iso = lerDataBR(d, false) || ''; inp.style.borderColor = '';
+  }, true);
+  inp.addEventListener('change', () => { // ao sair do campo: completa o ano e confere
+    const t = VAL.get.call(inp); if (!t.trim()) { iso = ''; return; }
+    const r = lerDataBR(t, true); if (r) { iso = r; mostra(r); inp.style.borderColor = ''; } else { iso = ''; inp.style.borderColor = '#c0392b'; toast('Data inválida: digite dia, mês e ano (ex.: 081226)', true); }
+  }, true);
+  // calendário opcional
+  const cal = document.createElement('input'); cal.type = 'date'; cal.dataset.dbr = 'cal'; cal.tabIndex = -1; cal.style.cssText = 'position:absolute;opacity:0;width:0;height:0;border:0;padding:0';
+  const bt = document.createElement('button'); bt.type = 'button'; bt.textContent = '📅'; bt.title = 'Abrir calendário'; bt.className = 'btn lnk peq'; bt.style.cssText = 'padding:2px 4px;margin-left:-34px;position:relative;z-index:1';
+  bt.onclick = () => { VAL.set.call(cal, iso); try { cal.showPicker(); } catch (e) { cal.focus(); } };
+  cal.onchange = () => { iso = VAL.get.call(cal); mostra(iso); inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true })); };
+  const w = document.createElement('span'); w.style.cssText = `position:relative;align-items:center;display:${inp.style.width === 'auto' ? 'inline-flex' : 'flex'}`;
+  inp.replaceWith(w); w.append(inp, bt, cal); inp.style.paddingRight = '34px'; if (inp.style.width !== 'auto') inp.style.width = '100%';
+}
+new MutationObserver(() => document.querySelectorAll('input[type="date"]:not([data-dbr])').forEach(campoData)).observe(document.documentElement, { childList: true, subtree: true });
+// janela de confirmação com data (status rápidos: chegou, entregue, recebi, paguei)
+function confirmarData(titulo, texto, dia) {
+  return new Promise(ok => {
+    const m = document.createElement('div'); m.className = 'modal'; document.body.appendChild(m);
+    const sair = v => { m.remove(); ok(v); }; m.__fechar = () => sair(null);
+    m.innerHTML = `<div class="painel" style="max-width:420px"><h2 style="margin:0 0 8px">${titulo}</h2>${texto ? `<p class="small">${texto}</p>` : ''}
+      <label class="l">Data</label><input type="date" class="in" id="cfDia" value="${dia || hojeISO()}">
+      <p class="small muted" style="margin-top:6px">Fica registrado: ${esc(S.perfil?.nome || '')}</p>
+      <div class="row" style="margin-top:12px"><button class="btn sec" data-n>Cancelar</button><span class="sp"></span><button class="btn" data-s>✔ Confirmar</button></div></div>`;
+    $('[data-n]', m).onclick = () => sair(null);
+    $('[data-s]', m).onclick = () => { const v = $('#cfDia', m).value; if (!v) return toast('Informe a data', true); sair(v); };
+  });
+}
 const raiz = $('#raiz');
 
 const S = { perfil: null, produtos: [], videos: [], config: {}, carregado: false };

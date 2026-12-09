@@ -31,6 +31,18 @@
         'Toque em <b>Abrir</b>, no lado direito do cliente.'] }
     ]},
     orc: { nome: 'Orçamento', qs: [
+      { p: 'Como adiciono um produto na medida certa?', r: [
+        'Digite o nome na busca de baixo (<b>+ Adicionar colchão ou outro produto</b>).',
+        'Clique uma vez na bolinha da medida para escolher (ela fica azul) e <b>clique de novo</b> nela para adicionar.',
+        'Se clicar no nome, o produto entra sem medida e você escolhe no cartão.'], d: 'Cada colchão é uma opção. O mesmo colchão em outra medida é outra opção.' },
+      { p: 'Como monto colchão + base (conjunto)?', r: [
+        'Adicione o colchão e, depois, a base (ou cabeceira) pela busca.',
+        '<b>Arraste</b> o cartão da base para cima do colchão. No celular, use <b>Juntar com…</b>.',
+        'Arrastando uma segunda base para o mesmo colchão, aparece a <b>Combinação B</b> (ex.: com Baú e com Box).',
+        'O <b>×</b> de uma peça solta ela do conjunto.'] },
+      { p: 'Quantidade (ex.: 3 solteiros)', r: ['No cartão da opção, mude o campo <b>Quantidade</b>. O preço do conjunto é multiplicado.'] },
+      { p: 'Entrada no PIX + parcelas', r: ['Digite a entrada, escolha em quantas vezes vai o restante e toque em <b>Gerar condição</b>.', 'A entrada vale com o desconto do PIX; o restante segue a política (18x tabela · 12x −4% · 10x −5% · 6x −7% · 4x −8%).', 'O × na etiqueta tira a condição.'] },
+      { p: 'O que é obrigatório para salvar?', r: ['Nome, interesse, padrão e um comentário sobre o atendimento. Para enviar, o WhatsApp com DDD.'] },
       { p: 'Como escolho as formas de pagamento que vão para o cliente?', r: [
         'Em <b>Opções para o cliente</b>, toque nas formas: <b>18x</b>, <b>12x</b> (−4%), <b>10x</b> (−5%), <b>6x</b> (−7%), <b>4x</b> (−8%) e <b>PIX</b> (−10%).',
         'As marcadas vão na mensagem e no link do cliente; as outras ficam apagadas na tela, só para você ver.',
@@ -80,6 +92,15 @@
         d: 'Para completar, vá em Catálogo e toque no produto.' }
     ]},
     vendas: { nome: 'Vendas', qs: [
+      { p: 'Fechar a venda: como escolho o pagamento?', r: [
+        'Em <b>Como o cliente vai pagar</b> aparecem as condições que foram para o cliente; já vem marcada a mais cara.',
+        '<b>Desc. Gaveta</b> é o desconto extra no PIX (só aparece aqui, nunca para o cliente).',
+        '<b>Outra condição</b>: entrada + restante, outra forma ou um valor total combinado.'] },
+      { p: 'Dados do cliente', r: ['Digite o <b>CEP</b>: rua, bairro e cidade vêm sozinhos. Falta só o nº.', 'CPF/CNPJ é conferido pelos dígitos: número errado não passa.', 'Sem nome, CPF, telefone, endereço, nº, bairro, cidade e CEP a venda não fecha.'] },
+      { p: 'Item que o cliente leva na hora', r: ['No fechamento, se tiver estoque, marque <b>Levou na hora</b>: o item já fica entregue e baixa do estoque.'] },
+      { p: 'Como marco chegada e entrega?', r: ['Na venda, cada item tem o botão <b>Chegou</b> (itens pedidos) e depois <b>Entregar</b>.', 'Abre uma janela com a data de hoje (pode mudar) e grava quem clicou.', 'A venda fica <b>Entregue parcial</b> até todos os itens serem entregues.'] },
+      { p: 'Errei a venda. E agora?', r: ['No fim da tela da venda, <b>↩️ Desfazer venda</b>: apaga a venda, as parcelas e a comissão, devolve o estoque e reabre o orçamento para corrigir.', 'Se algum item já foi pedido à fábrica, ajuste o pedido de compra antes.'] },
+      { p: 'Como digito datas?', r: ['Só os números: <b>081226</b> vira 08/12/2026; <b>0812</b> usa o ano atual. Ou toque no 📅.'] },
       { p: 'Como registro uma venda?', r: [
         'Abra o orçamento do cliente (em Oportunidades ou Hoje).',
         'Toque em <b>✔ Virou venda</b>.',

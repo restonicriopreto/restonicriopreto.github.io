@@ -246,9 +246,10 @@ async function telaCompra(id) {
   if ($('#cdNf')) $('#cdNf').onchange = e => upd({ nf_numero: e.target.value || null });
   const bc = $('#cdCheg'); if (bc) bc.onclick = async () => {
     const ids = $$('[data-ch]:checked').map(x => Number(x.dataset.ch)); if (!ids.length) return toast('Marque os itens que chegaram', true);
-    const { error } = await sb.rpc('chegada_compra', { ids, dia: $('#cdDia').value || hojeISO() }); if (error) return falhou(error);
+    const dia = await confirmarData('Chegada dos itens', `${ids.length} ${ids.length > 1 ? 'itens marcados' : 'item marcado'}`, $('#cdDia').value || hojeISO()); if (!dia) return;
+    const { error } = await sb.rpc('chegada_compra', { ids, dia }); if (error) return falhou(error);
     toast('Chegada registrada ✔'); telaCompra(c.id); };
-  $$('[data-pg]').forEach(b => b.onclick = async () => { const { error } = await sb.from('pagar').update({ pago_em: hojeISO() }).eq('id', b.dataset.pg); if (error) return falhou(error); telaCompra(c.id); });
+  $$('[data-pg]').forEach(b => b.onclick = async () => { const dia = await confirmarData('Conta paga'); if (!dia) return; const { error } = await sb.from('pagar').update({ pago_em: dia, pago_por: S.perfil?.nome || null }).eq('id', b.dataset.pg); if (error) return falhou(error); toast('Pago ✔'); telaCompra(c.id); });
   const bd = $('#cdDel'); if (bd) bd.onclick = async () => { if (!confirm('Excluir este pedido e as contas dele? Os itens das vendas voltam para "A comprar".')) return;
     const { error } = await sb.from('compras').delete().eq('id', c.id); if (error) return falhou(error); toast('Pedido excluído'); location.hash = '#compras'; };
 }
@@ -310,7 +311,7 @@ async function telaPagar() {
         <td class="small">${esc(p.descricao || '')}</td><td class="small">${esc(p.categoria)}${p.subcategoria ? ' › ' + esc(p.subcategoria) : ''}${fechados.has(p.competencia) ? ' 🔒' : ''}</td>
         <td style="text-align:right">${brl2(p.valor)}</td><td>${p.pago_em ? `<span class="vtag v">Pago ${fmtDataCurta(p.pago_em)}</span>` : `<button class="btn sec peq" data-pg="${p.id}">Paguei</button>`}</td></tr>`).join('')}</table>
       <div class="row" style="margin-top:10px;justify-content:flex-end;gap:22px"><span>A pagar: <b>${brl2(aberto)}</b></span><span>Pago: <b>${brl2(pago)}</b></span></div>` : '<div class="vazio">Nenhuma conta aqui.</div>';
-    $$('#pLista [data-pg]').forEach(b => b.onclick = async e => { e.stopPropagation(); const { error } = await sb.from('pagar').update({ pago_em: hojeISO() }).eq('id', b.dataset.pg); if (error) return falhou(error); toast('Pago ✔'); telaPagar(); });
+    $$('#pLista [data-pg]').forEach(b => b.onclick = async e => { e.stopPropagation(); const dia = await confirmarData('Conta paga'); if (!dia) return; const { error } = await sb.from('pagar').update({ pago_em: dia, pago_por: S.perfil?.nome || null }).eq('id', b.dataset.pg); if (error) return falhou(error); toast('Pago ✔'); telaPagar(); });
     $$('#pLista tr[data-id]').forEach(tr => tr.onclick = () => editarConta(data.find(p => p.id === Number(tr.dataset.id)), cats, fechados));
   };
   $$('#pF .chip').forEach(c => c.onclick = () => { FP.f = c.dataset.v; telaPagar(); });

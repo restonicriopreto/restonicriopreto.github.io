@@ -54,7 +54,7 @@ async function fecharVenda(o) {
   const saldos = await saldosEstoque([...new Set(its.map(x => x.produto_id).filter(Boolean))]);
   const V = {
     orcamento_id: o.id, cliente_id: o.cliente_id || null, cliente_nome: o.cliente_nome, telefone: o.telefone,
-    cpf: cli.cpf || '', email: cli.email || '', endereco: cli.endereco || '', numero_end: cli.numero_end || '', bairro: cli.bairro || '',
+    cpf: cli.cpf || '', email: cli.email || '', endereco: cli.endereco || '', numero_end: cli.numero_end || '', complemento: cli.complemento || '', bairro: cli.bairro || '',
     cidade: cli.cidade || o.cidade || '', uf: cli.uf || 'SP', cep: cli.cep || '', referencia: cli.referencia || '',
     vendedor: o.atendente_nome || S.perfil?.nome || '', data: hojeISO(), forma: 'pix', parcelas: 1, intervalo_dias: 30,
     conta: 'Itaú', taxa_pct: 0, entrada: 0, entrada_forma: 'pix', totalFixo: null, sug: (o.faixas || FX_PADRAO).includes('pix') ? 'pix' : '', outro: false, entrega_prevista: '', obs: '', bandeira: 'Visa/Master', debito: false, comissao: !!o.arquiteto, arquiteto_nome: ''
@@ -83,13 +83,13 @@ async function fecharVenda(o) {
     const s = (o.faixas || FX_PADRAO).filter(k => k !== 'pix').map(k => { const f = FAIXAS.find(x => x.k === k); return { k, rot: f.n + 'x', forma: 'cartao', parcelas: f.n, entrada: 0 }; });
     if (o.entrada) { const n = Number(o.entrada_parcelas) || 18; s.push({ k: 'ent', rot: 'Entrada ' + brl(o.entrada) + ' + ' + n + 'x', forma: 'cartao', parcelas: n, entrada: Number(o.entrada) }); }
     if ((o.faixas || FX_PADRAO).includes('pix')) s.push({ k: 'pix', rot: 'PIX', forma: 'pix', parcelas: 1, entrada: 0 });
-    s.push({ k: 'gaveta', rot: 'PIX gaveta −15%', forma: 'pix', parcelas: 1, entrada: 0, gaveta: true });
+    s.push({ k: 'gaveta', rot: 'Desc. Gaveta', forma: 'pix', parcelas: 1, entrada: 0, gaveta: true });
     return s;
   };
   // texto claro da condição escolhida
   const descPag = () => {
     const E = Number(V.entrada) || 0, tot = total(), rest = tot - E, n = Math.max(1, V.parcelas || 1);
-    const f = V.forma === 'pix' ? (V.gaveta ? 'no PIX (gaveta −15%)' : 'no PIX') : V.forma === 'dinheiro' ? 'em dinheiro' : V.forma === 'cartao' ? (V.debito || n <= 1 ? 'no cartão à vista' : `em <b>${n}x de ${brl(Math.floor(rest / n))}</b> no cartão`) : `a prazo em <b>${n}x de ${brl(rest / n)}</b>`;
+    const f = V.forma === 'pix' ? (V.gaveta ? 'no PIX (desc. gaveta)' : 'no PIX') : V.forma === 'dinheiro' ? 'em dinheiro' : V.forma === 'cartao' ? (V.debito || n <= 1 ? 'no cartão à vista' : `em <b>${n}x de ${brl(Math.floor(rest / n))}</b> no cartão`) : `a prazo em <b>${n}x de ${brl(rest / n)}</b>`;
     return (E ? `Entrada <b>${brl(E)}</b> ${V.entrada_forma === 'dinheiro' ? 'em dinheiro' : 'no PIX'} + restante ${brl(rest)} ${f}` : `<b>${brl(tot)}</b> ${f}`) + `<div class="small muted" style="margin-top:2px">Total da venda: ${brl(tot)}</div>`;
   };
   const aplicarSug = g => { Object.assign(V, { forma: g.forma, parcelas: g.parcelas, entrada: g.entrada, entrada_forma: 'pix', debito: false, sug: g.k, outro: false, totalFixo: null, gaveta: !!g.gaveta }); V.taxa_pct = V.forma === 'cartao' ? taxaAuto() : 0; its.forEach(x => x.manual = false); recalc(); };
@@ -115,22 +115,27 @@ async function fecharVenda(o) {
               <input class="in" data-val value="${num(x.valor)}" inputmode="decimal" style="width:110px;text-align:right;font-weight:700" title="Valor total do item"></div>
              ${x.sel ? `<div class="row" style="margin:8px 0 0 26px;flex-wrap:wrap">
               <span class="estq ${tem > 0 ? 'ok' : ''}">${tem > 0 ? tem + ' na loja' : '0 na loja'}</span>
-              <div class="seg" data-orig><span class="${x.origem === 'estoque' ? 'on' : ''}" data-o="estoque">Usar do estoque</span><span class="${x.origem === 'pedido' ? 'on' : ''}" data-o="pedido">Pedir ao fornecedor</span></div>
+              <div class="seg" data-orig>${tem >= x.qtd ? `<span class="${x.origem === 'estoque' && x.levou ? 'on' : ''}" data-o="levou" title="Sai da loja agora com o cliente">Levou na hora</span><span class="${x.origem === 'estoque' && !x.levou ? 'on' : ''}" data-o="estoque">Entregar do estoque</span>` : ''}<span class="${x.origem === 'pedido' ? 'on' : ''}" data-o="pedido">Pedir ao fornecedor</span></div>
               ${x.origem === 'pedido' ? `<label class="small muted" style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap">Pedir em <input type="date" class="in" data-dped value="${x.data_pedido || ''}" style="width:auto"></label>` : ''}
               <input class="in" data-obs value="${esc(x.obs || '')}" placeholder="Obs. (cor, pés, detalhe)" style="flex:1;min-width:160px">
              </div>` : ''}
             </div>`; })()).join('')).join('')}
         </div>
         <div class="card"><h3>Cliente (complete o que faltar)</h3>
-         <div class="grid" style="grid-template-columns:2fr 1fr 1fr">
+         <div class="grid" style="grid-template-columns:2fr 1fr">
           <div><label class="l">Nome completo</label><input class="in" data-v="cliente_nome" value="${esc(V.cliente_nome)}"></div>
-          <div><label class="l">CPF</label><input class="in" data-v="cpf" value="${esc(V.cpf)}" inputmode="numeric"></div>
-          <div><label class="l">Telefone</label><input class="in" data-v="telefone" value="${esc(V.telefone)}"></div>
-          <div><label class="l">Endereço</label><input class="in" data-v="endereco" value="${esc(V.endereco)}"></div>
+          <div><label class="l">CPF / CNPJ</label><input class="in" data-v="cpf" value="${esc(V.cpf)}" inputmode="numeric"></div></div>
+         <div class="grid" style="grid-template-columns:2fr 70px 1fr 120px;margin-top:8px">
+          <div><label class="l">Rua</label><input class="in" data-v="endereco" value="${esc(V.endereco)}"></div>
           <div><label class="l">Nº</label><input class="in" data-v="numero_end" value="${esc(V.numero_end)}"></div>
+          <div><label class="l">Complemento</label><input class="in" data-v="complemento" value="${esc(V.complemento || '')}" placeholder="apto, bloco…"></div>
+          <div><label class="l">CEP</label><input class="in" data-v="cep" value="${esc(V.cep)}" inputmode="numeric" title="Digite o CEP: rua, bairro e cidade vêm sozinhos"></div></div>
+         <div class="grid" style="grid-template-columns:1fr 1fr 60px;margin-top:8px">
           <div><label class="l">Bairro</label><input class="in" data-v="bairro" value="${esc(V.bairro)}"></div>
           <div><label class="l">Cidade</label><input class="in" data-v="cidade" value="${esc(V.cidade)}"></div>
-          <div><label class="l">UF · CEP</label><div class="row"><input class="in" data-v="uf" value="${esc(V.uf)}" style="width:56px"><input class="in" data-v="cep" value="${esc(V.cep)}" inputmode="numeric"></div></div>
+          <div><label class="l">UF</label><input class="in" data-v="uf" value="${esc(V.uf)}"></div></div>
+         <div class="grid" style="grid-template-columns:1fr 1fr;margin-top:8px">
+          <div><label class="l">Telefone</label><input class="in" data-v="telefone" value="${esc(V.telefone)}"></div>
           <div><label class="l">E-mail</label><input class="in" data-v="email" value="${esc(V.email)}"></div>
           <div style="grid-column:1/-1"><label class="l">Referência</label><input class="in" data-v="referencia" value="${esc(V.referencia)}"></div>
          </div></div>
@@ -184,7 +189,7 @@ async function fecharVenda(o) {
       $('[data-sel]', el).onchange = e => { x.sel = e.target.checked; mexeu = true; recalc(); desenhar(); };
       $('[data-qtd]', el).onchange = e => { const q = Math.max(1, parseInt(e.target.value) || 1); if (!x.manual) x.valor = arred(x.tabela * q * (V.gaveta && V.forma === 'pix' ? 0.85 : fatorForma(V.forma, V.parcelas, V.debito)), x.tabela); else x.valor = x.valor / x.qtd * q; x.qtd = q; mexeu = true; desenhar(); };
       $('[data-val]', el).onchange = e => { const v = Number(String(e.target.value).replace(/\./g, '').replace(',', '.')); if (!isNaN(v)) { x.valor = v; x.manual = true; } mexeu = true; desenhar(); };
-      $$('[data-o]', el).forEach(s => s.onclick = () => { x.origem = s.dataset.o; mexeu = true; desenhar(); });
+      $$('[data-o]', el).forEach(s => s.onclick = () => { x.levou = s.dataset.o === 'levou'; x.origem = x.levou ? 'estoque' : s.dataset.o; mexeu = true; desenhar(); });
       const dp = $('[data-dped]', el); if (dp) dp.onchange = e => { x.data_pedido = e.target.value; mexeu = true; };
       const ob = $('[data-obs]', el); if (ob) ob.oninput = e => { x.obs = e.target.value; mexeu = true; };
     });
@@ -200,7 +205,15 @@ async function fecharVenda(o) {
     const ve = $('#vEnt', m); if (ve) ve.onchange = () => { const e = numBR(ve.value); const T = its.filter(x => x.sel).reduce((s, x) => s + x.tabela * x.qtd, 0);
       if (e / 0.9 >= T) { toast('A entrada cobre a venda toda: use PIX', true); ve.value = ''; return; } V.entrada = e > 0 ? e : 0; mexeu = true; recalc(); desenhar(); };
     const vef = $('#vEntF', m); if (vef) vef.onchange = () => { V.entrada_forma = vef.value; mexeu = true; };
-    $$('[data-v="telefone"],[data-v="cpf"],[data-v="cep"]', m).forEach(i => i.onblur = () => { const f = { telefone: fmtTel, cpf: fmtCpf, cep: fmtCep }[i.dataset.v]; V[i.dataset.v] = f(i.value); i.value = V[i.dataset.v]; });
+    $$('[data-v="telefone"],[data-v="cpf"],[data-v="cep"]', m).forEach(i => i.onblur = () => { const k = i.dataset.v, f = { telefone: fmtTel, cpf: fmtCpf, cep: fmtCep }[k]; V[k] = f(i.value); i.value = V[k];
+      if (k === 'cpf' && V.cpf) { const ok = docValido(V.cpf); i.style.borderColor = ok ? '' : '#c0392b'; if (!ok) toast('CPF/CNPJ inválido: confira os números', true); }
+      if (k === 'cep' && soDigitos(V.cep).length === 8 && V._cepBusca !== V.cep) { V._cepBusca = V.cep; // busca o endereço pelo CEP
+        fetch(`https://viacep.com.br/ws/${soDigitos(V.cep)}/json/`).then(r => r.json()).then(e => {
+          if (e.erro) { i.style.borderColor = '#c0392b'; return toast('CEP não encontrado: confira os números', true); }
+          i.style.borderColor = ''; if (e.logradouro) V.endereco = e.logradouro; if (e.bairro) V.bairro = e.bairro; V.cidade = normCidade(e.localidade || V.cidade); V.uf = e.uf || V.uf;
+          desenhar(); setTimeout(() => { const n = $('[data-v="numero_end"]', m); if (n && !n.value) n.focus(); }, 50);
+        }).catch(() => { }); }
+      if (k === 'cep' && V.cep && soDigitos(V.cep).length !== 8) { i.style.borderColor = '#c0392b'; toast('CEP tem 8 números', true); } });
     const vc = $('#vCom', m); if (vc) vc.onchange = () => { V.comissao = vc.checked; mexeu = true; desenhar(); };
     $('#vfOk', m).onclick = confirmar;
     desenhando = false;
@@ -210,8 +223,8 @@ async function fecharVenda(o) {
     const sel = its.filter(x => x.sel);
     if (!sel.length) return toast('Marque pelo menos um item', true);
     const falta = [['cliente_nome', 'nome completo'], ['cpf', 'CPF'], ['telefone', 'telefone'], ['endereco', 'endereço'], ['numero_end', 'nº'], ['bairro', 'bairro'], ['cidade', 'cidade'], ['cep', 'CEP']]
-      .filter(([k]) => !String(V[k] || '').trim() || (k === 'cpf' && ![11, 14].includes(soDigitos(V.cpf).length)) || (k === 'cep' && soDigitos(V.cep).length !== 8));
-    if (falta.length) { $$('[data-v]', m).forEach(i => i.style.borderColor = falta.some(([k]) => k === i.dataset.v) ? '#c0392b' : ''); return toast('Complete os dados do cliente: ' + falta.map(x => x[1]).join(', '), true); }
+      .filter(([k]) => !String(V[k] || '').trim() || (k === 'cpf' && !docValido(V.cpf)) || (k === 'cep' && soDigitos(V.cep).length !== 8));
+    if (falta.length) { $$('[data-v]', m).forEach(i => i.style.borderColor = falta.some(([k]) => k === i.dataset.v) ? '#c0392b' : ''); return toast('Complete os dados do cliente: ' + falta.map(x => x[1] + (x[0] === 'cpf' && String(V.cpf || '').trim() ? ' (inválido)' : '')).join(', '), true); }
     if (V.comissao && !V.arquiteto_nome.trim()) return toast('Falta o nome do arquiteto da comissão', true);
     if ((V.forma === 'cartao' || V.forma === 'a_prazo') && !(V.parcelas >= 1)) return toast('Informe o número de parcelas', true);
     const semSaldo = sel.filter(x => x.origem === 'estoque' && !((saldos[chave(x)]?.saldo || 0) >= x.qtd));
@@ -222,7 +235,7 @@ async function fecharVenda(o) {
     const liq = Math.round((E + rest * (1 - Number(V.taxa_pct || 0) / 100)) * 100) / 100;
     const parc = [];
     if (V.forma === 'a_prazo') { const n = Math.max(1, V.parcelas || 1), vp = Math.round(rest / n * 100) / 100; for (let i = 1; i <= n; i++) parc.push({ parcela: i, vencimento: somaDias(V.data, V.intervalo_dias * i), valor: i < n ? vp : Math.round((rest - vp * (n - 1)) * 100) / 100 }); }
-    const itens = sel.map((x, n) => ({ ordem: n, produto_id: x.produto_id, descricao: x.descricao, tipo: x.tipo, medida: x.medida, tecido: x.tecido, obs: x.obs, qtd: x.qtd, valor: x.valor, origem: x.origem, data_pedido: x.origem === 'pedido' ? x.data_pedido : null }));
+    const itens = sel.map((x, n) => ({ ordem: n, produto_id: x.produto_id, descricao: x.descricao, tipo: x.tipo, medida: x.medida, tecido: x.tecido, obs: x.obs, qtd: x.qtd, valor: x.valor, origem: x.origem, data_pedido: x.origem === 'pedido' ? x.data_pedido : null, entregue_em: x.origem === 'estoque' && x.levou ? V.data : null, entregue_por: x.origem === 'estoque' && x.levou ? (S.perfil?.nome || '') : null }));
     $('#vfOk', m).disabled = true;
     const { data, error } = await sb.rpc('salvar_venda', { v: { ...V, bandeira: V.forma === 'cartao' ? V.bandeira + (V.debito ? ' débito' : '') : '', valor_total: tot, valor_liquido: liq }, itens, parcelas: parc });
     if (error) { $('#vfOk', m).disabled = false; return falhou(error); }
@@ -234,7 +247,7 @@ async function fecharVenda(o) {
     m.remove(); toast(`Venda nº ${data.numero} registrada ✔`);
     location.hash = '#venda/' + data.id;
   };
-  recalc(); desenhar();
+  aplicarSug(sugestoes()[0]); desenhar(); // abre na condição mais cara que foi cotada
 }
 
 // ---------- lista de vendas ----------
@@ -242,19 +255,19 @@ const FV = { f: 'abertas', q: '' };
 function situacao(v) {
   const its = v.venda_itens || [];
   if (v.entregue_em) return 'entregue';
-  if (its.some(i => i.origem === 'pedido' && !i.chegou_em)) return 'chegar';
-  return 'entregar';
+  if (its.some(i => i.origem === 'pedido' && !i.chegou_em)) return its.some(i => i.entregue_em) ? 'parcial' : 'chegar';
+  return its.some(i => i.entregue_em) ? 'parcial' : 'entregar';
 }
 async function telaVendas() {
   const main = moldura('vendas', `<h1>Vendas</h1>
     <div class="filtros"><div class="chips" id="fvf">${[['abertas', 'Em andamento'], ['chegar', 'A chegar'], ['entregar', 'A entregar'], ['entregue', 'Entregues'], ['todas', 'Todas']].map(([k, t]) => `<span class="chip ${FV.f === k ? 'on' : ''}" data-v="${k}">${t}</span>`).join('')}</div>
     <input class="in" id="fvq" placeholder="Buscar cliente, nº, CPF ou telefone…" value="${esc(FV.q)}"></div><div id="lv"><p class="muted">Carregando…</p></div>`);
-  const { data, error } = await sb.from('vendas').select('*, venda_itens(origem, chegou_em, descricao)').order('numero', { ascending: false }).limit(500);
+  const { data, error } = await sb.from('vendas').select('*, venda_itens(origem, chegou_em, entregue_em, descricao)').order('numero', { ascending: false }).limit(500);
   if (error) return falhou(error);
   const render = () => {
     const q = semEsp(FV.q);
-    const l = (data || []).filter(v => { const s = situacao(v); return (FV.f === 'todas' || (FV.f === 'abertas' ? s !== 'entregue' : s === FV.f)) && (!q || semEsp([v.numero, v.cliente_nome, v.cpf, v.telefone].join(' ')).includes(q)); });
-    const tag = { chegar: '<span class="vtag a">A chegar</span>', entregar: '<span class="vtag c">A entregar</span>', entregue: '<span class="vtag v">Entregue</span>' };
+    const l = (data || []).filter(v => { const s = situacao(v); return (FV.f === 'todas' || (FV.f === 'abertas' ? s !== 'entregue' : FV.f === 'entregar' ? (s === 'entregar' || s === 'parcial') : s === FV.f)) && (!q || semEsp([v.numero, v.cliente_nome, v.cpf, v.telefone].join(' ')).includes(q)); });
+    const tag = { chegar: '<span class="vtag a">A chegar</span>', entregar: '<span class="vtag c">A entregar</span>', entregue: '<span class="vtag v">Entregue</span>', parcial: '<span class="vtag c">Entregue parcial</span>' };
     $('#lv').innerHTML = l.length ? `<table class="t"><tr><th>Nº</th><th>Data</th><th>Cliente</th><th>Itens</th><th>Pagamento</th><th style="text-align:right">Total</th><th>Situação</th></tr>
       ${l.map(v => `<tr class="lnk" data-id="${v.id}"><td><b>${v.numero}</b></td><td>${fmtData(v.data)}</td><td>${esc(v.cliente_nome)}</td><td class="small">${esc((v.venda_itens || []).map(i => i.descricao).join(' + '))}</td><td>${FORMAS[v.forma]}${v.parcelas > 1 ? ' ' + v.parcelas + 'x' : ''}</td><td style="text-align:right">${brl(v.valor_total)}</td><td>${tag[situacao(v)]}</td></tr>`).join('')}</table>` : '<div class="vazio">Nenhuma venda aqui.</div>';
     $$('#lv tr[data-id]').forEach(tr => tr.onclick = () => location.hash = '#venda/' + tr.dataset.id);
@@ -276,11 +289,14 @@ async function telaVenda(id) {
      <table class="t" style="box-shadow:none"><tr><th>Item</th><th>Qtd</th><th style="text-align:right">Valor</th><th>Origem</th><th></th></tr>
      ${its.map(i => `<tr><td><b>${esc(i.descricao)}</b><div class="small muted">${esc(medidaTxt(i.medida) || '')}${i.tecido ? ' · ' + esc(i.tecido) : ''}${i.obs ? ' · ' + esc(i.obs) : ''}${i.serie ? ' · série ' + esc(i.serie) : ''}</div></td><td>${i.qtd}</td><td style="text-align:right">${brl(i.valor)}</td>
        <td>${i.origem === 'estoque' ? 'Estoque da loja' : `Pedido em ${fmtData(i.data_pedido)}`}</td>
-       <td>${i.origem === 'pedido' ? (i.chegou_em ? `<span class="vtag v">Chegou ${fmtDataCurta(i.chegou_em)}</span>` : `<button class="btn sec peq" data-cheg="${i.id}">Marcar que chegou</button>`) : ''}</td></tr>`).join('')}
+       <td style="white-space:nowrap">${i.entregue_em ? `<span class="vtag v" title="${esc(i.entregue_por || '')}">Entregue ${fmtDataCurta(i.entregue_em)}${i.entregue_por ? ' · ' + esc(i.entregue_por.split(' ')[0]) : ''}</span>`
+         : i.origem === 'pedido' && !i.chegou_em ? `<button class="btn sec peq" data-cheg="${i.id}">Chegou</button>`
+         : `${i.origem === 'pedido' ? `<span class="vtag c" title="${esc(i.chegou_por || '')}">Chegou ${fmtDataCurta(i.chegou_em)}</span> ` : ''}<button class="btn peq" data-ent="${i.id}">Entregar</button>`}</td></tr>`).join('')}
      </table>
+     ${its.filter(i => !i.entregue_em && (i.origem !== 'pedido' || i.chegou_em)).length > 1 ? '<div class="row" style="margin-top:8px"><span class="sp"></span><button class="btn sec peq" id="vdEntTodos">Entregar todos os que estão na loja</button></div>' : ''}
      <div class="row" style="margin-top:10px"><span class="sp muted small">CMV ${semCusto ? '(parcial: itens pedidos ganham custo na entrada da nota)' : ''}</span><b>${brl(cmv)}</b></div>
     </div>
-    <div class="card"><h3>Cliente</h3><p>${esc(v.cliente_nome)}${v.cpf ? ' · CPF ' + esc(v.cpf) : ''}<br>${esc([v.endereco, v.numero_end].filter(Boolean).join(', '))}${v.bairro ? ' · ' + esc(v.bairro) : ''}<br>${esc([v.cidade, v.uf].filter(Boolean).join('/'))}${v.cep ? ' · CEP ' + esc(v.cep) : ''}${v.referencia ? '<br>Ref.: ' + esc(v.referencia) : ''}<br>${esc(v.telefone || '')}${v.email ? ' · ' + esc(v.email) : ''}</p></div>
+    <div class="card"><h3>Cliente</h3><p>${esc(v.cliente_nome)}${v.cpf ? ' · CPF ' + esc(v.cpf) : ''}<br>${esc([v.endereco, v.numero_end, v.complemento].filter(Boolean).join(', '))}${v.bairro ? ' · ' + esc(v.bairro) : ''}<br>${esc([v.cidade, v.uf].filter(Boolean).join('/'))}${v.cep ? ' · CEP ' + esc(v.cep) : ''}${v.referencia ? '<br>Ref.: ' + esc(v.referencia) : ''}<br>${esc(v.telefone || '')}${v.email ? ' · ' + esc(v.email) : ''}</p></div>
    </div><div class="colR">
     <div class="card"><h3>Pagamento</h3><p>${Number(v.entrada) ? `Entrada ${brl(v.entrada)} (${v.entrada_forma === 'dinheiro' ? 'dinheiro' : 'PIX'}) + ` : ''}<b>${FORMAS[v.forma]}</b>${v.bandeira ? ' ' + esc(v.bandeira) : ''}${v.parcelas > 1 ? ' em ' + v.parcelas + 'x' : ''} · ${esc(v.conta || '')}</p>
      <div class="row"><span class="sp">Total</span><b>${brl(v.valor_total)}</b></div>
@@ -289,7 +305,7 @@ async function telaVenda(id) {
     </div>
     <div class="card"><h3>Entrega</h3>
      <label class="l">Entrega prevista</label><input type="date" class="in" id="vdPrev" value="${v.entrega_prevista || ''}">
-     <label class="l" style="margin-top:8px">Entregue em</label><input type="date" class="in" id="vdEnt" value="${v.entregue_em || ''}">
+     <p style="margin-top:8px">${v.entregue_em ? `<span class="vtag v">Entregue em ${fmtData(v.entregue_em)}</span>` : its.some(i => i.entregue_em) ? `<span class="vtag c">Entregue parcial (${its.filter(i => i.entregue_em).length} de ${its.length} itens)</span>` : '<span class="small muted">Marque a entrega item por item, na lista de itens.</span>'}</p>
      ${v.obs ? `<p class="small" style="margin-top:8px">${esc(v.obs)}</p>` : ''}
     </div>
     <div class="card"><h3>Documentos</h3>
@@ -300,9 +316,15 @@ async function telaVenda(id) {
    </div></div>`);
   const salvar = async (campos, msg) => { const { error } = await sb.from('vendas').update({ ...campos, atualizado_em: new Date().toISOString() }).eq('id', v.id); if (error) return falhou(error); toast(msg || 'Salvo ✔'); telaVenda(v.id); };
   $('#vdPrev').onchange = e => salvar({ entrega_prevista: e.target.value || null });
-  $('#vdEnt').onchange = e => salvar({ entregue_em: e.target.value || null }, e.target.value ? 'Entrega registrada ✔' : 'Salvo ✔');
-  $$('[data-cheg]').forEach(b => b.onclick = async () => { const { error } = await sb.from('venda_itens').update({ chegou_em: hojeISO() }).eq('id', b.dataset.cheg); if (error) return falhou(error); telaVenda(v.id); });
-  $$('[data-rec]').forEach(b => b.onclick = async () => { const { error } = await sb.from('receber').update({ recebido_em: hojeISO() }).eq('id', b.dataset.rec); if (error) return falhou(error); telaVenda(v.id); });
+  const nomeIt = id => { const i = its.find(x => x.id === Number(id)); return i ? `${i.descricao} ${medidaTxt(i.medida) || ''}` : ''; };
+  $$('[data-cheg]').forEach(b => b.onclick = async () => { const dia = await confirmarData('Chegou na loja', esc(nomeIt(b.dataset.cheg))); if (!dia) return;
+    const { error } = await sb.from('venda_itens').update({ chegou_em: dia, chegou_por: S.perfil?.nome || null }).eq('id', b.dataset.cheg); if (error) return falhou(error); toast('Chegada registrada ✔'); telaVenda(v.id); });
+  const entregar = async (ids, txt) => { const dia = await confirmarData('Entregue ao cliente', txt); if (!dia) return;
+    const { error } = await sb.rpc('entregar_itens', { ids, dia, quem: S.perfil?.nome || '' }); if (error) return falhou(error); toast('Entrega registrada ✔'); telaVenda(v.id); };
+  $$('[data-ent]').forEach(b => b.onclick = () => entregar([Number(b.dataset.ent)], esc(nomeIt(b.dataset.ent))));
+  const et = $('#vdEntTodos'); if (et) et.onclick = () => { const ids = its.filter(i => !i.entregue_em && (i.origem !== 'pedido' || i.chegou_em)).map(i => i.id); entregar(ids, ids.map(id => esc(nomeIt(id))).join('<br>')); };
+  $$('[data-rec]').forEach(b => b.onclick = async () => { const r = rec.find(x => x.id === Number(b.dataset.rec)); const dia = await confirmarData('Parcela recebida', `${r.parcela}ª parcela · ${brl(r.valor)}`); if (!dia) return;
+    const { error } = await sb.from('receber').update({ recebido_em: dia, recebido_por: S.perfil?.nome || null }).eq('id', b.dataset.rec); if (error) return falhou(error); toast('Recebimento registrado ✔'); telaVenda(v.id); });
   $('#vdPed').onclick = () => imprimirPedido(v, its);
   $('#vdDesf').onclick = async () => {
     if (!confirm(`Desfazer a venda nº ${v.numero}?\n\nA venda, as parcelas a receber e a comissão (se tiver) são apagadas, o estoque volta e o orçamento volta para a lista de oportunidades para você corrigir e fechar de novo.`)) return;
@@ -327,10 +349,10 @@ function imprimirPedido(v, its) {
     .ass{display:flex;justify-content:space-between;margin-top:50px}.ass div{width:45%;border-top:1px solid #111;text-align:center;padding-top:4px;font-size:11px}
     @media print{body{margin:10mm}}</style></head><body>
     <div class="top"><div><h1>RESTONIC</h1><div>AMERICAN MATTRESS · Rio Preto</div><div>TEL: (17) 3222-7270 · @restonic.riopreto</div></div>
-     <div style="text-align:right"><b>Casa Concept Colchões Ltda.</b><br>CNPJ 47.190.232/0001-12 · I.E. 124.371.000.110<br><div class="box" style="margin-top:6px">PEDIDO <b>${v.numero}</b></div></div></div>
+     <div style="text-align:right"><b>Casa Concept Colchões Ltda.</b><br>CNPJ 47.190.232/0001-13 · I.E. 124.371.000.110<br><div class="box" style="margin-top:6px">PEDIDO <b>${v.numero}</b></div></div></div>
     <div class="g"><div><small>Data da venda</small>${fmtData(v.data)}</div><div><small>Entrega prevista</small>${fmtData(v.entrega_prevista)}</div><div><small>Vendedor</small>${esc(v.vendedor || '')}</div>
      <div style="grid-column:span 2"><small>Nome</small>${esc(v.cliente_nome)}</div><div><small>CPF</small>${esc(v.cpf || '')}</div>
-     <div style="grid-column:span 2"><small>Endereço</small>${esc([v.endereco, v.numero_end].filter(Boolean).join(', '))}</div><div><small>CEP</small>${esc(v.cep || '')}</div>
+     <div style="grid-column:span 2"><small>Endereço</small>${esc([v.endereco, v.numero_end, v.complemento].filter(Boolean).join(', '))}</div><div><small>CEP</small>${esc(v.cep || '')}</div>
      <div><small>Bairro</small>${esc(v.bairro || '')}</div><div><small>Cidade/UF</small>${esc([v.cidade, v.uf].filter(Boolean).join('/'))}</div><div><small>Referência</small>${esc(v.referencia || '')}</div>
      <div><small>Telefone</small>${esc(v.telefone || '')}</div><div style="grid-column:span 2"><small>E-mail</small>${esc(v.email || '')}</div></div>
     <table><tr><th>Produto</th><th>Medida</th><th>Qtd.</th><th style="text-align:right">Valor</th></tr>
