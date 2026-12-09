@@ -322,6 +322,7 @@ async function telaHoje() {
     bloco('Próximos 3 dias', prox, 'pr', '');
 
   if (window.cardsChegadas) cardsChegadas($('#corpo'));
+  if (window.cardsRecebidas) cardsRecebidas($('#corpo'));
   $$('[data-wa]').forEach(b => b.onclick = () => {
     const o = data.find(x => x.id == b.dataset.wa);
     window.open(linkWA(o.telefone, msgToque(o, b.dataset.toque)), '_blank');

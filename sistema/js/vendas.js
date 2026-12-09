@@ -380,7 +380,7 @@ async function telaVenda(id) {
      ${v.obs ? `<p class="small" style="margin-top:8px">${esc(v.obs)}</p>` : ''}
     </div>
     <div class="card"><h3>Documentos</h3>
-     <div class="docs"><button class="btn sec peq" id="vdPed">🧾 Pedido</button><span class="doc off" title="Vem com a emissão de nota">📄 Nota · falta</span></div>
+     <div class="docs"><button class="btn sec peq" id="vdPed">🧾 Pedido</button><button class="btn sec peq" id="vdNf">📄 ${v.nf_numero ? 'NF ' + esc(v.nf_numero) : 'Nota fiscal'}</button></div>
      ${its.filter(i => i.tipo === 'colchao' && !i.devolvido_em).map(i => { const r = dadosRestonic(v, i);
        return `<div style="margin-top:8px;padding-top:8px;border-top:1px solid #eceff5"><b class="small">${esc(i.descricao)} ${esc(medidaTxt(i.medida) || '')}</b><div class="small muted">${r.ok ? `série ${esc(r.s)} · código ${esc(r.p)}-${esc(r.d)}` : esc(r.falta)}</div>
         <div class="row" style="margin-top:4px;gap:6px">${i.termo_em ? `<span class="vtag v">🛡️ Termo ✔</span><button class="btn lnk peq" data-termo="${i.id}">abrir de novo</button>` : `<button class="btn sec peq" data-termo="${i.id}" ${r.ok ? '' : 'disabled'}>🛡️ Tirar termo</button>`}
@@ -401,6 +401,7 @@ async function telaVenda(id) {
   $$('[data-rec]').forEach(b => b.onclick = async () => { const r = rec.find(x => x.id === Number(b.dataset.rec)); const dia = await confirmarData('Parcela recebida', `${r.parcela}ª parcela · ${brl(r.valor)}`); if (!dia) return;
     const { error } = await sb.from('receber').update({ recebido_em: dia, recebido_por: S.perfil?.nome || null }).eq('id', b.dataset.rec); if (error) return falhou(error); toast('Recebimento registrado ✔'); telaVenda(v.id); });
   $('#vdPed').onclick = () => imprimirPedido(v, its.filter(i => !i.devolvido_em));
+  $('#vdNf').onclick = () => abrirNotaFiscal(v.id);
   $$('[data-termo]').forEach(b => b.onclick = async () => { const i = its.find(x => x.id === Number(b.dataset.termo)); abrirTermo(dadosRestonic(v, i));
     if (!i.termo_em) { const { error } = await sb.from('venda_itens').update({ termo_em: new Date().toISOString() }).eq('id', i.id); if (error) return falhou(error); telaVenda(v.id); } });
   $$('[data-reg]').forEach(b => b.onclick = () => registrarColchao(v, its.find(x => x.id === Number(b.dataset.reg))));
