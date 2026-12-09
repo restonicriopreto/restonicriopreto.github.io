@@ -67,7 +67,7 @@ body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;back
 </head>
 <body>
 <div class="wrap" id="app"><div class="msg">Carregando seu orçamento…</div></div>
-<script src="../sistema/js/comum.js?v=30"></script>
+<script src="../sistema/js/comum.js?v=31"></script>
 <script>
 (async () => {
   const qs = new URLSearchParams(location.search);
@@ -87,7 +87,8 @@ body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;back
       const minus = s => s.charAt(0).toLowerCase() + s.slice(1);
       const pecas = [l.base, ...(l.extras || []).map(x => x.nome)].filter(Boolean);
       const rot = pecas.length ? 'Com ' + pecas.map(minus).join(' + ') : (op.linhas.length > 1 && op.tipo === 'colchao' ? 'Só o colchão' : '');
-      const sep = [`${op.tipo === 'colchao' ? 'Colchão' : op.produto} ${brl(c.colchao)}`, l.base ? `${l.base} ${brl(c.base)}` : '', ...c.extras.map(e => `${e.nome} ${brl(e.valor)}`)].filter(Boolean).join(' + ');
+      const fp = formaPrincipal(o.faixas), pp = c.pecas(fp.f);
+      const sep = [`${op.tipo === 'colchao' ? 'Colchão' : op.produto} ${brl(pp.colchao)}`, l.base ? `${l.base} ${brl(pp.base)}` : '', ...pp.extras.map(e => `${e.nome} ${brl(e.valor)}`)].filter(Boolean).join(' + ') + ' ' + rotForma(fp);
       return `<div class="pr">${rot ? `<div class="lb">${esc(rot)}</div>` : ''}
         ${pecas.length && l.separado ? `<div class="sep">${esc(sep)}</div>` : ''}
         ${c.de ? `<s>De ${brl(c.de)}</s>` : ''}
