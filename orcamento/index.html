@@ -67,14 +67,14 @@ body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;back
 </head>
 <body>
 <div class="wrap" id="app"><div class="msg">Carregando seu orçamento…</div></div>
-<script src="../sistema/js/comum.js?v=37"></script>
+<script src="../sistema/js/comum.js?v=38"></script>
 <script>
 (async () => {
   const qs = new URLSearchParams(location.search);
   const token = qs.get('t');
   const app = document.getElementById('app');
   if (!token) { app.innerHTML = '<div class="msg">Link inválido.</div>'; return; }
-  const { data: o, error } = await sb.rpc('orcamento_publico', { p_token: token, p_registrar: !qs.get('nv') });
+  const { data: o, error } = await (token.length < 36 ? sb.rpc('orcamento_publico_c', { p_cod: token, p_registrar: !qs.get('nv') }) : sb.rpc('orcamento_publico', { p_token: token, p_registrar: !qs.get('nv') }));
   if (error || !o) { app.innerHTML = '<div class="msg">Orçamento não encontrado. Fale com a gente pelo WhatsApp 😊</div>'; return; }
 
   const nOp = o.opcoes.length;
@@ -114,7 +114,7 @@ body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;back
       <h1>Olá, ${esc(o.cliente)}!</h1>
       <p>Orçamento nº ${o.numero}${o.atendente ? ' · atendido por ' + esc(o.atendente) : ''}${nOp > 1 ? `<br>${nOp} opções para vocês compararem com calma` : ''}</p></div>
     <div class="items">${o.opcoes.map(cartao).join('')}</div>
-    ${o.videos.length ? `<div class="vids"><h3>Vídeos</h3>${o.videos.map(v => `<a href="${esc(v.url)}" target="_blank" rel="noopener">▶ ${esc(v.titulo)}</a>`).join('')}</div>` : ''}
+    ${o.videos.length ? `<div class="vids"><h3>Vídeos</h3>${o.videos.map(v => `<a href="${esc(v.url)}" target="_blank" rel="noopener">▶ ${esc(v.titulo)}${v.de ? ` <span style="font-weight:400;color:#5d6780">— tecnologia do ${esc(v.de)}</span>` : ''}</a>`).join('')}</div>` : ''}
     ${o.validade ? `<div class="val">Orçamento válido até ${fmtData(o.validade)}</div>` : '<div class="val"></div>'}
     ${zap ? `<a class="bw" href="https://wa.me/${zap}?text=${encodeURIComponent('Olá! Sobre o orçamento nº ' + o.numero + '…')}">💬 Falar com ${esc(o.atendente || 'a loja')} no WhatsApp</a>` : ''}
     <div class="stars"><b>★★★★★</b> 160+ avaliações 5 estrelas no Google</div>`;
