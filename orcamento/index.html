@@ -47,6 +47,11 @@ body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;back
 .big span{font-size:13px;font-weight:600}
 .l2{font-size:13px;color:#3d4556;margin-top:2px}
 .sep{font-size:12px;color:#5d6780}
+.cond{margin-top:10px;border:1px solid #e6e9f0;border-radius:10px;overflow:hidden}
+.cond div{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:8px 11px;font-size:14px;color:#3d4556}
+.cond div+div{border-top:1px solid #eef0f5}
+.cond div:nth-child(even){background:#fafbfd}
+.cond b{color:#16295a;font-size:15px}
 .vids{margin:0 14px;background:#fff;border-radius:14px;padding:12px 14px;box-shadow:0 1px 4px #0000001a}
 .vids h3{font-size:13px;color:#5d6780;text-transform:uppercase;letter-spacing:.6px;margin-bottom:6px}
 .vids a{display:block;padding:7px 0;color:#c1121f;font-weight:700;text-decoration:none;font-size:14px}
@@ -95,7 +100,11 @@ body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;back
         ${(() => { const sel = c.faixas.filter(x => (o.faixas || FX_PADRAO).includes(x.k)), t = sel[0] || c.faixas[0];
           return `<div class="big">${c.de ? '<span style="font-size:.55em;font-weight:600">por </span>' : ''}${brl(t.total)} <span>${t.k === 'pix' ? 'no PIX' : `em até ${t.n}x de ${num(t.parcela)}`}</span></div>
         ${(() => { const outros = sel.slice(1).filter(x => x.k !== 'pix'), px = sel.slice(1).find(x => x.k === 'pix'), en = calcEntrada(c, o.entrada, o.entrada_parcelas);
-          return (outros.length ? `<div class="l2">${outros.map(x => `${x.n}x de <b>${num(x.parcela)}</b>`).join(' · ')}</div>` : '') + (en && !en.invalida ? `<div class="l2">ou entrada de <b>${brl(en.entrada)}</b> no PIX + ${en.n}x de <b>${num(en.parcela)}</b></div>` : '') + (px ? `<div class="l2">PIX <b>${brl(px.total)}</b></div>` : ''); })()}`; })()}</div>`;
+          // outras condições: uma por linha, mesmo tamanho, valor à direita
+          const rows = [...outros.map(x => [`${x.n}x no cartão`, `${x.n}x de <b>${num(x.parcela)}</b>`]),
+            ...(en && !en.invalida ? [[`Entrada de ${brl(en.entrada)} no PIX`, `+ ${en.n}x de <b>${num(en.parcela)}</b>`]] : []),
+            ...(px ? [['À vista no PIX', `<b>${brl(px.total)}</b>`]] : [])];
+          return rows.length ? `<div class="cond">${rows.map(r => `<div><span>${r[0]}</span><span>${r[1]}</span></div>`).join('')}</div>` : ''; })()}`; })()}</div>`;
     }).join('');
     return `<div class="ic">
       <div class="fotos" data-f="${i}">${nOp > 1 ? `<span class="olab">OPÇÃO ${i + 1}</span>` : ''}
