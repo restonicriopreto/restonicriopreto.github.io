@@ -51,8 +51,18 @@ function calcLinha(opcao, linha, arquiteto) {
   return {
     colchao: c18, base: b18, extras: ex.map(e => ({ nome: e.nome, valor: e.v18 })), total, de: de > total ? de : null,
     x18: Math.floor(total / 18), p10, x10: Math.floor(p10 / 10), pix, gaveta,
-    faixas: FAIXAS.map(x => { const t = x.f === 1 ? total : parte(x.f); return { ...x, total: t, parcela: Math.floor(t / x.n) }; })
+    faixas: FAIXAS.map(x => { const t = x.f === 1 ? total : parte(x.f); return { ...x, total: t, parcela: Math.floor(t / x.n) }; }),
+    // valor de cada peça na forma de pagamento (para o "Separado")
+    pecas: f => ({ colchao: ajuste(c18, f, rc), base: ajuste(b18, f, r0), extras: ex.map(e => ({ nome: e.nome, valor: ajuste(e.v18, f, e.r) })) })
   };
+}
+// forma principal (a primeira marcada) e o rótulo dela, para mostrar o "Separado"
+function formaPrincipal(faixas) { return FAIXAS.find(x => (faixas || FX_PADRAO).includes(x.k)) || FAIXAS[0]; }
+function rotForma(x) { return x.k === 'pix' ? 'no PIX' : 'em ' + x.n + 'x'; }
+// "Rio Preto", "RP", "SJRP", "S. J. do Rio Preto" viram o nome oficial
+function normCidade(c) {
+  const t = String(c || '').trim();
+  return /^(s\.?\s*j\.?\s*(do\s*)?r\.?\s*p\.?|s\.?\s*j\.?\s*(do\s*)?rio\s*preto|sjrp|rp|(s(ã|a)o\s*jos(é|e)\s*(do\s*)?)?rio\s*preto)$/i.test(t) ? 'São José do Rio Preto' : t;
 }
 
 const brl = v => (v == null || isNaN(v)) ? '' : 'R$ ' + Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 0 });

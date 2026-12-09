@@ -355,6 +355,7 @@ function desenharOrc() {
   liga('#cNome', 'cliente_nome'); liga('#cTel', 'telefone'); liga('#cCid', 'cidade'); liga('#cCham', 'chamar_de'); liga('#cCom', 'comentarios'); liga('#cVal', 'validade');
   $('#cNome').onblur = () => { if (!o.chamar_de && o.cliente_nome) { o.chamar_de = o.cliente_nome.trim().split(' ')[0]; $('#cCham').value = o.chamar_de; } };
   $('#cTel').onblur = buscarCliente;
+  $('#cCid').onblur = () => { o.cidade = normCidade(o.cidade); $('#cCid').value = o.cidade; atualizaContato(); };
   $$('#cInt .chip').forEach(c => c.onclick = () => { o.interesse = c.dataset.v; $$('#cInt .chip').forEach(x => x.classList.toggle('on', x === c)); });
   $$('#cPad .chip').forEach(c => c.onclick = () => { o.padrao = c.dataset.v; $$('#cPad .chip').forEach(x => x.classList.toggle('on', x === c)); });
   $('#tArq').onclick = () => { o.arquiteto = !o.arquiteto; $('#tArq').classList.toggle('on', o.arquiteto); desenharOpcoes(); };
@@ -518,7 +519,7 @@ function desenharOpcoes() {
           </div>
           <div class="xtras">${ext.map((x, k) => { const xp = produto(x.produto_id); return `<span class="xtra">+ ${esc(x.nome)}${xp && xp.tecs.length ? ' ' + selTecido(xp, x.medida, x.tecido, `data-xtec="${k}"`) : ''} <b>${brl(x.preco_18x)}</b><button class="x" data-xrm="${k}" title="Tirar">×</button></span>`; }).join('')}
             <select class="in peq" data-xadd title="Somar outro item a este conjunto (cabeceira, cama elétrica, puff…)"><option value="">+ item no conjunto</option>${gCand.map(g => `<optgroup label="${esc(g)}">${cand.filter(x => gDe(x) === g).map(x => `<option value="${x.id}">${esc(x.nome)}</option>`).join('')}</optgroup>`).join('')}</select></div>
-          ${(l.base_id || ext.length) && l.separado ? `<div class="sep">${ehColchao ? 'Colchão' : esc(op.produto_nome)}: <b>${brl(c.colchao)}</b>${l.base_id ? ` · ${esc(l.base_nome)}: <b>${brl(c.base)}</b>` : ''}${c.extras.map(e => ` · ${esc(e.nome)}: <b>${brl(e.valor)}</b>`).join('')}</div>` : ''}
+          ${(l.base_id || ext.length) && l.separado ? (() => { const fp = formaPrincipal(E.faixas), pp = c.pecas(fp.f); return `<div class="sep">${ehColchao ? 'Colchão' : esc(op.produto_nome)}: <b>${brl(pp.colchao)}</b>${l.base_id ? ` · ${esc(l.base_nome)}: <b>${brl(pp.base)}</b>` : ''}${pp.extras.map(e => ` · ${esc(e.nome)}: <b>${brl(e.valor)}</b>`).join('')} <span class="small muted">(${rotForma(fp)})</span></div>`; })() : ''}
           <div class="prices">
             ${c.de ? `<div class="p de"><small>"De"</small><b>${brl(c.de)}</b></div>` : ''}
             ${c.faixas.map(x => { const off = (E.faixas || FX_PADRAO).includes(x.k) ? '' : ' off';
@@ -594,7 +595,8 @@ function textoOpcoes(o) {
       const en = calcEntrada(c, o.entrada);
       const preco = `${c.de ? `De ${num(c.de)} ${sel[0]?.k === '18x' ? 'por ' : '· '}` : ''}${partes.join(' · ')}${en && !en.invalida ? ` · ou entrada de ${num(en.entrada)} + 18x de ${num(en.parcela)}` : ''}`;
       const pecas = [l.base_nome, ...(l.extras || []).map(x => x.nome)].filter(Boolean);
-      const sep = pecas.length && l.separado ? `\n(${[`${p?.tipo === 'colchao' ? 'colchão' : minus(op.produto_nome)} ${num(c.colchao)}`, l.base_nome ? `${minus(l.base_nome)} ${num(c.base)}` : '', ...c.extras.map(e => `${minus(e.nome)} ${num(e.valor)}`)].filter(Boolean).join(' + ')})` : '';
+      const fp = formaPrincipal(o.faixas), pp = c.pecas(fp.f);
+      const sep = pecas.length && l.separado ? `\n(${[`${p?.tipo === 'colchao' ? 'colchão' : minus(op.produto_nome)} ${num(pp.colchao)}`, l.base_nome ? `${minus(l.base_nome)} ${num(pp.base)}` : '', ...pp.extras.map(e => `${minus(e.nome)} ${num(e.valor)}`)].filter(Boolean).join(' + ')} ${rotForma(fp)})` : '';
       const base = pecas.length ? '+ ' + pecas.map(minus).join(' + ') : (p?.tipo === 'colchao' ? 'só o colchão' : '');
       return { base, preco, sep };
     });
@@ -626,6 +628,9 @@ async function salvarOrc(acao) {
   if (!o.opcoes.length) return toast('Adicione pelo menos uma opção', true);
   if (o.opcoes.some(op => !op.medida)) return toast('Escolha a medida de todas as opções', true);
   garantirFavorita();
+  if (window.__salvandoOrc) return; // evita gravar duas vezes com clique duplo
+  window.__salvandoOrc = true; $$('#bEnviar,#bSalvar,#bImp').forEach(b => b.disabled = true);
+  o.cidade = normCidade(o.cidade);
   const janela = acao !== 'salvar' ? window.open('', '_blank') : null; // abre já (evita bloqueio de pop-up)
   try {
     // cliente
@@ -671,6 +676,7 @@ async function salvarOrc(acao) {
     if (location.hash !== '#orc/' + o.id) history.replaceState(null, '', '#orc/' + o.id);
     telaOrcamento(o.id);
   } catch (e) { if (janela) janela.close(); falhou(e); }
+  finally { window.__salvandoOrc = false; $$('#bEnviar,#bSalvar,#bImp').forEach(b => b.disabled = false); }
 }
 
 // ================= OPORTUNIDADES =================
