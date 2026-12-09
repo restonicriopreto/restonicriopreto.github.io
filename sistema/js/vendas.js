@@ -24,17 +24,17 @@ function itensDoOrcamento(o) {
     op.linhas.forEach((l, j) => {
       const c = calcLinha(op, l, o.arquiteto);
       const grupo = `Opção ${i + 1}${op.linhas.length > 1 ? '.' + (j + 1) : ''}`;
-      const fav = !!l.favorita;
-      its.push({ grupo, fav, produto_id: op.produto_id, descricao: op.produto_nome, tipo: p?.tipo || 'colchao', medida: op.medida, tecido: op.tecido || '', obs: p?.tipo === 'colchao' ? '' : (l.tecido || ''), qtd: 1, tabela: c.colchao });
-      if (l.base_id) { const b = produto(l.base_id); its.push({ grupo, fav, produto_id: l.base_id, descricao: l.base_nome, tipo: b?.tipo || 'base', medida: medidaBase(b, op.medida), tecido: b?.tecs.length ? (l.tecido || '') : '', obs: b?.tecs.length ? '' : (l.tecido || ''), qtd: 1, tabela: c.base }); }
-      (l.extras || []).forEach((x, k) => { const xp = produto(x.produto_id); its.push({ grupo, fav, produto_id: x.produto_id, descricao: x.nome, tipo: xp?.tipo || 'acessorio', medida: x.medida, tecido: x.tecido || '', obs: '', qtd: 1, tabela: c.extras[k]?.valor || x.preco_18x }); });
+      const fav = !!l.favorita, q = Math.max(1, Number(op.qtd) || 1);
+      its.push({ grupo, fav, produto_id: op.produto_id, descricao: op.produto_nome, tipo: p?.tipo || 'colchao', medida: op.medida, tecido: op.tecido || '', obs: p?.tipo === 'colchao' ? '' : (l.tecido || ''), qtd: q, tabela: c.colchao / q });
+      if (l.base_id) { const b = produto(l.base_id); its.push({ grupo, fav, produto_id: l.base_id, descricao: l.base_nome, tipo: b?.tipo || 'base', medida: medidaBase(b, op.medida), tecido: b?.tecs.length ? (l.tecido || '') : '', obs: b?.tecs.length ? '' : (l.tecido || ''), qtd: q, tabela: c.base / q }); }
+      (l.extras || []).forEach((x, k) => { const xp = produto(x.produto_id); its.push({ grupo, fav, produto_id: x.produto_id, descricao: x.nome, tipo: xp?.tipo || 'acessorio', medida: x.medida, tecido: x.tecido || '', obs: '', qtd: q, tabela: (c.extras[k]?.valor || x.preco_18x * q) / q }); });
     });
   });
   // mesma peça em duas opções (ex.: o colchão nas linhas de base) aparece uma vez só
   const vistos = {}, unicos = [];
   its.forEach(x => { const k = [x.grupo.split('.')[0], x.produto_id, x.medida, x.tecido].join('|'); if (vistos[k]) { if (x.fav) vistos[k].fav = true; return; } vistos[k] = x; unicos.push(x); });
   return unicos
-    .map((x, n) => ({ ...x, ordem: n, sel: x.fav, manual: false, origem: 'pedido', data_pedido: hojeISO(), valor: x.tabela }));
+    .map((x, n) => ({ ...x, ordem: n, sel: x.fav, manual: false, origem: 'pedido', data_pedido: hojeISO(), valor: x.tabela * x.qtd }));
 }
 
 async function saldosEstoque(ids) {
@@ -69,7 +69,8 @@ async function fecharVenda(o) {
   const recalc = () => {
     if (V.totalFixo) return;
     const E = Number(V.entrada) || 0;
-    if (!E) return its.forEach(x => { if (!x.manual) x.valor = arred(x.tabela * fatorForma(V.forma, V.parcelas, V.debito), x.tabela) * x.qtd; });
+    const fx = V.gaveta && V.forma === 'pix' ? 0.85 : fatorForma(V.forma, V.parcelas, V.debito);
+    if (!E) return its.forEach(x => { if (!x.manual) x.valor = arred(x.tabela * x.qtd * fx, x.tabela); });
     // entrada: vale com o desconto do PIX; o resto segue a forma escolhida. Divide o total entre os itens pelo peso da tabela
     const sel = its.filter(x => x.sel), T = sel.reduce((s, x) => s + x.tabela * x.qtd, 0);
     if (!T) return;
@@ -79,17 +80,19 @@ async function fecharVenda(o) {
   };
   // opções que foram para o cliente no orçamento
   const sugestoes = () => {
-    const s = (o.faixas || FX_PADRAO).map(k => { const f = FAIXAS.find(x => x.k === k); return { k, rot: k === 'pix' ? 'PIX' : f.n + 'x', forma: k === 'pix' ? 'pix' : 'cartao', parcelas: k === 'pix' ? 1 : f.n, entrada: 0 }; });
+    const s = (o.faixas || FX_PADRAO).filter(k => k !== 'pix').map(k => { const f = FAIXAS.find(x => x.k === k); return { k, rot: f.n + 'x', forma: 'cartao', parcelas: f.n, entrada: 0 }; });
     if (o.entrada) { const n = Number(o.entrada_parcelas) || 18; s.push({ k: 'ent', rot: 'Entrada ' + brl(o.entrada) + ' + ' + n + 'x', forma: 'cartao', parcelas: n, entrada: Number(o.entrada) }); }
+    if ((o.faixas || FX_PADRAO).includes('pix')) s.push({ k: 'pix', rot: 'PIX', forma: 'pix', parcelas: 1, entrada: 0 });
+    s.push({ k: 'gaveta', rot: 'PIX gaveta −15%', forma: 'pix', parcelas: 1, entrada: 0, gaveta: true });
     return s;
   };
   // texto claro da condição escolhida
   const descPag = () => {
     const E = Number(V.entrada) || 0, tot = total(), rest = tot - E, n = Math.max(1, V.parcelas || 1);
-    const f = V.forma === 'pix' ? 'no PIX' : V.forma === 'dinheiro' ? 'em dinheiro' : V.forma === 'cartao' ? (V.debito || n <= 1 ? 'no cartão à vista' : `em <b>${n}x de ${brl(Math.floor(rest / n))}</b> no cartão`) : `a prazo em <b>${n}x de ${brl(rest / n)}</b>`;
+    const f = V.forma === 'pix' ? (V.gaveta ? 'no PIX (gaveta −15%)' : 'no PIX') : V.forma === 'dinheiro' ? 'em dinheiro' : V.forma === 'cartao' ? (V.debito || n <= 1 ? 'no cartão à vista' : `em <b>${n}x de ${brl(Math.floor(rest / n))}</b> no cartão`) : `a prazo em <b>${n}x de ${brl(rest / n)}</b>`;
     return (E ? `Entrada <b>${brl(E)}</b> ${V.entrada_forma === 'dinheiro' ? 'em dinheiro' : 'no PIX'} + restante ${brl(rest)} ${f}` : `<b>${brl(tot)}</b> ${f}`) + `<div class="small muted" style="margin-top:2px">Total da venda: ${brl(tot)}</div>`;
   };
-  const aplicarSug = g => { Object.assign(V, { forma: g.forma, parcelas: g.parcelas, entrada: g.entrada, entrada_forma: 'pix', debito: false, sug: g.k, outro: false, totalFixo: null }); V.taxa_pct = V.forma === 'cartao' ? taxaAuto() : 0; its.forEach(x => x.manual = false); recalc(); };
+  const aplicarSug = g => { Object.assign(V, { forma: g.forma, parcelas: g.parcelas, entrada: g.entrada, entrada_forma: 'pix', debito: false, sug: g.k, outro: false, totalFixo: null, gaveta: !!g.gaveta }); V.taxa_pct = V.forma === 'cartao' ? taxaAuto() : 0; its.forEach(x => x.manual = false); recalc(); };
   const total = () => its.filter(x => x.sel).reduce((s, x) => s + Number(x.valor || 0), 0);
   const chave = x => [x.produto_id, x.medida, x.tecido || ''].join('|');
 
@@ -179,7 +182,7 @@ async function fecharVenda(o) {
     $$('.vit', m).forEach(el => {
       const x = its[Number(el.dataset.n)];
       $('[data-sel]', el).onchange = e => { x.sel = e.target.checked; mexeu = true; recalc(); desenhar(); };
-      $('[data-qtd]', el).onchange = e => { const q = Math.max(1, parseInt(e.target.value) || 1); if (!x.manual) x.valor = arred(x.tabela * fatorForma(V.forma, V.parcelas, V.debito), x.tabela) * q; else x.valor = x.valor / x.qtd * q; x.qtd = q; mexeu = true; desenhar(); };
+      $('[data-qtd]', el).onchange = e => { const q = Math.max(1, parseInt(e.target.value) || 1); if (!x.manual) x.valor = arred(x.tabela * q * (V.gaveta && V.forma === 'pix' ? 0.85 : fatorForma(V.forma, V.parcelas, V.debito)), x.tabela); else x.valor = x.valor / x.qtd * q; x.qtd = q; mexeu = true; desenhar(); };
       $('[data-val]', el).onchange = e => { const v = Number(String(e.target.value).replace(/\./g, '').replace(',', '.')); if (!isNaN(v)) { x.valor = v; x.manual = true; } mexeu = true; desenhar(); };
       $$('[data-o]', el).forEach(s => s.onclick = () => { x.origem = s.dataset.o; mexeu = true; desenhar(); });
       const dp = $('[data-dped]', el); if (dp) dp.onchange = e => { x.data_pedido = e.target.value; mexeu = true; };
@@ -189,7 +192,7 @@ async function fecharVenda(o) {
     $$('[data-v="parcelas"],[data-v="taxa_pct"],[data-v="intervalo_dias"]', m).forEach(i => i.onchange = () => { if (i.dataset.v === 'parcelas' && V.forma === 'cartao') { if (V.parcelas > 1) V.debito = false; V.taxa_pct = taxaAuto(); } recalc(); desenhar(); });
     $$('#vBand .chip', m).forEach(ch => ch.onclick = () => { V.bandeira = ch.dataset.b; V.taxa_pct = taxaAuto(); mexeu = true; desenhar(); });
     const vdb = $('#vDeb', m); if (vdb) vdb.onchange = () => { V.debito = vdb.checked; if (V.debito) { V._parcAntes = V.parcelas; V.parcelas = 1; } else V.parcelas = V._parcAntes || V.parcelas; V.taxa_pct = taxaAuto(); mexeu = true; recalc(); desenhar(); };
-    $$('#vForma .chip', m).forEach(c => c.onclick = () => { V.forma = c.dataset.f; V.taxa_pct = V.forma === 'cartao' ? taxaAuto() : 0; if (V.forma === 'pix' || V.forma === 'dinheiro') V.parcelas = 1; mexeu = true; recalc(); desenhar(); });
+    $$('#vForma .chip', m).forEach(c => c.onclick = () => { V.forma = c.dataset.f; V.gaveta = false; V.taxa_pct = V.forma === 'cartao' ? taxaAuto() : 0; if (V.forma === 'pix' || V.forma === 'dinheiro') V.parcelas = 1; mexeu = true; recalc(); desenhar(); });
     $$('#vSug .chip', m).forEach(c => c.onclick = () => { mexeu = true; if (c.dataset.g === 'outro') { V.outro = true; V.sug = ''; } else aplicarSug(sugestoes().find(g => g.k === c.dataset.g)); desenhar(); });
     const vo = $('#vOutro', m); if (vo) vo.onchange = () => { const T = numBR(vo.value), sel = its.filter(x => x.sel), base = sel.reduce((s, x) => s + x.tabela * x.qtd, 0); mexeu = true;
       if (!T || !base) { V.totalFixo = null; its.forEach(x => x.manual = false); recalc(); return desenhar(); }
@@ -206,7 +209,9 @@ async function fecharVenda(o) {
   const confirmar = async () => {
     const sel = its.filter(x => x.sel);
     if (!sel.length) return toast('Marque pelo menos um item', true);
-    if (!V.cliente_nome.trim()) return toast('Falta o nome do cliente', true);
+    const falta = [['cliente_nome', 'nome completo'], ['cpf', 'CPF'], ['telefone', 'telefone'], ['endereco', 'endereço'], ['numero_end', 'nº'], ['bairro', 'bairro'], ['cidade', 'cidade'], ['cep', 'CEP']]
+      .filter(([k]) => !String(V[k] || '').trim() || (k === 'cpf' && ![11, 14].includes(soDigitos(V.cpf).length)) || (k === 'cep' && soDigitos(V.cep).length !== 8));
+    if (falta.length) { $$('[data-v]', m).forEach(i => i.style.borderColor = falta.some(([k]) => k === i.dataset.v) ? '#c0392b' : ''); return toast('Complete os dados do cliente: ' + falta.map(x => x[1]).join(', '), true); }
     if (V.comissao && !V.arquiteto_nome.trim()) return toast('Falta o nome do arquiteto da comissão', true);
     if ((V.forma === 'cartao' || V.forma === 'a_prazo') && !(V.parcelas >= 1)) return toast('Informe o número de parcelas', true);
     if (sel.some(x => x.origem === 'estoque' && !((saldos[chave(x)]?.saldo || 0) >= x.qtd)) && !confirm('Algum item marcado "Usar do estoque" não tem saldo suficiente no sistema. Confirmar mesmo assim?')) return;

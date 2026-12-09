@@ -36,15 +36,18 @@ function calcLinha(opcao, linha, arquiteto) {
   const ac = arquiteto ? 1.11 : 1;
   // colchão/acessório terminam em 9; base/cama (preço terminado em 0) arredonda pra 0
   const rc = Number(opcao.preco_18x) % 10 === 0 ? r0 : r9;
-  const c18 = arquiteto ? ajuste(Number(opcao.preco_18x), ac, rc) : Number(opcao.preco_18x || 0);
-  const cDe = arquiteto ? ajuste(Number(opcao.preco_de || opcao.preco_18x), ac, rc) : Number(opcao.preco_de || opcao.preco_18x || 0);
-  const b18 = !temBase ? 0 : (arquiteto ? ajuste(Number(linha.preco_base_18x), ac, r0) : Number(linha.preco_base_18x || 0));
-  const bDe = !temBase ? 0 : (arquiteto ? ajuste(Number(linha.preco_base_de || linha.preco_base_18x), ac, r0) : Number(linha.preco_base_de || linha.preco_base_18x || 0));
+  let c18 = arquiteto ? ajuste(Number(opcao.preco_18x), ac, rc) : Number(opcao.preco_18x || 0);
+  let cDe = arquiteto ? ajuste(Number(opcao.preco_de || opcao.preco_18x), ac, rc) : Number(opcao.preco_de || opcao.preco_18x || 0);
+  let b18 = !temBase ? 0 : (arquiteto ? ajuste(Number(linha.preco_base_18x), ac, r0) : Number(linha.preco_base_18x || 0));
+  let bDe = !temBase ? 0 : (arquiteto ? ajuste(Number(linha.preco_base_de || linha.preco_base_18x), ac, r0) : Number(linha.preco_base_de || linha.preco_base_18x || 0));
   // itens extras do conjunto (cabeceira, cama elétrica…): cada um arredonda pelo próprio final (0 ou 9)
   const ex = ((linha && linha.extras) || []).map(x => {
     const v = Number(x.preco_18x || 0), vd = Number(x.preco_de || x.preco_18x || 0), r = v % 10 === 0 ? r0 : r9;
     return { nome: x.nome, r, v18: arquiteto ? ajuste(v, ac, r) : v, vDe: arquiteto ? ajuste(vd, ac, r) : vd };
   });
+  // quantidade da opção (ex.: 3 solteiros): multiplica o conjunto todo
+  const q = Math.max(1, Number(opcao.qtd) || 1);
+  if (q > 1) { c18 *= q; cDe *= q; b18 *= q; bDe *= q; ex.forEach(e => { e.v18 *= q; e.vDe *= q; }); }
   const soma = k => ex.reduce((s, e) => s + e[k], 0);
   const total = c18 + b18 + soma('v18');
   const de = cDe + bDe + soma('vDe');
