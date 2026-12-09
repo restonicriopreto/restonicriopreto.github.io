@@ -175,6 +175,11 @@
         'Marque os itens que chegaram, confira a data e toque em <b>Marcar chegada dos marcados</b>.',
         'Item de venda fica "Chegou" na venda; item de estoque entra no saldo da loja.',
         'Pedido pago na retirada (sem nota): ao confirmar a chegada, a conta do fornecedor é criada com vencimento no dia.'] },
+      { p: 'Como compro travesseiro e pillow top (caixa)?', r: [
+        'No pedido de estoque, o travesseiro já entra na menor caixa. Em <b>Compra</b> você troca a caixa (ex.: Caixa com 12) e em <b>Caixas</b> diz quantas.',
+        'A quantidade de peças e o custo saem multiplicados, e o e-mail para a fábrica vai com o código da caixa.',
+        'Na nota e no espelho vem o valor da caixa: o sistema divide pelas peças, e cada travesseiro entra no estoque com o seu custo.',
+        'As caixas e códigos de cada produto ficam na ficha do produto (Estoque → ficha do produto).'] },
       { p: 'Chegou a nota do fornecedor. Como dou entrada?', r: [
         'Em <b>Compras</b>, toque em <b>📄 Entrada de nota</b> e escolha o arquivo <b>XML</b> da nota (vem por e-mail).',
         'O sistema acha o pedido pelo nº da fábrica que vem na nota e reconhece os produtos pelo código. Confira cada linha.',

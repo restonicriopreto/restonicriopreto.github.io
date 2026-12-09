@@ -14,6 +14,9 @@ async function carregarCustos(forcar) {
   return S.custos;
 }
 const custoDe = (pid, med) => (S.custos || {})[pid + '|' + med] || null;
+// caixas de compra (travesseiros, pillow tops): a fábrica vende por caixa; qtd = peças na caixa
+const caixasDe = (pid, med) => (produto(pid)?.caixas || []).filter(c => !c.medida || c.medida === med).sort((a, b) => a.qtd - b.qtd);
+const txtCaixa = i => i.caixa ? `${i.qtd / i.caixa.qtd} cx de ${i.caixa.qtd}` : '';
 const fornecedorDe = (pid, med) => custoDe(pid, med)?.faturador || produto(pid)?.fornecedor || 'Sem fornecedor';
 // custo da tabela = custo cheio; com LR, a nota da fábrica é 75% e a LR Móveis 25%
 const notaDe = x => x.espelho_lr ? Math.round(x.custo * 0.75 * 100) / 100 : x.custo;
@@ -111,7 +114,7 @@ async function novaCompra(forn, vendaItens) {
   await carregarCustos();
   const fornecedores = [...new Set([...FABRICA, ...Object.values(S.custos).map(c => c.faturador)])].sort();
   const C = { fornecedor: forn || 'Orbhes', numero_pedido: '', verificador: '', lr_split: true, data: hojeISO(), pagamento: pagtoPadrao(forn || 'Orbhes'), obs: '' };
-  const its = vendaItens.map(i => { const c = custoDe(i.produto_id, i.medida); return { venda_item_id: i.id, venda: i.vendas, produto_id: i.produto_id, descricao: i.descricao, medida: i.medida, tecido: i.tecido || '', qtd: i.qtd, custo: c ? Number(c.custo_tabela) : 0, espelho_lr: !!c?.espelho_lr }; });
+  const its = vendaItens.map(i => { const c = custoDe(i.produto_id, i.medida); return { venda_item_id: i.id, venda: i.vendas, produto_id: i.produto_id, descricao: i.descricao, medida: i.medida, tecido: i.tecido || '', qtd: i.qtd, caixa: null, custo: c ? Number(c.custo_tabela) : 0, espelho_lr: !!c?.espelho_lr }; });
   let parc = [];
   const prev = () => FABRICA.includes(C.fornecedor) ? previsaoFabrica(C.data) : { de: '', ate: '' };
   let P = prev();
@@ -137,8 +140,9 @@ async function novaCompra(forn, vendaItens) {
       <div class="vcols"><div>
        <div class="card"><h3>Itens</h3>
         ${its.length ? its.map((x, n) => `<div class="vit" data-n="${n}"><div class="row">
-          <div class="sp"><b>${esc(x.descricao)}</b> ${x.espelho_lr ? '<span class="vtag c" title="Nota = 75%; 25% vai para a LR Móveis">+ LR 25%</span>' : ''}<div class="small muted">${esc(medidaTxt(x.medida) || 'tamanho único')}${x.tecido ? ' · ' + esc(x.tecido) : ''}${x.venda ? ` · venda nº ${x.venda.numero} (${esc(x.venda.cliente_nome)})` : ' · para estoque'}</div></div>
-          <div><div class="small muted" style="text-align:center">Qtd</div><input class="in" data-qtd value="${x.qtd}" inputmode="numeric" style="width:52px;text-align:center" title="Quantidade"></div>
+          <div class="sp"><b>${esc(x.descricao)}</b>${x.caixa ? ` <span class="small muted">cód. ${esc(fmtCod(x.caixa.codigo))}</span>` : ''} ${x.espelho_lr ? '<span class="vtag c" title="Nota = 75%; 25% vai para a LR Móveis">+ LR 25%</span>' : ''}<div class="small muted">${esc(medidaTxt(x.medida) || 'tamanho único')}${x.tecido ? ' · ' + esc(x.tecido) : ''}${x.venda ? ` · venda nº ${x.venda.numero} (${esc(x.venda.cliente_nome)})` : ' · para estoque'}</div></div>
+          ${caixasDe(x.produto_id, x.medida).length ? `<div><div class="small muted">Compra</div><select class="in" data-cx style="width:auto"><option value="">Avulso</option>${caixasDe(x.produto_id, x.medida).map(c => `<option value="${c.qtd}" ${x.caixa?.qtd === c.qtd ? 'selected' : ''}>Caixa com ${c.qtd}</option>`).join('')}</select></div>` : ''}
+          <div><div class="small muted" style="text-align:center">${x.caixa ? 'Caixas' : 'Qtd'}</div><input class="in" data-qtd value="${x.caixa ? x.qtd / x.caixa.qtd : x.qtd}" inputmode="numeric" style="width:52px;text-align:center" title="${x.caixa ? 'Quantas caixas' : 'Quantidade'}">${x.caixa ? `<div class="small muted" style="text-align:center">${x.qtd} un.</div>` : ''}</div>
           <div><div class="small muted" style="text-align:right">Custo unitário</div><input class="in" data-cn value="${x.custo.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}" inputmode="decimal" style="width:110px;text-align:right" title="Custo cheio (tabela) de 1 unidade. Com LR: nota = 75%, LR = 25%">${x.qtd > 1 ? `<div class="small muted" style="text-align:right">total ${brl2(x.custo * x.qtd)}</div>` : ''}</div>
           ${x.venda ? '' : '<button class="x" data-del title="Tirar">×</button>'}</div></div>`).join('') : '<p class="muted small">Nenhum item ainda.</p>'}
         <div class="row" style="margin-top:8px;flex-wrap:wrap"><input class="in" id="cpProd" list="cpLista" placeholder="Adicionar produto para estoque…" style="flex:1;min-width:220px"><datalist id="cpLista">${prodOpts}</datalist>
@@ -171,7 +175,8 @@ async function novaCompra(forn, vendaItens) {
        </div></div></div></div>`;
     $('[data-x]', m).onclick = m.__fechar;
     $$('.vit', m).forEach(el => { const x = its[Number(el.dataset.n)];
-      $('[data-qtd]', el).onchange = e => { x.qtd = Math.max(1, parseInt(e.target.value) || 1); mexeu = true; desenhar(); };
+      $('[data-qtd]', el).onchange = e => { x.qtd = Math.max(1, parseInt(e.target.value) || 1) * (x.caixa ? x.caixa.qtd : 1); mexeu = true; desenhar(); };
+      const sc = $('[data-cx]', el); if (sc) sc.onchange = () => { const n = x.caixa ? x.qtd / x.caixa.qtd : x.qtd; x.caixa = caixasDe(x.produto_id, x.medida).find(c => c.qtd === Number(sc.value)) || null; x.qtd = x.caixa ? Math.max(1, Math.round(n)) * x.caixa.qtd : 1; mexeu = true; desenhar(); };
       $('[data-cn]', el).onchange = e => { x.custo = numBR(e.target.value); mexeu = true; desenhar(); };
       const d = $('[data-del]', el); if (d) d.onclick = () => { its.splice(Number(el.dataset.n), 1); desenhar(); }; });
     const selProd = () => S.produtos.find(p => (p.nome_lista || p.nome) === $('#cpProd', m).value);
@@ -181,7 +186,8 @@ async function novaCompra(forn, vendaItens) {
       $('#cpMed', m).style.display = meds.length > 1 || (meds.length === 1 && meds[0] !== 'Único') ? '' : 'none'; };
     $('#cpAdd', m).onclick = () => { const p = selProd(); if (!p) return toast('Escolha um produto da lista', true);
       const md = $('#cpMed', m).value || 'Único', c = custoDe(p.id, md);
-      its.push({ produto_id: p.id, descricao: p.nome_lista || p.nome, medida: md, tecido: '', qtd: 1, custo: c ? Number(c.custo_tabela) : 0, espelho_lr: !!c?.espelho_lr }); mexeu = true; desenhar(); };
+      const cx = caixasDe(p.id, md)[0] || null; // para estoque já vem na menor caixa
+      its.push({ produto_id: p.id, descricao: p.nome_lista || p.nome, medida: md, tecido: '', qtd: cx ? cx.qtd : 1, caixa: cx, custo: c ? Number(c.custo_tabela) : 0, espelho_lr: !!c?.espelho_lr }); mexeu = true; desenhar(); };
     $('#cpForn', m).onchange = e => { C.fornecedor = e.target.value; C.pagamento = pagtoPadrao(C.fornecedor); P = prev(); montarParc(); desenhar(); };
     $$('[data-c]', m).forEach(i => i.onchange = () => { C[i.dataset.c] = i.value; mexeu = true; if (i.dataset.c === 'data') { P = prev(); montarParc(); desenhar(); } });
     $('#cpPde', m).onchange = e => P.de = e.target.value; $('#cpPate', m).onchange = e => P.ate = e.target.value;
@@ -197,7 +203,7 @@ async function novaCompra(forn, vendaItens) {
     const fab = FABRICA.includes(C.fornecedor);
     let ref = [...new Set(its.filter(x => x.venda).map(x => String(x.venda.numero).padStart(4, '0')))].join('/');
     if (!ref && fab) { const r = await sb.rpc('proximo_pedido_estoque'); if (r.error) { $('#cpOk', m).disabled = false; return falhou(r.error); } ref = r.data; }
-    const itensEnv = its.map(x => ({ ...x, venda: undefined, espelho_lr: lrDe(x) }));
+    const itensEnv = its.map(x => ({ ...x, venda: undefined, espelho_lr: lrDe(x), caixa: x.caixa ? { qtd: x.caixa.qtd, codigo: x.caixa.codigo } : null }));
     const { data, error } = await sb.rpc('salvar_compra', { c: { ...C, previsao_chegada: P.de || '', previsao_ate: P.ate || '', status: fab ? 'enviado' : 'confirmado', ref_loja: ref }, itens: itensEnv, parcelas: parc });
     if (error) { $('#cpOk', m).disabled = false; return falhou(error); }
     m.remove(); toast('Pedido registrado ✔');
@@ -216,7 +222,7 @@ async function telaCompra(id) {
    <div class="cols"><div class="colL">
     <div class="card"><h3>Itens</h3>
      <table class="t" style="box-shadow:none"><tr><th></th><th>Item</th><th>Destino</th><th style="text-align:right">Nota</th><th style="text-align:right">Custo real</th><th></th></tr>
-     ${its.map(i => `<tr><td>${i.chegou_em ? '' : `<input type="checkbox" data-ch="${i.id}" checked>`}</td><td><b>${esc(i.descricao)}</b> ${i.qtd > 1 ? '× ' + i.qtd : ''}<div class="small muted">${esc(medidaTxt(i.medida) || '')}${i.tecido ? ' · ' + esc(i.tecido) : ''}</div></td>
+     ${its.map(i => `<tr><td>${i.chegou_em ? '' : `<input type="checkbox" data-ch="${i.id}" checked>`}</td><td><b>${esc(i.descricao)}</b> ${i.qtd > 1 ? '× ' + i.qtd : ''}${i.caixa ? ` <span class="small muted">(${txtCaixa(i)})</span>` : ''}<div class="small muted">${esc(medidaTxt(i.medida) || '')}${i.tecido ? ' · ' + esc(i.tecido) : ''}</div></td>
        <td>${i.venda_itens ? `<a href="#venda/${i.venda_itens.venda_id}">Venda nº ${i.venda_itens.vendas?.numero}</a> · ${esc(i.venda_itens.vendas?.cliente_nome || '')}` : 'Estoque da loja'}</td>
        <td style="text-align:right">${brl2(i.custo_nota * i.qtd)}</td><td style="text-align:right">${brl2(i.custo_real * i.qtd)}</td>
        <td>${i.chegou_em ? `<span class="vtag v">Chegou ${fmtDataCurta(i.chegou_em)}</span>` : '<span class="vtag a">A chegar</span>'}</td></tr>`).join('')}</table>
@@ -428,7 +434,7 @@ function urlEmailPedido(c, its) {
   // no e-mail vai o valor cheio (100%); a fábrica divide 75/25 com a LR
   const cheio = x => Number(x.custo_real || x.custo_nota || 0);
   const tot = its.reduce((s, x) => s + cheio(x) * x.qtd, 0), lr = its.some(x => x.espelho_lr);
-  const linhas = its.map(x => `- ${fmtCod(custoDe(x.produto_id, x.medida)?.codigo_fornecedor)} · ${x.descricao}${x.medida && x.medida !== 'Único' ? ' · ' + medidaTxt(x.medida) : ''}${x.tecido ? ' · ' + x.tecido : ''} · ${x.qtd} un. · ${brl2(cheio(x))}${x.qtd > 1 ? ' cada' : ''}`).join('\n');
+  const linhas = its.map(x => `- ${fmtCod(x.caixa ? x.caixa.codigo : custoDe(x.produto_id, x.medida)?.codigo_fornecedor)} · ${x.descricao}${x.medida && x.medida !== 'Único' ? ' · ' + medidaTxt(x.medida) : ''}${x.tecido ? ' · ' + x.tecido : ''} · ${x.caixa ? `${x.qtd / x.caixa.qtd} caixa(s) com ${x.caixa.qtd} (${x.qtd} un.)` : x.qtd + ' un.'} · ${brl2(cheio(x))}${x.qtd > 1 ? ' cada un.' : ''}`).join('\n');
   const corpo = `Olá Eliseu, tudo bem?\n\nSegue o pedido nº ${c.ref_loja || ''} da Restonic Rio Preto.\n\nPagamento: ${c.pagamento === 'antecipado' ? 'ANTECIPADO' : 'A PRAZO'}\nPedido 75/25 (com LR): ${lr ? 'SIM' : 'NÃO'}\n\nItens:\n${linhas}\n\nTotal: ${brl2(tot)}${c.obs ? '\n\nObs.: ' + c.obs : ''}\n\nObrigado!\n${S.perfil?.nome || ''}\nRestonic Rio Preto`;
   const para = S.config.email_representante || 'eliseu.sp@orbhes.com.br';
   return `https://mail.google.com/mail/?authuser=restonic.riopreto@gmail.com&view=cm&fs=1&to=${encodeURIComponent(para)}&su=${encodeURIComponent('Pedido ' + (c.ref_loja || '') + ' – Restonic Rio Preto')}&body=${encodeURIComponent(corpo)}`;
@@ -463,10 +469,12 @@ function conferirEspelho(c, its, E) {
   const refOk = !refs.length || refs.some(r => E.ref ? Number(E.ref) === Number(r) : new RegExp('\\b0*' + Number(r) + '\\b').test(E.txt));
   const usados = new Set();
   const linhas = its.map(i => {
-    const cod = String(custoDe(i.produto_id, i.medida)?.codigo_fornecedor || '').replace(/\D/g, '');
+    const cod = String((i.caixa ? i.caixa.codigo : custoDe(i.produto_id, i.medida)?.codigo_fornecedor) || '').replace(/\D/g, '');
     let e = E.itens.find((x, k) => !usados.has(k) && cod && x.codigo.startsWith(cod) && usados.add(k)) || null, codDif = false;
     // mesmo produto com outro começo de código (ex.: 99.207... no cadastro e 93.207... no espelho)
     if (!e && cod.length >= 9) { e = E.itens.find((x, k) => !usados.has(k) && x.codigo.slice(2).startsWith(cod.slice(2)) && usados.add(k)) || null; codDif = !!e; }
+    // caixa: o espelho traz o preço da caixa; o sistema guarda o de 1 peça
+    if (e && i.caixa && e.unit != null) e = { ...e, unit: Math.round(e.unit / i.caixa.qtd * 100) / 100 };
     return { i, e, codDif, unit: e?.unit ?? Number(i.custo_nota) };
   });
   const lrPed = its.some(i => i.espelho_lr);
@@ -484,7 +492,7 @@ function conferirEspelho(c, its, E) {
     ${E.estrela === lrPed ? `<p class="small">✔ ${lrPed ? 'Espelho com * (75/25), como pedimos.' : 'Espelho sem * (sem LR), como pedimos.'}</p>` : `<p class="small" style="color:#c0392b">⚠️ ${E.estrela ? 'O espelho veio com * (75/25), mas o pedido foi sem LR.' : 'O pedido foi 75/25, mas o espelho veio sem o *.'} Reclame com a fábrica.</p>`}
     <table class="t" style="box-shadow:none"><tr><th>Item</th><th style="text-align:right">Pedimos</th><th style="text-align:right">Veio no espelho</th><th></th></tr>
     ${linhas.map((l, k) => { const d = l.e && l.e.unit != null ? l.e.unit - Number(l.i.custo_nota) : null;
-      return `<tr><td><b>${esc(l.i.descricao)}</b> <span class="small muted">${esc(medidaTxt(l.i.medida) || '')}${l.i.qtd > 1 ? ' × ' + l.i.qtd : ''}</span></td><td style="text-align:right">${brl2(l.i.custo_nota)}</td>
+      return `<tr><td><b>${esc(l.i.descricao)}</b> <span class="small muted">${esc(medidaTxt(l.i.medida) || '')}${l.i.qtd > 1 ? ' × ' + l.i.qtd : ''}${l.i.caixa ? ' (' + txtCaixa(l.i) + ', valor por peça)' : ''}</span></td><td style="text-align:right">${brl2(l.i.custo_nota)}</td>
         <td style="text-align:right"><input class="in" data-u="${k}" value="${Number(l.unit).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}" style="width:110px;text-align:right"></td>
         <td>${l.codDif ? `<div class="small" style="color:#b9770e">código no espelho ${esc(fmtCod(l.e.codigo))}, no cadastro ${esc(fmtCod(custoDe(l.i.produto_id, l.i.medida)?.codigo_fornecedor))}</div>` : ''}${!l.e ? '<span class="vtag a">não achei no espelho</span>' : d > 5 ? `<span class="vtag a">⚠️ ${brl2(d)} acima</span>` : d < -0.5 ? `<span class="vtag v">✔ ${brl2(-d)} abaixo (corrigido)</span>` : '<span class="vtag v">✔ ok</span>'}</td></tr>`; }).join('')}</table>
     ${linhas.some(l => l.e && l.e.unit - Number(l.i.custo_nota) > 5) ? '<p class="small" style="color:#c0392b">⚠️ A fábrica cobrou mais de R$ 5 acima do esperado em algum item. Reclame com a fábrica antes de pagar.</p>' : ''}
