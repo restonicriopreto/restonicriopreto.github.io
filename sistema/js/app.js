@@ -316,7 +316,7 @@ function desenharOrc() {
       </div>
       <div class="card">
         <div class="row" style="flex-wrap:wrap"><h3 class="sp" style="margin:0">Opções para o cliente</h3><span class="small muted">Formas que vão para o cliente:</span><div class="chips" id="cFx">${FAIXAS.map(x => `<span class="chip ${(o.faixas || FX_PADRAO).includes(x.k) ? 'on' : ''}" data-k="${x.k}">${x.rot}</span>`).join('')}</div></div>
-        <div class="row" style="margin-top:8px;flex-wrap:wrap;gap:6px"><span class="small muted">Entrada no PIX (opcional):</span><input class="in" id="cEnt" inputmode="decimal" placeholder="R$" value="${o.entrada ? num(o.entrada) : ''}" style="width:110px"><span class="small muted">+ restante em</span><select class="in" id="cEntN" style="width:auto">${[18, 12, 10, 6, 4].map(n => `<option ${Number(o.entrada_parcelas || 18) === n ? 'selected' : ''}>${n}</option>`).join('')}</select><span class="small muted">x</span><button class="btn sec peq" id="cEntG">Gerar condição</button><button class="btn lnk peq" id="cEntM" title="Metade no PIX e o resto parcelado (pela opção favorita)">½ metade</button>
+        <div class="row" style="margin-top:8px;flex-wrap:wrap;gap:6px"><span class="small muted">Entrada no PIX (opcional):</span><input class="in" id="cEnt" inputmode="decimal" placeholder="R$" value="${o.entrada ? num(o.entrada) : ''}" style="width:110px"><span class="small muted">+ restante em</span><select class="in" id="cEntN" style="width:auto">${[18, 12, 10, 6, 4].map(n => `<option ${Number(o.entrada_parcelas || 18) === n ? 'selected' : ''}>${n}</option>`).join('')}</select><span class="small muted">x</span><button class="btn sec peq" id="cEntG">Gerar condição</button>
           ${o.entrada ? `<span class="chip on" style="cursor:default">✔ Entrada ${brl(o.entrada)} + ${o.entrada_parcelas || 18}x <button class="x" id="cEntX" title="Tirar esta condição" style="margin-left:4px">×</button></span>` : ''}</div>
         <div id="opcoes"></div>
         <div class="busca" style="margin-top:12px"><input class="in" id="busca" placeholder="+ Adicionar colchão ou outro produto (digite: sharon, michigan, travesseiro…)" autocomplete="off"><div class="drop hide" id="drop"></div></div>
@@ -337,7 +337,7 @@ function desenharOrc() {
       <div class="card">
         <label class="l">Validade do orçamento</label><input type="date" class="in" id="cVal" value="${o.validade || ''}">
         <label class="l" style="margin-top:10px">Nome do contato no WhatsApp</label>
-        <div class="row"><input class="in" id="nContato" readonly><button class="btn sec peq" id="bCop">Copiar</button></div>
+        <div class="row"><input class="in" id="nContato" readonly><button class="btn sec peq" id="bCop" title="Se ainda não salvou, salva antes para garantir o número">Copiar</button></div>
       </div>
       ${o.id && o.status !== 'Venda Efetuada' ? '<button class="btn" id="bVenda" style="width:100%;margin-bottom:8px;font-size:15px">✔ Virou venda</button>' : ''}
       <button class="btn wa" id="bEnviar" style="width:100%;font-size:15.5px">💬 Salvar e enviar no WhatsApp</button>
@@ -368,8 +368,6 @@ function desenharOrc() {
   $('#cDias').oninput = e => { const n = parseInt(String(e.target.value).replace(/\D/g, '')); o.chamar_em = n >= 1 ? somaDias(o.data, n) : null; $('#cDiasD').textContent = o.chamar_em ? fmtData(o.chamar_em).slice(0, 5) : ''; window.__sujo = true; };
   $('#cEntG').onclick = () => { const v = numBR($('#cEnt').value); if (!(v > 0)) return toast('Digite o valor da entrada', true);
     o.entrada = v; o.entrada_parcelas = Number($('#cEntN').value) || 18; window.__sujo = true; desenharOrc(); };
-  $('#cEntM').onclick = () => { const f = o.opcoes.flatMap(op => op.linhas.map(l => ({ op, l }))).find(x => x.l.favorita); if (!f || !f.op.medida) return toast('Escolha a opção favorita primeiro', true);
-    $('#cEnt').value = num(Math.round(calcLinha(f.op, f.l, o.arquiteto).pix / 2)); toast('Confira o valor e toque em Gerar condição'); };
   const cex = $('#cEntX'); if (cex) cex.onclick = () => { o.entrada = null; o.entrada_parcelas = null; window.__sujo = true; desenharOrc(); };
   $$('[data-vid]').forEach(c => c.onchange = () => { const v = Number(c.dataset.vid); o.video_ids = c.checked ? [...new Set([...o.video_ids, v])] : o.video_ids.filter(x => x !== v); });
   if (o.id) {
@@ -379,7 +377,11 @@ function desenharOrc() {
     $$('[data-tq]').forEach(i => i.oninput = () => o[i.dataset.tq] = i.value || null);
     $('#bDup').onclick = () => { const c = JSON.parse(JSON.stringify(o)); Object.assign(c, { id: null, numero: null, token: null, data: hojeISO(), chamar_em: null, status: 'Pesquisando', visualizacoes: 0, toque2_feito: null, toque3_feito: null, toque4_feito: null, toque5_feito: null, reeng_feito: null, pedido: '', atendente_nome: null }); c.opcoes.forEach(op => { delete op.id; op.linhas.forEach(l => delete l.id); }); proximoE = c; location.hash = '#novo'; };
   }
-  $('#bCop').onclick = () => { navigator.clipboard.writeText($('#nContato').value); toast('Nome copiado'); };
+  // o nº do orçamento só é garantido depois de salvar: "Copiar" salva antes se precisar
+  $('#bCop').onclick = async () => {
+    if (!o.id) { await salvarOrc('salvar'); if (!E.id) return; }
+    try { await navigator.clipboard.writeText($('#nContato').value); toast('Nome copiado: ' + $('#nContato').value); } catch (e) { toast('Salvo. Toque em Copiar de novo', true); }
+  };
   $('#bSalvar').onclick = () => salvarOrc('salvar');
   $('#bEnviar').onclick = () => salvarOrc('enviar');
   const bVenda = $('#bVenda'); if (bVenda) bVenda.onclick = () => { if (window.__sujo) return toast('Você mudou o orçamento: toque em "Só salvar" antes de virar venda', true); fecharVenda(E); };

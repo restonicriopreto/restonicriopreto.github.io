@@ -59,7 +59,7 @@ async function fecharVenda(o) {
     vendedor: o.atendente_nome || S.perfil?.nome || '', data: hojeISO(), forma: 'pix', parcelas: 1, intervalo_dias: 30,
     conta: 'Itaú', taxa_pct: 0, entrada: 0, entrada_forma: 'pix', totalFixo: null, sug: (o.faixas || FX_PADRAO).includes('pix') ? 'pix' : '', outro: false, entrega_prevista: '', obs: '', bandeira: 'Visa/Master', debito: false, comissao: !!o.arquiteto, arquiteto_nome: ''
   };
-  const taxaAuto = () => { const t = (S.config.taxas_cartao || {})[V.bandeira] || {}; return Number(V.debito ? t.debito : t[String(V.parcelas || 1)]) || 0; };
+  const taxaAuto = () => { const tt = S.config.taxas_cartao || {}; const t = tt[V.bandeira] || tt[Object.keys(tt)[0]] || {}; return Number(V.debito ? t.debito : t[String(V.parcelas || 1)]) || 0; };
   const m = document.createElement('div'); m.className = 'modal';
   document.body.appendChild(m);
   let mexeu = false;
@@ -152,7 +152,7 @@ async function fecharVenda(o) {
           <p class="small muted" style="margin-top:6px">Sem valor combinado, o sistema calcula pela política (18x tabela · 12x −4% · 10x −5% · 6x −7% · 4x −8% · à vista −10%; a entrada vale com o desconto do PIX).</p>
          </div>` : ''}
          <div class="grid" style="grid-template-columns:1fr 1fr">
-          ${V.forma === 'cartao' ? `<div><label class="l">Bandeira</label><select class="in" id="vBand">${Object.keys(S.config.taxas_cartao || { 'Visa/Master': 1, Elo: 1 }).map(b => `<option ${V.bandeira === b ? 'selected' : ''}>${esc(b)}</option>`).join('')}</select></div>
+          ${V.forma === 'cartao' ? `
           <div><label class="l">Taxa da máquina (%)</label><div class="row"><input class="in" data-v="taxa_pct" value="${V.taxa_pct}" inputmode="decimal" title="Vem da tabela do Armazém; pode mudar" style="width:90px"><label class="tog"><input type="checkbox" id="vDeb" ${V.debito ? 'checked' : ''}> Débito</label></div></div>` : ''}
           <div><label class="l">Conta</label><input class="in" data-v="conta" value="${esc(V.conta)}"></div>
           <div><label class="l">Vendedor</label><input class="in" data-v="vendedor" value="${esc(V.vendedor)}"></div>
@@ -187,8 +187,7 @@ async function fecharVenda(o) {
     });
     $$('[data-v]', m).forEach(i => i.oninput = () => { mexeu = true; V[i.dataset.v] = i.value; if (['parcelas', 'taxa_pct', 'intervalo_dias'].includes(i.dataset.v)) { V[i.dataset.v] = i.dataset.v === 'taxa_pct' ? (Number(String(i.value).replace(',', '.')) || 0) : (parseInt(String(i.value).replace(/\D/g, '')) || 1); } });
     $$('[data-v="parcelas"],[data-v="taxa_pct"],[data-v="intervalo_dias"]', m).forEach(i => i.onchange = () => { if (i.dataset.v === 'parcelas' && V.forma === 'cartao') { if (V.parcelas > 1) V.debito = false; V.taxa_pct = taxaAuto(); } recalc(); desenhar(); });
-    const vb = $('#vBand', m); if (vb) vb.onchange = () => { V.bandeira = vb.value; V.taxa_pct = taxaAuto(); mexeu = true; desenhar(); };
-    const vdb = $('#vDeb', m); if (vdb) vdb.onchange = () => { V.debito = vdb.checked; if (V.debito) V.parcelas = 1; V.taxa_pct = taxaAuto(); mexeu = true; recalc(); desenhar(); };
+    const vdb = $('#vDeb', m); if (vdb) vdb.onchange = () => { V.debito = vdb.checked; if (V.debito) { V._parcAntes = V.parcelas; V.parcelas = 1; } else V.parcelas = V._parcAntes || V.parcelas; V.taxa_pct = taxaAuto(); mexeu = true; recalc(); desenhar(); };
     $$('#vForma .chip', m).forEach(c => c.onclick = () => { V.forma = c.dataset.f; V.taxa_pct = V.forma === 'cartao' ? taxaAuto() : 0; if (V.forma === 'pix' || V.forma === 'dinheiro') V.parcelas = 1; mexeu = true; recalc(); desenhar(); });
     $$('#vSug .chip', m).forEach(c => c.onclick = () => { mexeu = true; if (c.dataset.g === 'outro') { V.outro = true; V.sug = ''; } else aplicarSug(sugestoes().find(g => g.k === c.dataset.g)); desenhar(); });
     const vo = $('#vOutro', m); if (vo) vo.onchange = () => { const T = numBR(vo.value), sel = its.filter(x => x.sel), base = sel.reduce((s, x) => s + x.tabela * x.qtd, 0); mexeu = true;
@@ -217,7 +216,7 @@ async function fecharVenda(o) {
     if (V.forma === 'a_prazo') { const n = Math.max(1, V.parcelas || 1), vp = Math.round(rest / n * 100) / 100; for (let i = 1; i <= n; i++) parc.push({ parcela: i, vencimento: somaDias(V.data, V.intervalo_dias * i), valor: i < n ? vp : Math.round((rest - vp * (n - 1)) * 100) / 100 }); }
     const itens = sel.map((x, n) => ({ ordem: n, produto_id: x.produto_id, descricao: x.descricao, tipo: x.tipo, medida: x.medida, tecido: x.tecido, obs: x.obs, qtd: x.qtd, valor: x.valor, origem: x.origem, data_pedido: x.origem === 'pedido' ? x.data_pedido : null }));
     $('#vfOk', m).disabled = true;
-    const { data, error } = await sb.rpc('salvar_venda', { v: { ...V, bandeira: V.forma === 'cartao' ? V.bandeira + (V.debito ? ' débito' : '') : '', valor_total: tot, valor_liquido: liq }, itens, parcelas: parc });
+    const { data, error } = await sb.rpc('salvar_venda', { v: { ...V, bandeira: V.forma === 'cartao' ? (V.debito ? 'débito' : 'crédito') : '', valor_total: tot, valor_liquido: liq }, itens, parcelas: parc });
     if (error) { $('#vfOk', m).disabled = false; return falhou(error); }
     if (V.comissao) {
       const { error: ec } = await sb.from('pagar').insert({ fornecedor: V.arquiteto_nome.trim(), descricao: `Comissão da venda nº ${data.numero} (10% do líquido) · lançar os pontos no Estrelas`,
@@ -302,7 +301,8 @@ async function telaVenda(id) {
 // ---------- pedido impresso (no lugar do talão) ----------
 function imprimirPedido(v, its) {
   const w = window.open('', '_blank');
-  const pg = { pix: 'PIX', dinheiro: 'Dinheiro', cartao: `Cartão em ${v.parcelas}x`, a_prazo: `A prazo em ${v.parcelas}x` }[v.forma];
+  const restoV = Number(v.valor_total) - Number(v.entrada || 0);
+  const pg = (Number(v.entrada) ? `Entrada ${brl(v.entrada)} (${v.entrada_forma === 'dinheiro' ? 'dinheiro' : 'PIX'}) + restante ${brl(restoV)} ` : '') + { pix: 'no PIX', dinheiro: 'em dinheiro', cartao: /débito/.test(v.bandeira || '') ? 'no cartão de débito' : v.parcelas > 1 ? `no cartão em ${v.parcelas}x de ${brl(Math.floor(restoV / v.parcelas))}` : 'no cartão à vista', a_prazo: `a prazo em ${v.parcelas}x` }[v.forma];
   w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Pedido ${v.numero}</title><style>
     body{font-family:Arial,sans-serif;font-size:13px;color:#111;margin:24px}h1{margin:0;font-size:26px;letter-spacing:1px}
     .top{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #111;padding-bottom:8px}

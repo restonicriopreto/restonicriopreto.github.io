@@ -66,8 +66,10 @@ async function abaComprar() {
       ${oc ? '' : `<table class="t compacto" style="box-shadow:none;margin-top:6px">
       ${l.map(i => { const c = custoDe(i.produto_id, i.medida); return `<tr><td style="width:24px"><input type="checkbox" data-it="${i.id}" checked></td>
         <td><b>${esc(i.descricao)}</b>${i.qtd > 1 ? ' × ' + i.qtd : ''} <span class="small muted">${esc(medidaTxt(i.medida) || '')}${i.tecido ? ' · ' + esc(i.tecido) : ''}${i.obs ? ' · ' + esc(i.obs) : ''}</span></td>
-        <td class="small"><a href="#venda/${i.vendas?.id}">nº ${i.vendas?.numero}</a> · ${esc(i.vendas?.cliente_nome || '')}</td><td>${pedir(i)}</td>
+        <td class="small"><a href="#venda/${i.vendas?.id}">nº ${i.vendas?.numero}</a> · ${esc(i.vendas?.cliente_nome || '')}</td><td>${pedir(i)} <input type="date" class="in" data-dped="${i.id}" value="${i.data_pedido || i.vendas?.data || hoje}" title="Mudar a data para pedir" style="width:auto;padding:2px 6px;font-size:12px"></td>
         <td style="text-align:right">${c ? brl2(c.custo_tabela * i.qtd) : '<span class="vtag a">sem custo</span>'}</td></tr>`; }).join('')}</table>`}</div>`; }).join('');
+    $$('[data-dped]').forEach(inp => inp.onchange = async () => { if (!inp.value) return; const { error } = await sb.from('venda_itens').update({ data_pedido: inp.value }).eq('id', inp.dataset.dped); if (error) return falhou(error);
+      const it = its.find(x => x.id === Number(inp.dataset.dped)); if (it) it.data_pedido = inp.value; toast('Data para pedir: ' + fmtData(inp.value)); render(); });
     $$('#cFor .chip, [data-tg]').forEach(el => el.onclick = () => { const f = el.dataset.f || el.dataset.tg; FCP.ocultos.has(f) ? FCP.ocultos.delete(f) : FCP.ocultos.add(f); render(); });
     $$('[data-forn]').forEach(card => { const b = $('[data-fazer]', card); if (b) b.onclick = () => {
       const ids = $$('[data-it]:checked', card).map(x => Number(x.dataset.it));
@@ -458,11 +460,17 @@ function conferirEspelho(c, its, E) {
     return { i, e, unit: e?.unit ?? Number(i.custo_nota) };
   });
   const lrPed = its.some(i => i.espelho_lr);
+  const sobra = E.itens.filter((x, k) => !usados.has(k));
+  const caros = linhas.filter(l => l.e && l.e.unit - Number(l.i.custo_nota) > 5);
+  const problemas = [!refOk && `o espelho é do pedido ${E.ref || '(sem nº)'} e o nosso é o ${c.ref_loja}`, E.estrela !== lrPed && (E.estrela ? 'veio com * (75/25), mas pedimos sem LR' : 'pedimos 75/25 e veio sem o *'),
+    ...linhas.filter(l => !l.e).map(l => `não veio: ${l.i.descricao} ${medidaTxt(l.i.medida) || ''}`), ...sobra.map(x => `veio a mais: ${x.desc} (${brl2(x.unit)})`),
+    ...caros.map(l => `${l.i.descricao}: pedimos ${brl2(l.i.custo_nota)} e veio ${brl2(l.e.unit)}`)].filter(Boolean);
+  const urlRecl = `https://mail.google.com/mail/?authuser=restonic.riopreto@gmail.com&view=cm&fs=1&to=${encodeURIComponent(S.config.email_representante || 'eliseu.sp@orbhes.com.br')}&su=${encodeURIComponent('Pedido ' + (c.ref_loja || '') + ' – conferência do espelho ' + (E.numero || ''))}&body=${encodeURIComponent(`Olá Eliseu, tudo bem?\n\nConferi o espelho ${E.numero || ''} (cód. verificador ${E.verificador || '-'}) do nosso pedido ${c.ref_loja || ''} e encontrei:\n\n${problemas.map(p => '- ' + p).join('\n')}\n\nPode verificar, por favor?\n\nObrigado!\n${S.perfil?.nome || ''}\nRestonic Rio Preto`)}`;
   const m = document.createElement('div'); m.className = 'modal'; document.body.appendChild(m); m.__fechar = () => m.remove();
   m.innerHTML = `<div class="painel" style="max-width:860px;width:100%">
     <div class="row"><h1 style="margin:0">Conferência do espelho</h1><span class="sp"></span><button class="x" data-x>×</button></div>
     <div class="grid" style="grid-template-columns:1fr 1fr;margin:8px 0"><div><label class="l">Nº do pedido na fábrica</label><input class="in" id="ceNum" value="${esc(E.numero)}"></div><div><label class="l">Código verificador</label><input class="in" id="ceVer" value="${esc(E.verificador)}"></div></div>
-    ${refOk ? `<p class="small">✔ O espelho é do nosso pedido ${esc(c.ref_loja || '')}.</p>` : `<p class="small" style="color:#c0392b">⚠️ Não achei o nº do nosso pedido (${esc(c.ref_loja || '')}) neste espelho. Confira se é o PDF certo.</p>`}
+    ${refOk ? `<p class="small">✔ O espelho é do nosso pedido ${esc(c.ref_loja || '')}.</p>` : `<p class="small" style="color:#c0392b">⚠️ Este espelho é do pedido <b>${esc(E.ref || 'sem nº')}</b> (nº fábrica ${esc(E.numero || '-')}), e este pedido é o <b>${esc(c.ref_loja || '')}</b>. Confira se é o PDF certo.</p>`}
     ${E.estrela === lrPed ? `<p class="small">✔ ${lrPed ? 'Espelho com * (75/25), como pedimos.' : 'Espelho sem * (sem LR), como pedimos.'}</p>` : `<p class="small" style="color:#c0392b">⚠️ ${E.estrela ? 'O espelho veio com * (75/25), mas o pedido foi sem LR.' : 'O pedido foi 75/25, mas o espelho veio sem o *.'} Reclame com a fábrica.</p>`}
     <table class="t" style="box-shadow:none"><tr><th>Item</th><th style="text-align:right">Pedimos</th><th style="text-align:right">Veio no espelho</th><th></th></tr>
     ${linhas.map((l, k) => { const d = l.e && l.e.unit != null ? l.e.unit - Number(l.i.custo_nota) : null;
@@ -470,9 +478,13 @@ function conferirEspelho(c, its, E) {
         <td style="text-align:right"><input class="in" data-u="${k}" value="${Number(l.unit).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}" style="width:110px;text-align:right"></td>
         <td>${!l.e ? '<span class="vtag a">não achei no espelho</span>' : d > 5 ? `<span class="vtag a">⚠️ ${brl2(d)} acima</span>` : d < -0.5 ? `<span class="vtag v">✔ ${brl2(-d)} abaixo (corrigido)</span>` : '<span class="vtag v">✔ ok</span>'}</td></tr>`; }).join('')}</table>
     ${linhas.some(l => l.e && l.e.unit - Number(l.i.custo_nota) > 5) ? '<p class="small" style="color:#c0392b">⚠️ A fábrica cobrou mais de R$ 5 acima do esperado em algum item. Reclame com a fábrica antes de pagar.</p>' : ''}
-    ${E.itens.length > linhas.filter(l => l.e).length ? `<p class="small" style="color:#c0392b">⚠️ O espelho tem ${E.itens.length - linhas.filter(l => l.e).length} item(ns) que não estão no nosso pedido.</p>` : ''}
-    <div class="row" style="margin-top:12px"><span class="sp small muted">${c.pagamento === 'antecipado' ? 'Ao confirmar, as contas (fábrica com o valor do espelho e LR Móveis) vencem hoje.' : 'Pedido a prazo: as contas vêm na nota.'}</span><button class="btn" id="ceOk">✔ Confirmar pedido</button></div></div>`;
-  $('[data-x]', m).onclick = m.__fechar;
+    ${sobra.length ? `<p class="small" style="color:#c0392b">⚠️ No espelho veio o que não está neste pedido:</p><ul class="small" style="margin:4px 0 0 18px">${sobra.map(x => `<li>${esc(fmtCod(x.codigo))} · ${esc(x.desc)} · ${x.qtd} un. · ${brl2(x.unit)}</li>`).join('')}</ul>` : ''}
+    ${problemas.length ? `<div style="margin-top:12px;padding:10px;border-radius:8px;background:#fdecea">
+      <b>Não confirme ainda:</b> o espelho não bate com o pedido. Reclame com a fábrica e espere o espelho certo.
+      <div class="row" style="margin-top:8px;flex-wrap:wrap"><a class="btn peq" href="${esc(urlRecl)}" target="_blank" rel="noopener">✉️ Reclamar com o Eliseu</a><button class="btn sec peq" data-x>✖ Recusar (fechar)</button><span class="sp"></span><label class="small"><input type="checkbox" id="ceMesmo"> Confirmar mesmo assim</label></div></div>` : ''}
+    <div class="row" style="margin-top:12px"><span class="sp small muted">${c.pagamento === 'antecipado' ? 'Ao confirmar, as contas (fábrica com o valor do espelho e LR Móveis) vencem hoje.' : 'Pedido a prazo: as contas vêm na nota.'}</span>${problemas.length ? '' : '<button class="btn sec" data-x>✖ Recusar</button>'}<button class="btn" id="ceOk" ${problemas.length ? 'disabled' : ''}>✔ Confirmar pedido</button></div></div>`;
+  $$('[data-x]', m).forEach(b => b.onclick = m.__fechar);
+  const cm = $('#ceMesmo', m); if (cm) cm.onchange = () => $('#ceOk', m).disabled = !cm.checked;
   $$('[data-u]', m).forEach(inp => inp.onchange = () => linhas[Number(inp.dataset.u)].unit = numBR(inp.value));
   $('#ceOk', m).onclick = async () => {
     const { error } = await sb.rpc('confirmar_compra', { cid: c.id, numero: $('#ceNum', m).value.trim(), verificador: $('#ceVer', m).value.trim(), itens: linhas.map(l => ({ id: l.i.id, nota_unit: l.unit })) });
