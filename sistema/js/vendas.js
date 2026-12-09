@@ -350,6 +350,7 @@ async function telaVenda(id) {
   const { data: v, error } = await sb.from('vendas').select('*, venda_itens(*), receber(*)').eq('id', id).single();
   if (error) return falhou(error);
   const { data: creds } = await sb.from('creditos').select('*').eq('venda_id', id);
+  try { await carregarCustos(); } catch (e) { } // código da fábrica para o termo e o registro
   const its = (v.venda_itens || []).sort((a, b) => a.ordem - b.ordem), rec = (v.receber || []).sort((a, b) => a.parcela - b.parcela);
   const cmv = its.reduce((s, i) => s + (i.custo_unit != null ? i.custo_unit * i.qtd : 0), 0), semCusto = its.some(i => i.custo_unit == null);
   const main = moldura('vendas', `<h1>Venda nº ${v.numero} <span>${fmtData(v.data)} · ${esc(v.vendedor || '')}${v.orcamento_id ? ` · <a href="#orc/${v.orcamento_id}">ver orçamento</a>` : ''}</span></h1>
@@ -379,7 +380,11 @@ async function telaVenda(id) {
      ${v.obs ? `<p class="small" style="margin-top:8px">${esc(v.obs)}</p>` : ''}
     </div>
     <div class="card"><h3>Documentos</h3>
-     <div class="docs"><button class="btn sec peq" id="vdPed">🧾 Pedido</button><span class="doc off" title="Vem com a emissão de nota">📄 Nota · falta</span><span class="doc off">🛡️ Termo · falta</span><span class="doc off">✅ Registro · falta</span></div>
+     <div class="docs"><button class="btn sec peq" id="vdPed">🧾 Pedido</button><span class="doc off" title="Vem com a emissão de nota">📄 Nota · falta</span></div>
+     ${its.filter(i => i.tipo === 'colchao' && !i.devolvido_em).map(i => { const r = dadosRestonic(v, i);
+       return `<div style="margin-top:8px;padding-top:8px;border-top:1px solid #eceff5"><b class="small">${esc(i.descricao)} ${esc(medidaTxt(i.medida) || '')}</b><div class="small muted">${r.ok ? `série ${esc(r.s)} · código ${esc(r.p)}-${esc(r.d)}` : esc(r.falta)}</div>
+        <div class="row" style="margin-top:4px;gap:6px">${i.termo_em ? `<span class="vtag v">🛡️ Termo ✔</span><button class="btn lnk peq" data-termo="${i.id}">abrir de novo</button>` : `<button class="btn sec peq" data-termo="${i.id}" ${r.ok ? '' : 'disabled'}>🛡️ Tirar termo</button>`}
+         ${i.registro_em ? `<span class="vtag v">✅ Registrado ${fmtDataCurta(i.registro_em)}</span>` : `<button class="btn sec peq" data-reg="${i.id}" ${r.ok ? '' : 'disabled'}>✅ Registrar</button>`}</div></div>`; }).join('')}
     </div>
     ${v.parabens_em ? '<button class="btn sec" id="vdWa" style="width:100%">💬 WhatsApp do cliente</button>' : '<button class="btn wa" id="vdPar" style="width:100%">🎁 Parabéns + pedido (WhatsApp)</button><p class="small muted" style="margin-top:4px">Baixa o PDF do pedido e abre o WhatsApp com a mensagem de parabéns: é só anexar o PDF e enviar.</p>'}
     <button class="btn lnk" id="vdDesf" style="width:100%;margin-top:8px;color:#c0392b">↩️ Desfazer ou devolver</button>
@@ -396,6 +401,9 @@ async function telaVenda(id) {
   $$('[data-rec]').forEach(b => b.onclick = async () => { const r = rec.find(x => x.id === Number(b.dataset.rec)); const dia = await confirmarData('Parcela recebida', `${r.parcela}ª parcela · ${brl(r.valor)}`); if (!dia) return;
     const { error } = await sb.from('receber').update({ recebido_em: dia, recebido_por: S.perfil?.nome || null }).eq('id', b.dataset.rec); if (error) return falhou(error); toast('Recebimento registrado ✔'); telaVenda(v.id); });
   $('#vdPed').onclick = () => imprimirPedido(v, its.filter(i => !i.devolvido_em));
+  $$('[data-termo]').forEach(b => b.onclick = async () => { const i = its.find(x => x.id === Number(b.dataset.termo)); abrirTermo(dadosRestonic(v, i));
+    if (!i.termo_em) { const { error } = await sb.from('venda_itens').update({ termo_em: new Date().toISOString() }).eq('id', i.id); if (error) return falhou(error); telaVenda(v.id); } });
+  $$('[data-reg]').forEach(b => b.onclick = () => registrarColchao(v, its.find(x => x.id === Number(b.dataset.reg))));
   $('#vdDesf').onclick = () => desfazerVenda(v, its);
   const bw = $('#vdWa'); if (bw) bw.onclick = () => abrirAba(linkWA(v.telefone, ''), '💬 Abrir o WhatsApp');
   const bp = $('#vdPar'); if (bp) bp.onclick = async () => {
@@ -529,4 +537,34 @@ async function posVendaHoje(corpo) {
   $$('[data-pvok]', el).forEach(b => b.onclick = async () => {
     const { error } = await sb.from('vendas').update({ [b.dataset.c]: hojeISO() }).eq('id', b.dataset.pvok);
     if (error) return falhou(error); toast('Marcado como feito ✔'); telaHoje(); });
+}
+
+// ---------- Restonic: termo de autenticidade e registro do colchão ----------
+// código da fábrica com 11 dígitos = produto (9) + derivação (2 últimos)
+function dadosRestonic(v, i) {
+  const cod = soDigitos(custoDe(i.produto_id, i.medida)?.codigo_fornecedor || ''), s = soDigitos(i.serie || '');
+  const falta = !s ? 'falta o nº de série (vem na entrada da nota)' : cod.length !== 11 ? 'falta o código da fábrica deste colchão' : '';
+  return { ok: !falta, falta, s, p: cod.slice(0, 9), d: cod.slice(9), n: v.cliente_nome || '', t: v.telefone || '', e: S.config.email_loja || 'restonic.riopreto@gmail.com',
+    c: v.cidade || '', u: v.uf || '', dt: fmtData(v.data) };
+}
+function abrirTermo(r) {
+  // o formulário da Restonic não tem CAPTCHA: o sistema envia e o termo abre numa aba nova
+  const f = document.createElement('form'); f.method = 'post'; f.action = 'https://restonic.com.br/senior/index.php'; f.target = '_blank';
+  [['nr_serie', r.s], ['produto', r.p], ['derivacao', r.d]].forEach(([k, x]) => { const i = document.createElement('input'); i.type = 'hidden'; i.name = k; i.value = x; f.appendChild(i); });
+  document.body.appendChild(f); f.submit(); f.remove();
+}
+// favorito que preenche o registro no site da Restonic com os dados que o sistema manda no endereço
+const FAV_RESTONIC = "javascript:(()=>{try{const d=JSON.parse(decodeURIComponent(escape(atob(location.hash.split('rr=')[1]))));const s=(k,x)=>{const e=document.getElementById('wpforms-1208-field_'+k);if(!e)return;e.focus();e.value=x;['input','change','blur'].forEach(t=>e.dispatchEvent(new Event(t,{bubbles:true})))};s(15,d.s);s(0,d.p);s(3,d.d);s(23,d.n);s(11,d.t);s(1,d.e);s('1-secondary',d.e);s(7,d.c);s(10,d.u);s(4,d.dt);document.getElementById('wpforms-1208-field_15').scrollIntoView({block:'center'});alert('Preenchido! Confira, resolva o CAPTCHA e clique em Enviar.')}catch(e){alert('Abra pelo botão Registrar no sistema da loja.')}})()";
+function registrarColchao(v, i) {
+  const r = dadosRestonic(v, i);
+  const url = 'https://restonic.com.br/registre-seu-colchao/#rr=' + btoa(unescape(encodeURIComponent(JSON.stringify(r))));
+  const m = document.createElement('div'); m.className = 'modal'; document.body.appendChild(m); m.__fechar = () => m.remove();
+  m.innerHTML = `<div class="painel" style="max-width:560px;width:100%">
+    <div class="row"><h1 style="margin:0">Registrar colchão</h1><span class="sp"></span><button class="x" data-x>×</button></div>
+    <p class="small">${esc(i.descricao)} ${esc(medidaTxt(i.medida) || '')} · série <b>${esc(r.s)}</b> · código <b>${esc(r.p)}</b> derivação <b>${esc(r.d)}</b><br>${esc(r.n)} · ${esc(r.t)} · ${esc(r.c)}/${esc(r.u)} · compra ${esc(r.dt)} · e-mail ${esc(r.e)}</p>
+    <ol class="small" style="margin:10px 0 0 18px;line-height:1.7"><li>Toque em <b>Abrir o site da Restonic</b>.</li><li>No site, clique no favorito <b>Preencher Restonic</b>: os campos se preenchem sozinhos.</li><li>Resolva o CAPTCHA e clique em <b>Enviar</b>. A confirmação chega no e-mail da loja.</li><li>Volte aqui e toque em <b>✔ Já enviei</b>.</li></ol>
+    <div class="row" style="margin-top:12px;flex-wrap:wrap;gap:8px"><a class="btn" href="${esc(url)}" target="_blank" rel="noopener">Abrir o site da Restonic</a><button class="btn sec" id="rgOk">✔ Já enviei</button></div>
+    <p class="small muted" style="margin-top:14px">Só na primeira vez, em cada computador: arraste este botão para a barra de favoritos → <a class="btn sec peq" href="${esc(FAV_RESTONIC)}" onclick="event.preventDefault();toast('Arraste para a barra de favoritos (não clique aqui)')">⭐ Preencher Restonic</a></p></div>`;
+  $('[data-x]', m).onclick = m.__fechar;
+  $('#rgOk', m).onclick = async () => { const { error } = await sb.from('venda_itens').update({ registro_em: new Date().toISOString() }).eq('id', i.id); if (error) return falhou(error); m.remove(); toast('Registro anotado ✔'); telaVenda(v.id); };
 }
