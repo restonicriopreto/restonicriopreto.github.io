@@ -489,36 +489,30 @@ function desenharOpcoes() {
     if (op.medida && !op._ab && E.opcoes.length > 1) { // pronta: linha cinza resumida
       const resumo = op.linhas.map(l => { const c = calcLinha(op, l, arq); const pc = [l.base_nome, ...(l.extras || []).map(x => x.nome)].filter(Boolean);
         return `${l.favorita ? '★ ' : ''}${pc.length ? '+ ' + esc(pc.join(' + ')) : (ehColchao ? 'só o colchão' : '')} <b>${brl(c.total)}</b>`; }).join(' · ');
-      return `<div class="opt pronta" data-op="${i}" style="background:#f4f5f8;opacity:.9"><div class="oh"><span class="on1">OPÇÃO ${i + 1}</span><span class="oname">${esc(op.produto_nome)}${op.medida !== 'Único' ? ' · ' + esc(op.medida) : ''}</span><span class="small muted" style="margin-left:6px">${resumo}</span><span class="sp"></span>
-        ${i > 0 ? `<button class="btn lnk peq" data-sobe="${i}" title="Subir">↑</button>` : ''}<button class="btn sec peq" data-ed="${i}">✏️ Mexer</button><button class="x" data-rmop="${i}" title="Remover opção">×</button></div></div>`;
+      return `<div class="opt pronta" data-op="${i}" ${ehSolo(op) && !ehColchao ? 'draggable="true" title="Arraste para cima do colchão para formar o conjunto"' : ''} style="background:#f4f5f8;opacity:.9"><div class="oh"><span class="on1">OPÇÃO ${i + 1}</span><span class="oname">${esc(op.produto_nome)}${op.medida !== 'Único' ? ' · ' + esc(op.medida) : ''}</span><span class="small muted" style="margin-left:6px">${resumo}</span><span class="sp"></span>
+        ${i > 0 ? `<button class="btn lnk peq" data-sobe="${i}" title="Subir">↑</button>` : ''}${ehSolo(op) && !ehColchao ? `<select class="in peq" data-junta style="width:auto"><option value="">Juntar com…</option>${E.opcoes.map((o2, k) => k === i ? '' : `<option value="${k}">${k + 1}) ${esc(o2.produto_nome)}</option>`).join('')}</select>` : ''}<button class="btn sec peq" data-ed="${i}">✏️ Mexer</button><button class="x" data-rmop="${i}" title="Remover opção">×</button></div></div>`;
     }
-    return `<div class="opt" data-op="${i}">
-      <div class="oh"><span class="on1">OPÇÃO ${i + 1}</span><span class="oname">${esc(op.produto_nome)}</span>${p && falta(p).length ? `<span class="falta" title="O cliente vai ver este item sem ${falta(p).join(' e ')}. Complete no Catálogo.">⚠️ sem ${falta(p).join(' e ')}</span>` : ''}<span class="sp"></span>
+    const solo = ehSolo(op) && !ehColchao && E.opcoes.length > 1;
+    return `<div class="opt" data-op="${i}" ${solo ? 'draggable="true" title="Arraste para cima do colchão para formar o conjunto"' : ''}>
+      <div class="oh">${solo ? '<span title="Arraste" style="cursor:grab;margin-right:6px">⠿</span>' : ''}<span class="on1">OPÇÃO ${i + 1}</span><span class="oname">${esc(op.produto_nome)}</span>${p && falta(p).length ? `<span class="falta" title="O cliente vai ver este item sem ${falta(p).join(' e ')}. Complete no Catálogo.">⚠️ sem ${falta(p).join(' e ')}</span>` : ''}<span class="sp"></span>
+        ${solo ? `<select class="in peq" data-junta style="width:auto"><option value="">Juntar com…</option>${E.opcoes.map((o2, k) => k === i ? '' : `<option value="${k}">${k + 1}) ${esc(o2.produto_nome)}</option>`).join('')}</select>` : ''}
         ${i > 0 ? `<button class="btn lnk peq" data-sobe="${i}" title="Subir">↑</button>` : ''}
         <button class="x" data-rmop="${i}" title="Remover opção">×</button></div>
       ${p && p.tecs.length && op.medida ? `<div class="row" style="margin-top:8px"><span class="small muted">Tecido / faixa:</span>${selTecido(p, op.medida, op.tecido, 'data-optec')}</div>` : ''}
       ${meds.length > 1 ? `<div class="chips" style="margin-top:8px">${meds.map(m => `<span class="chip ${op.medida === m ? 'on' : ''}" data-med="${m}">${m}${MEDIDAS[m] ? ' <small style="opacity:.7">' + MEDIDAS[m] + '</small>' : ''}</span>`).join('')}</div>` : ''}
       ${!op.medida ? '<p class="small" style="color:#a2621c;margin-top:8px">Escolha a medida ☝️</p>' : op.linhas.map((l, j) => {
         const c = calcLinha(op, l, arq);
-        const bases = S.produtos.filter(b => b.tipo === 'base' && b.ativo && b.precos[medidaBase(b, op.medida)]);
-        const fornB = [...new Set(bases.map(b => b.fornecedor || 'Outros'))];
         const bSel = produto(l.base_id);
         const ext = l.extras || [];
-        const cand = S.produtos.filter(x => x.ativo && x.tipo !== 'colchao' && x.id !== op.produto_id && x.precos[medidaBase(x, op.medida)]);
-        const gCand = [...new Set(cand.map(x => ({ colchao: 'Colchões', base: 'Bases e camas', acessorio: 'Acessórios' }[x.tipo]) + ' · ' + (x.fornecedor || 'Outros')))];
-        const gDe = x => ({ colchao: 'Colchões', base: 'Bases e camas', acessorio: 'Acessórios' }[x.tipo]) + ' · ' + (x.fornecedor || 'Outros');
         return `<div class="linha ${l.favorita ? 'fav' : ''}" data-l="${j}">
           <div class="row" style="flex-wrap:wrap">
             <button class="star ${l.favorita ? 'on' : ''}" data-fav>${l.favorita ? '★' : '☆'} Favorita</button>
-            ${ehColchao ? `<select class="in" data-base style="width:auto;max-width:330px"><option value="">Sem base (só o colchão)</option>
-              ${fornB.map(f => `<optgroup label="${esc(f)}">${bases.filter(b => (b.fornecedor || 'Outros') === f).map(b => `<option value="${b.id}" ${l.base_id === b.id ? 'selected' : ''}>${esc(b.nome)}</option>`).join('')}</optgroup>`).join('')}</select>
-            ${bSel && bSel.tecs.length ? selTecido(bSel, medidaBase(bSel, op.medida), l.tecido, 'data-btec') : ''}` : ''}
+            ${op.linhas.length > 1 ? `<b class="small">Combinação ${'ABCDEFGH'[j] || j + 1}</b>` : ''}
             <span class="sp"></span>
             ${l.base_id || ext.length ? `<div class="seg" data-segm><span class="${!l.separado ? 'on' : ''}" data-s="0">Junto</span><span class="${l.separado ? 'on' : ''}" data-s="1">Separado</span></div>` : ''}
             ${op.linhas.length > 1 ? `<button class="x" data-rml title="Remover">×</button>` : ''}
           </div>
-          <div class="xtras">${ext.map((x, k) => { const xp = produto(x.produto_id); return `<span class="xtra">+ ${esc(x.nome)}${xp && xp.tecs.length ? ' ' + selTecido(xp, x.medida, x.tecido, `data-xtec="${k}"`) : ''} <b>${brl(x.preco_18x)}</b><button class="x" data-xrm="${k}" title="Tirar">×</button></span>`; }).join('')}
-            <select class="in peq" data-xadd title="Somar outro item a este conjunto (cabeceira, cama elétrica, puff…)"><option value="">+ item no conjunto</option>${gCand.map(g => `<optgroup label="${esc(g)}">${cand.filter(x => gDe(x) === g).map(x => `<option value="${x.id}">${esc(x.nome)}</option>`).join('')}</optgroup>`).join('')}</select></div>
+          ${l.base_id || ext.length ? `<div class="xtras">${l.base_id ? `<span class="xtra">+ ${esc(l.base_nome)}${bSel && bSel.tecs.length ? ' ' + selTecido(bSel, medidaBase(bSel, op.medida), l.tecido, 'data-btec') : ''} <b>${brl(l.preco_base_18x)}</b><button class="x" data-brm title="Soltar do conjunto">×</button></span>` : ''}${ext.map((x, k) => { const xp = produto(x.produto_id); return `<span class="xtra">+ ${esc(x.nome)}${xp && xp.tecs.length ? ' ' + selTecido(xp, x.medida, x.tecido, `data-xtec="${k}"`) : ''} <b>${brl(x.preco_18x)}</b><button class="x" data-xrm="${k}" title="Soltar do conjunto">×</button></span>`; }).join('')}</div>` : ''}
           ${(l.base_id || ext.length) && l.separado ? (() => { const fp = formaPrincipal(E.faixas), pp = c.pecas(fp.f); return `<div class="sep">${ehColchao ? 'Colchão' : esc(op.produto_nome)}: <b>${brl(pp.colchao)}</b>${l.base_id ? ` · ${esc(l.base_nome)}: <b>${brl(pp.base)}</b>` : ''}${pp.extras.map(e => ` · ${esc(e.nome)}: <b>${brl(e.valor)}</b>`).join('')} <span class="small muted">(${rotForma(fp)})</span></div>`; })() : ''}
           <div class="prices">
             ${c.de ? `<div class="p de"><small>"De"</small><b>${brl(c.de)}</b></div>` : ''}
@@ -529,13 +523,18 @@ function desenharOpcoes() {
             ${(() => { const en = calcEntrada(c, E.entrada); if (!en) return ''; return en.invalida ? '<div class="p"><small>Entrada</small><b style="color:#c0392b">maior que o PIX</b></div>' : `<div class="p"><small>Entrada + 18x</small><b>${brl(en.entrada)}</b><i>+ 18x de ${num(en.parcela)}</i></div>`; })()}
           </div></div>`;
       }).join('')}
-      ${op.medida && ehColchao ? `<button class="add" data-addl="${i}">+ outra base para este colchão</button>` : ''}
+      ${op.medida && ehColchao && ehSolo(op) ? '<p class="small muted" style="margin-top:8px">Para montar o conjunto, adicione a base (ou cabeceira) pela busca abaixo e arraste para cima deste colchão.</p>' : ''}
       ${op.medida && E.opcoes.length > 1 ? `<button class="btn sec peq" data-pronta="${i}" style="margin-top:8px">✔ Pronto</button>` : ''}
     </div>`;
   }).join('');
 
   $$('.opt', box).forEach(el => {
     const i = Number(el.dataset.op), op = E.opcoes[i];
+    el.ondragstart = e => { e.dataTransfer.setData('text/plain', String(i)); e.dataTransfer.effectAllowed = 'move'; };
+    el.ondragover = e => { e.preventDefault(); el.style.outline = '3px dashed #e0a100'; };
+    el.ondragleave = () => { el.style.outline = ''; };
+    el.ondrop = e => { e.preventDefault(); el.style.outline = ''; const d = e.dataTransfer.getData('text/plain'); if (d === '') return; const j = Number(d); const ln = e.target.closest && e.target.closest('.linha'); if (!isNaN(j) && j !== i) juntarOpcao(j, i, ln ? Number(ln.dataset.l) : null); };
+    const jt = $('[data-junta]', el); if (jt) jt.onchange = () => { if (jt.value !== '') juntarOpcao(i, Number(jt.value), null); };
     const ed = $('[data-ed]', el); if (ed) ed.onclick = () => { E.opcoes.forEach(x => x._ab = false); op._ab = true; desenharOpcoes(); };
     const pr = $('[data-pronta]', el); if (pr) pr.onclick = () => { op._ab = false; desenharOpcoes(); };
     $$('[data-med]', el).forEach(c => c.onclick = () => { definirMedida(op, c.dataset.med); desenharOpcoes(); });
@@ -562,7 +561,8 @@ function desenharOpcoes() {
         if (precoExtra(op, x)) { (l.extras = l.extras || []).push(x); E.video_ids = [...new Set([...E.video_ids, ...videosDoProduto(p2)])]; }
         desenharOpcoes();
       };
-      $$('[data-xrm]', le).forEach(b => b.onclick = () => { l.extras.splice(Number(b.dataset.xrm), 1); desenharOpcoes(); });
+      $$('[data-xrm]', le).forEach(b => b.onclick = () => soltarPeca(i, Number(le.dataset.l), Number(b.dataset.xrm)));
+      const brm = $('[data-brm]', le); if (brm) brm.onclick = () => soltarPeca(i, Number(le.dataset.l), 'base');
       $$('[data-xtec]', le).forEach(s => s.onchange = () => { const x = l.extras[Number(s.dataset.xtec)]; x.tecido = s.value; precoExtra(op, x); desenharOpcoes(); });
       // gaveta escondida: segure o clique no PIX para ver (solta, some)
       const pix = $('[data-pix]', le);
@@ -576,6 +576,49 @@ function desenharOpcoes() {
       const rml = $('[data-rml]', le); if (rml) rml.onclick = () => { op.linhas.splice(Number(le.dataset.l), 1); garantirFavorita(); desenharOpcoes(); };
     });
   });
+}
+const ehSolo = op => op.linhas.length === 1 && !op.linhas[0].base_id && !(op.linhas[0].extras || []).length;
+const novaLinha = () => ({ base_id: null, base_nome: null, tecido: '', preco_base_18x: 0, preco_base_de: null, separado: false, favorita: false, extras: [] });
+// arrastar o cartão j para cima do cartão i: forma o conjunto. Base em colchão que já tem base = nova combinação
+function juntarOpcao(j, i, li) {
+  const X = E.opcoes[j], A = E.opcoes[i]; if (!X || !A || i === j) return;
+  const px = produto(X.produto_id), pa = produto(A.produto_id);
+  if (!ehSolo(X)) return toast('Esse cartão já é um conjunto: solte as peças dele antes', true);
+  if (px?.tipo === 'colchao') return toast('Cada colchão é uma opção: não dá para juntar dois colchões', true);
+  if (!A.medida) return toast('Escolha a medida de ' + A.produto_nome + ' primeiro', true);
+  const mb = medidaBase(px, A.medida);
+  if (!px.precos[mb]) return toast(`${X.produto_nome} não tem a medida ${A.medida}`, true);
+  const fav = X.linhas[0].favorita;
+  let l;
+  if (pa?.tipo === 'colchao' && px.tipo === 'base') {
+    l = (li != null && A.linhas[li] && !A.linhas[li].base_id) ? A.linhas[li] : A.linhas.find(z => !z.base_id);
+    if (!l) { const ref = A.linhas[li != null ? li : 0]; l = { ...novaLinha(), separado: ref.separado, extras: JSON.parse(JSON.stringify(ref.extras || [])) }; A.linhas.push(l); }
+    l.tecido = px.tecs.length ? tecPadrao(px, mb, X.tecido || '') : '';
+    const bp = precoDe(px, mb, l.tecido) || px.precos[mb];
+    Object.assign(l, { base_id: px.id, base_nome: px.nome, preco_base_18x: Number(bp.preco_18x), preco_base_de: bp.preco_de ? Number(bp.preco_de) : null });
+  } else {
+    l = A.linhas[li != null ? li : Math.max(0, A.linhas.findIndex(z => z.favorita))];
+    const x = { produto_id: px.id, nome: px.nome, medida: null, tecido: X.tecido || '', preco_18x: 0, preco_de: null };
+    if (!precoExtra(A, x)) return toast(`${X.produto_nome} não tem preço na medida ${A.medida}`, true);
+    (l.extras = l.extras || []).push(x);
+  }
+  if (fav) { E.opcoes.forEach(o2 => o2.linhas.forEach(z => z.favorita = false)); l.favorita = true; }
+  E.opcoes.splice(j, 1); E.opcoes.forEach(o2 => o2._ab = false); A._ab = true;
+  garantirFavorita(); window.__sujo = true; desenharOpcoes();
+}
+// tirar uma peça do conjunto: ela volta a ser um cartão sozinho logo abaixo
+function soltarPeca(i, li, k) {
+  const A = E.opcoes[i], l = A.linhas[li]; let pid, tec;
+  if (k === 'base') { pid = l.base_id; tec = l.tecido; Object.assign(l, { base_id: null, base_nome: null, preco_base_18x: 0, preco_base_de: null, tecido: '' }); }
+  else { const x = l.extras.splice(k, 1)[0]; pid = x.produto_id; tec = x.tecido; }
+  if (A.linhas.length > 1 && !l.base_id && !(l.extras || []).length) { const eraFav = l.favorita; A.linhas.splice(li, 1); if (eraFav) A.linhas[0].favorita = true; }
+  const p = produto(pid);
+  if (p) {
+    const op = { produto_id: p.id, produto_nome: p.nome, medida: null, tecido: tecPadrao(p), preco_18x: 0, preco_de: null, linhas: [novaLinha()] };
+    const mb = medidaBase(p, A.medida); if (p.precos[mb]) { if (tec && p.tecs.length) op.tecido = tec; definirMedida(op, mb); }
+    E.opcoes.splice(i + 1, 0, op);
+  }
+  garantirFavorita(); window.__sujo = true; desenharOpcoes();
 }
 function garantirFavorita() {
   const todas = E.opcoes.flatMap(o => o.linhas);
