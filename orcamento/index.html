@@ -67,7 +67,7 @@ body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;back
 </head>
 <body>
 <div class="wrap" id="app"><div class="msg">Carregando seu orçamento…</div></div>
-<script src="../sistema/js/comum.js?v=31"></script>
+<script src="../sistema/js/comum.js?v=34"></script>
 <script>
 (async () => {
   const qs = new URLSearchParams(location.search);
@@ -95,7 +95,7 @@ body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;back
         ${(() => { const sel = c.faixas.filter(x => (o.faixas || FX_PADRAO).includes(x.k)), t = sel[0] || c.faixas[0];
           return `<div class="big">${c.de ? '<span style="font-size:.55em;font-weight:600">por </span>' : ''}${brl(t.total)} <span>${t.k === 'pix' ? 'no PIX' : `em até ${t.n}x de ${num(t.parcela)}`}</span></div>
         ${sel.length > 1 ? `<div class="l2">${sel.slice(1).map(x => x.k === 'pix' ? `PIX <b>${brl(x.total)}</b>` : `${x.n}x de <b>${num(x.parcela)}</b>`).join(' · ')}</div>` : ''}
-        ${(() => { const en = calcEntrada(c, o.entrada); return en && !en.invalida ? `<div class="l2">ou entrada de <b>${brl(en.entrada)}</b> no PIX + 18x de <b>${num(en.parcela)}</b></div>` : ''; })()}`; })()}</div>`;
+        ${(() => { const en = calcEntrada(c, o.entrada, o.entrada_parcelas); return en && !en.invalida ? `<div class="l2">ou entrada de <b>${brl(en.entrada)}</b> no PIX + ${en.n}x de <b>${num(en.parcela)}</b></div>` : ''; })()}`; })()}</div>`;
     }).join('');
     return `<div class="ic">
       <div class="fotos" data-f="${i}">${nOp > 1 ? `<span class="olab">OPÇÃO ${i + 1}</span>` : ''}
