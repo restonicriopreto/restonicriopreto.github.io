@@ -80,7 +80,7 @@ async function fecharVenda(o) {
   // opções que foram para o cliente no orçamento
   const sugestoes = () => {
     const s = (o.faixas || FX_PADRAO).map(k => { const f = FAIXAS.find(x => x.k === k); return { k, rot: k === 'pix' ? 'PIX' : f.n + 'x', forma: k === 'pix' ? 'pix' : 'cartao', parcelas: k === 'pix' ? 1 : f.n, entrada: 0 }; });
-    if (o.entrada) s.push({ k: 'ent', rot: 'Entrada ' + brl(o.entrada) + ' + 18x', forma: 'cartao', parcelas: 18, entrada: Number(o.entrada) });
+    if (o.entrada) { const n = Number(o.entrada_parcelas) || 18; s.push({ k: 'ent', rot: 'Entrada ' + brl(o.entrada) + ' + ' + n + 'x', forma: 'cartao', parcelas: n, entrada: Number(o.entrada) }); }
     return s;
   };
   // texto claro da condição escolhida
@@ -197,6 +197,7 @@ async function fecharVenda(o) {
     const ve = $('#vEnt', m); if (ve) ve.onchange = () => { const e = numBR(ve.value); const T = its.filter(x => x.sel).reduce((s, x) => s + x.tabela * x.qtd, 0);
       if (e / 0.9 >= T) { toast('A entrada cobre a venda toda: use PIX', true); ve.value = ''; return; } V.entrada = e > 0 ? e : 0; mexeu = true; recalc(); desenhar(); };
     const vef = $('#vEntF', m); if (vef) vef.onchange = () => { V.entrada_forma = vef.value; mexeu = true; };
+    $$('[data-v="telefone"],[data-v="cpf"],[data-v="cep"]', m).forEach(i => i.onblur = () => { const f = { telefone: fmtTel, cpf: fmtCpf, cep: fmtCep }[i.dataset.v]; V[i.dataset.v] = f(i.value); i.value = V[i.dataset.v]; });
     const vc = $('#vCom', m); if (vc) vc.onchange = () => { V.comissao = vc.checked; mexeu = true; desenhar(); };
     $('#vfOk', m).onclick = confirmar;
     desenhando = false;

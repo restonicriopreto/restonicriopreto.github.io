@@ -20,10 +20,12 @@ const FAIXAS = [{ k: '18x', n: 18, f: 1, rot: '18x' }, { k: '12x', n: 12, f: 0.9
   { k: '6x', n: 6, f: 0.93, rot: '6x' }, { k: '4x', n: 4, f: 0.92, rot: '4x' }, { k: 'pix', n: 1, f: 0.90, rot: 'PIX' }];
 const FX_PADRAO = ['18x', '10x', 'pix'];
 // entrada no PIX + resto em 18x: a entrada vale com o desconto do PIX (cobre entrada/0,9 da tabela); o resto fica no preço de tabela
+// fator da política pelo nº de parcelas: 18x tabela · 12x −4% · 10x −5% · 6x −7% · 4x −8% · à vista −10%
+function fatorParcelas(n) { n = Number(n) || 18; return n <= 1 ? 0.90 : n <= 4 ? 0.92 : n <= 6 ? 0.93 : n <= 10 ? 0.95 : n <= 12 ? 0.96 : 1; }
 function calcEntrada(c, entrada, n) {
-  const e = Number(entrada) || 0; n = n || 18;
+  const e = Number(entrada) || 0; n = Number(n) || 18;
   if (!e) return null;
-  const resto = Math.round(c.total - e / 0.9);
+  const resto = Math.round((c.total - e / 0.9) * fatorParcelas(n));
   if (resto <= 0) return { invalida: true, entrada: e };
   return { entrada: e, resto, n, parcela: Math.floor(resto / n), pago: e + resto };
 }
@@ -73,6 +75,10 @@ const hojeISO = () => new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 1
 const somaDias = (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const soDigitos = s => String(s || '').replace(/\D/g, '');
+// máscaras: aceita só números e formata ao sair do campo
+const fmtTel = s => { let d = soDigitos(s); if (d.length > 11 && d.startsWith('55')) d = d.slice(2); return d.length === 11 ? `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}` : d.length === 10 ? `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}` : String(s || '').trim(); };
+const fmtCep = s => { const d = soDigitos(s); return d.length === 8 ? `${d.slice(0, 5)}-${d.slice(5)}` : String(s || '').trim(); };
+const fmtCpf = s => { const d = soDigitos(s); return d.length === 11 ? `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9)}` : d.length === 14 ? `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5, 8)}/${d.slice(8, 12)}-${d.slice(12)}` : String(s || '').trim(); };
 
 function foneWA(tel) {
   let d = soDigitos(tel);

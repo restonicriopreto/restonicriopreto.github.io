@@ -276,7 +276,7 @@ function novoOrc() {
   return {
     id: null, numero: null, token: null, data: hojeISO(), cliente_nome: '', chamar_de: '', telefone: '', cidade: '',
     interesse: null, padrao: null, comentarios: '', arquiteto: false, validade: somaDias(hojeISO(), dias),
-    video_ids: [], faixas: [...FX_PADRAO], entrada: null, chamar_em: null, status: 'Pesquisando', retomar_em: null, pedido: '', opcoes: [], visualizacoes: 0
+    video_ids: [], faixas: [...FX_PADRAO], entrada: null, entrada_parcelas: null, chamar_em: null, status: 'Pesquisando', retomar_em: null, pedido: '', opcoes: [], visualizacoes: 0
   };
 }
 
@@ -286,7 +286,9 @@ async function telaOrcamento(id) {
     if (error) return falhou(error);
     E = { ...data, opcoes: (data.orcamento_opcoes || []).sort((a, b) => a.ordem - b.ordem).map(op => ({ ...op, linhas: (op.orcamento_linhas || []).sort((a, b) => a.ordem - b.ordem) })) };
     delete E.orcamento_opcoes;
-  } else { E = proximoE || novoOrc(); proximoE = null; }
+  } else { E = proximoE || novoOrc(); proximoE = null;
+    // mostra já o nº que o orçamento vai ganhar (para o nome do contato)
+    sb.rpc('proximo_numero_orcamento').then(r => { if (!r.error && E && !E.id) { E._numPrev = r.data; atualizaContato(); } }); }
   desenharOrc();
 }
 
@@ -314,7 +316,8 @@ function desenharOrc() {
       </div>
       <div class="card">
         <div class="row" style="flex-wrap:wrap"><h3 class="sp" style="margin:0">Opções para o cliente</h3><span class="small muted">Formas que vão para o cliente:</span><div class="chips" id="cFx">${FAIXAS.map(x => `<span class="chip ${(o.faixas || FX_PADRAO).includes(x.k) ? 'on' : ''}" data-k="${x.k}">${x.rot}</span>`).join('')}</div></div>
-        <div class="row" style="margin-top:8px;flex-wrap:wrap"><span class="small muted">Entrada no PIX + resto em 18x (opcional):</span><input class="in" id="cEnt" inputmode="decimal" placeholder="R$ da entrada" value="${o.entrada ? num(o.entrada) : ''}" style="width:130px"><button class="btn lnk peq" id="cEntM" title="Metade no PIX e metade em 18x (pela opção favorita)">½ metade</button></div>
+        <div class="row" style="margin-top:8px;flex-wrap:wrap;gap:6px"><span class="small muted">Entrada no PIX (opcional):</span><input class="in" id="cEnt" inputmode="decimal" placeholder="R$" value="${o.entrada ? num(o.entrada) : ''}" style="width:110px"><span class="small muted">+ restante em</span><select class="in" id="cEntN" style="width:auto">${[18, 12, 10, 6, 4].map(n => `<option ${Number(o.entrada_parcelas || 18) === n ? 'selected' : ''}>${n}</option>`).join('')}</select><span class="small muted">x</span><button class="btn sec peq" id="cEntG">Gerar condição</button><button class="btn lnk peq" id="cEntM" title="Metade no PIX e o resto parcelado (pela opção favorita)">½ metade</button>
+          ${o.entrada ? `<span class="chip on" style="cursor:default">✔ Entrada ${brl(o.entrada)} + ${o.entrada_parcelas || 18}x <button class="x" id="cEntX" title="Tirar esta condição" style="margin-left:4px">×</button></span>` : ''}</div>
         <div id="opcoes"></div>
         <div class="busca" style="margin-top:12px"><input class="in" id="busca" placeholder="+ Adicionar colchão ou outro produto (digite: sharon, michigan, travesseiro…)" autocomplete="off"><div class="drop hide" id="drop"></div></div>
       </div>
@@ -354,7 +357,7 @@ function desenharOrc() {
   const liga = (sel, campo) => $(sel).oninput = e => { o[campo] = e.target.value; atualizaContato(); };
   liga('#cNome', 'cliente_nome'); liga('#cTel', 'telefone'); liga('#cCid', 'cidade'); liga('#cCham', 'chamar_de'); liga('#cCom', 'comentarios'); liga('#cVal', 'validade');
   $('#cNome').onblur = () => { if (!o.chamar_de && o.cliente_nome) { o.chamar_de = o.cliente_nome.trim().split(' ')[0]; $('#cCham').value = o.chamar_de; } };
-  $('#cTel').onblur = buscarCliente;
+  $('#cTel').onblur = () => { o.telefone = fmtTel(o.telefone); $('#cTel').value = o.telefone; buscarCliente(); };
   $('#cCid').onblur = () => { o.cidade = normCidade(o.cidade); $('#cCid').value = o.cidade; atualizaContato(); };
   $$('#cInt .chip').forEach(c => c.onclick = () => { o.interesse = c.dataset.v; $$('#cInt .chip').forEach(x => x.classList.toggle('on', x === c)); });
   $$('#cPad .chip').forEach(c => c.onclick = () => { o.padrao = c.dataset.v; $$('#cPad .chip').forEach(x => x.classList.toggle('on', x === c)); });
@@ -363,9 +366,11 @@ function desenharOrc() {
     if (!f.length) return toast('Deixe pelo menos uma forma de pagamento', true);
     o.faixas = FAIXAS.map(x => x.k).filter(x => f.includes(x)); window.__sujo = true; c.classList.toggle('on', o.faixas.includes(k)); desenharOpcoes(); });
   $('#cDias').oninput = e => { const n = parseInt(String(e.target.value).replace(/\D/g, '')); o.chamar_em = n >= 1 ? somaDias(o.data, n) : null; $('#cDiasD').textContent = o.chamar_em ? fmtData(o.chamar_em).slice(0, 5) : ''; window.__sujo = true; };
-  $('#cEnt').onchange = e => { const v = numBR(e.target.value); o.entrada = v > 0 ? v : null; e.target.value = o.entrada ? num(o.entrada) : ''; window.__sujo = true; desenharOpcoes(); };
+  $('#cEntG').onclick = () => { const v = numBR($('#cEnt').value); if (!(v > 0)) return toast('Digite o valor da entrada', true);
+    o.entrada = v; o.entrada_parcelas = Number($('#cEntN').value) || 18; window.__sujo = true; desenharOrc(); };
   $('#cEntM').onclick = () => { const f = o.opcoes.flatMap(op => op.linhas.map(l => ({ op, l }))).find(x => x.l.favorita); if (!f || !f.op.medida) return toast('Escolha a opção favorita primeiro', true);
-    o.entrada = Math.round(calcLinha(f.op, f.l, o.arquiteto).pix / 2); $('#cEnt').value = num(o.entrada); window.__sujo = true; desenharOpcoes(); };
+    $('#cEnt').value = num(Math.round(calcLinha(f.op, f.l, o.arquiteto).pix / 2)); toast('Confira o valor e toque em Gerar condição'); };
+  const cex = $('#cEntX'); if (cex) cex.onclick = () => { o.entrada = null; o.entrada_parcelas = null; window.__sujo = true; desenharOrc(); };
   $$('[data-vid]').forEach(c => c.onchange = () => { const v = Number(c.dataset.vid); o.video_ids = c.checked ? [...new Set([...o.video_ids, v])] : o.video_ids.filter(x => x !== v); });
   if (o.id) {
     $('#sSt').onchange = e => { o.status = e.target.value; $('#boxRet').classList.toggle('hide', o.status !== 'Adiou'); $('#boxPed').classList.toggle('hide', o.status !== 'Venda Efetuada'); };
@@ -388,7 +393,7 @@ function atualizaContato() {
   const o = E;
   const el = $('#nContato'); if (!el) return;
   const cid = o.cidade && !/rio preto/i.test(o.cidade) ? ` (${o.cidade.trim()})` : '';
-  el.value = `${(o.cliente_nome || '').trim()}${cid} - Orçamento ${o.numero || '(ao salvar)'}`;
+  el.value = `${(o.cliente_nome || '').trim()}${cid} - Orçamento ${o.numero || o._numPrev || '(ao salvar)'}`;
 }
 
 async function buscarCliente() {
@@ -520,7 +525,7 @@ function desenharOpcoes() {
               if (x.k === '18x') return `<div class="p main${off}"><small>18x</small><b>${brl(x.total)}</b><i>18x de ${num(x.parcela)}</i></div>`;
               if (x.k === 'pix') return `<div class="p${off}" data-pix data-v="${brl(x.total)}" data-g="${brl(c.gaveta)}" style="user-select:none;cursor:default"><small>PIX (−10%)</small><b>${brl(x.total)}</b></div>`;
               return `<div class="p${off}"><small>${x.rot} (−${Math.round((1 - x.f) * 100)}%)</small><b>${brl(x.total)}</b><i>${x.n}x de ${num(x.parcela)}</i></div>`; }).join('')}
-            ${(() => { const en = calcEntrada(c, E.entrada); if (!en) return ''; return en.invalida ? '<div class="p"><small>Entrada</small><b style="color:#c0392b">maior que o PIX</b></div>' : `<div class="p"><small>Entrada + 18x</small><b>${brl(en.entrada)}</b><i>+ 18x de ${num(en.parcela)}</i></div>`; })()}
+            ${(() => { const en = calcEntrada(c, E.entrada, E.entrada_parcelas); if (!en) return ''; return en.invalida ? '<div class="p"><small>Entrada</small><b style="color:#c0392b">maior que o PIX</b></div>' : `<div class="p"><small>Entrada + ${en.n}x</small><b>${brl(en.entrada)}</b><i>+ ${en.n}x de ${num(en.parcela)}</i></div>`; })()}
           </div></div>`;
       }).join('')}
       ${op.medida && ehColchao && ehSolo(op) ? '<p class="small muted" style="margin-top:8px">Para montar o conjunto, adicione a base (ou cabeceira) pela busca abaixo e arraste para cima deste colchão.</p>' : ''}
@@ -635,8 +640,8 @@ function textoOpcoes(o) {
       const c = calcLinha(op, l, o.arquiteto);
       const sel = c.faixas.filter(x => (o.faixas || FX_PADRAO).includes(x.k));
       const partes = sel.map(x => x.k === '18x' ? `*${num(x.total)}* em 18x de ${num(x.parcela)}` : x.k === 'pix' ? `*PIX ${num(x.total)}*` : `${x.n}x de ${num(x.parcela)}`);
-      const en = calcEntrada(c, o.entrada);
-      const preco = `${c.de ? `De ${num(c.de)} ${sel[0]?.k === '18x' ? 'por ' : '· '}` : ''}${partes.join(' · ')}${en && !en.invalida ? ` · ou entrada de ${num(en.entrada)} + 18x de ${num(en.parcela)}` : ''}`;
+      const en = calcEntrada(c, o.entrada, o.entrada_parcelas);
+      const preco = `${c.de ? `De ${num(c.de)} ${sel[0]?.k === '18x' ? 'por ' : '· '}` : ''}${partes.join(' · ')}${en && !en.invalida ? ` · ou entrada de ${num(en.entrada)} + ${en.n}x de ${num(en.parcela)}` : ''}`;
       const pecas = [l.base_nome, ...(l.extras || []).map(x => x.nome)].filter(Boolean);
       const fp = formaPrincipal(o.faixas), pp = c.pecas(fp.f);
       const sep = pecas.length && l.separado ? `\n(${[`${p?.tipo === 'colchao' ? 'colchão' : minus(op.produto_nome)} ${num(pp.colchao)}`, l.base_nome ? `${minus(l.base_nome)} ${num(pp.base)}` : '', ...pp.extras.map(e => `${minus(e.nome)} ${num(e.valor)}`)].filter(Boolean).join(' + ')} ${rotForma(fp)})` : '';
@@ -663,6 +668,12 @@ function montarMensagem(o) {
     .replaceAll('{atendente}', o.atendente_nome || S.perfil.nome);
 }
 
+// quando o navegador bloqueia a aba nova: mostra um botão para abrir
+function abrirLink(url, rot) {
+  const m = document.createElement('div'); m.className = 'modal'; document.body.appendChild(m); m.__fechar = () => m.remove();
+  m.innerHTML = `<div class="painel" style="max-width:420px;text-align:center"><p>Orçamento salvo ✔</p><a class="btn wa" href="${esc(url)}" target="_blank" rel="noopener" style="display:block;margin:12px 0">${rot}</a><button class="btn lnk" data-x>Fechar</button></div>`;
+  $('a', m).onclick = () => setTimeout(() => m.remove(), 300); $('[data-x]', m).onclick = m.__fechar;
+}
 async function salvarOrc(acao) {
   const o = E;
   // travas contra erros bobos
@@ -693,7 +704,7 @@ async function salvarOrc(acao) {
     const fav = o.opcoes.flatMap(op => op.linhas.map(l => ({ op, l }))).find(x => x.l.favorita);
     const registro = {
       cliente_id, cliente_nome: o.cliente_nome.trim(), chamar_de: o.chamar_de, telefone: o.telefone, cidade: o.cidade,
-      interesse: o.interesse, padrao: o.padrao, comentarios: o.comentarios, arquiteto: o.arquiteto, faixas: o.faixas || FX_PADRAO, validade: o.validade || null, entrada: o.entrada || null, chamar_em: o.chamar_em || null,
+      interesse: o.interesse, padrao: o.padrao, comentarios: o.comentarios, arquiteto: o.arquiteto, faixas: o.faixas || FX_PADRAO, validade: o.validade || null, entrada: o.entrada || null, entrada_parcelas: o.entrada ? (o.entrada_parcelas || 18) : null, chamar_em: o.chamar_em || null,
       video_ids: o.video_ids, status: o.status, retomar_em: o.retomar_em || null, pedido: o.pedido || null,
       toque2_feito: o.toque2_feito || null, toque3_feito: o.toque3_feito || null, toque4_feito: o.toque4_feito || null, toque5_feito: o.toque5_feito || null,
       valor_favorita: fav ? calcLinha(fav.op, fav.l, o.arquiteto).total : null
@@ -713,8 +724,9 @@ async function salvarOrc(acao) {
       if (e2) throw e2;
     }
     Object.assign(o, salvo);
-    if (acao === 'enviar') janela.location = linkWA(o.telefone, montarMensagem(o));
-    if (acao === 'imprimir') janela.location = urlCliente(o.token) + '&nv=1&print=1';
+    const destino = acao === 'enviar' ? linkWA(o.telefone, montarMensagem(o)) : acao === 'imprimir' ? urlCliente(o.token) + '&nv=1&print=1' : null;
+    if (destino && janela) janela.location = destino;
+    else if (destino) abrirLink(destino, acao === 'enviar' ? '💬 Abrir o WhatsApp' : '🖨️ Abrir para imprimir');
     toast(`Orçamento nº ${o.numero} salvo ✔`); window.__sujo = false;
     if (location.hash !== '#orc/' + o.id) history.replaceState(null, '', '#orc/' + o.id);
     telaOrcamento(o.id);
