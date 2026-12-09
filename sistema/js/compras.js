@@ -92,7 +92,7 @@ function situacaoCompra(c) {
   return 'chegar';
 }
 async function abaPedidos() {
-  const { data, error } = await sb.from('compras').select('*, compra_itens(descricao, qtd, custo_nota, chegou_em)').order('data', { ascending: false }).order('id', { ascending: false }).limit(300);
+  const { data, error } = await sb.from('compras').select('*, compra_itens(descricao, qtd, custo_nota, chegou_em)').order('data', { ascending: false }).order('id', { ascending: false }).limit(1000);
   if (error) return falhou(error);
   const tag = { chegar: '<span class="vtag a">A chegar</span>', parcial: '<span class="vtag c">Chegou parte</span>', recebido: '<span class="vtag v">Recebido</span>', pedir: '<span class="vtag a">A pedir</span>', espelho: '<span class="vtag a">⏳ Aguardando espelho</span>' };
   const render = () => {

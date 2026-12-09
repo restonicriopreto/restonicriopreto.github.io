@@ -330,7 +330,7 @@ async function telaVendas() {
   const main = moldura('vendas', `<h1>Vendas</h1>
     <div class="filtros"><div class="chips" id="fvf">${[['abertas', 'Em andamento'], ['chegar', 'A chegar'], ['entregar', 'A entregar'], ['entregue', 'Entregues'], ['todas', 'Todas']].map(([k, t]) => `<span class="chip ${FV.f === k ? 'on' : ''}" data-v="${k}">${t}</span>`).join('')}</div>
     <input class="in" id="fvq" placeholder="Buscar cliente, nº, CPF ou telefone…" value="${esc(FV.q)}"></div><div id="lv"><p class="muted">Carregando…</p></div>`);
-  const { data, error } = await sb.from('vendas').select('*, venda_itens(origem, chegou_em, entregue_em, descricao, devolvido_em)').order('numero', { ascending: false }).limit(500);
+  const { data, error } = await sb.from('vendas').select('*, venda_itens(origem, chegou_em, entregue_em, descricao, devolvido_em)').order('numero', { ascending: false }).limit(1000);
   if (error) return falhou(error);
   const render = () => {
     const q = semEsp(FV.q);
