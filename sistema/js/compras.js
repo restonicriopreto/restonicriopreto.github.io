@@ -138,18 +138,18 @@ async function novaCompra(forn, vendaItens) {
        <div class="card"><h3>Itens</h3>
         ${its.length ? its.map((x, n) => `<div class="vit" data-n="${n}"><div class="row">
           <div class="sp"><b>${esc(x.descricao)}</b> ${x.espelho_lr ? '<span class="vtag c" title="Nota = 75%; 25% vai para a LR Móveis">+ LR 25%</span>' : ''}<div class="small muted">${esc(medidaTxt(x.medida) || 'tamanho único')}${x.tecido ? ' · ' + esc(x.tecido) : ''}${x.venda ? ` · venda nº ${x.venda.numero} (${esc(x.venda.cliente_nome)})` : ' · para estoque'}</div></div>
-          <input class="in" data-qtd value="${x.qtd}" inputmode="numeric" style="width:52px;text-align:center" title="Quantidade">
-          <input class="in" data-cn value="${x.custo.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}" inputmode="decimal" style="width:110px;text-align:right" title="Custo cheio (tabela). Com LR: nota = 75%, LR = 25%">
+          <div><div class="small muted" style="text-align:center">Qtd</div><input class="in" data-qtd value="${x.qtd}" inputmode="numeric" style="width:52px;text-align:center" title="Quantidade"></div>
+          <div><div class="small muted" style="text-align:right">Custo unitário</div><input class="in" data-cn value="${x.custo.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}" inputmode="decimal" style="width:110px;text-align:right" title="Custo cheio (tabela) de 1 unidade. Com LR: nota = 75%, LR = 25%">${x.qtd > 1 ? `<div class="small muted" style="text-align:right">total ${brl2(x.custo * x.qtd)}</div>` : ''}</div>
           ${x.venda ? '' : '<button class="x" data-del title="Tirar">×</button>'}</div></div>`).join('') : '<p class="muted small">Nenhum item ainda.</p>'}
         <div class="row" style="margin-top:8px;flex-wrap:wrap"><input class="in" id="cpProd" list="cpLista" placeholder="Adicionar produto para estoque…" style="flex:1;min-width:220px"><datalist id="cpLista">${prodOpts}</datalist>
-         <select class="in" id="cpMed" style="width:auto"></select><button class="btn sec peq" id="cpAdd">+ Adicionar</button></div>
+         <select class="in" id="cpMed" style="width:auto;display:none" title="Medida"></select><button class="btn sec peq" id="cpAdd">+ Adicionar</button></div>
         <p class="small muted" style="margin-top:6px">O custo é o da tabela (custo cheio). Com LR, a nota vem com 75% e a LR Móveis recebe 25%.</p>
        </div></div><div>
        <div class="card"><h3>Pedido</h3><div class="grid" style="grid-template-columns:1fr 1fr">
         <div><label class="l">Fornecedor</label><select class="in" id="cpForn">${fornecedores.map(f => `<option ${f === C.fornecedor ? 'selected' : ''}>${esc(f)}</option>`).join('')}</select></div>
-        <div><label class="l">Nº do pedido na fábrica</label><div class="row"><input class="in" data-c="numero_pedido" value="${esc(C.numero_pedido)}" placeholder="pode ser depois"><input class="in" data-c="verificador" value="${esc(C.verificador)}" placeholder="Cód. verificador" style="width:120px" title="Código verificador do espelho do pedido"></div></div>
         <div><label class="l">${FABRICA.includes(C.fornecedor) ? 'Data do pedido' : 'Pedido em (ou quando vai pedir)'}</label><input type="date" class="in" data-c="data" value="${C.data}"></div>
-        <div><label class="l">Chegada prevista</label><div class="row"><input type="date" class="in" id="cpPde" value="${P.de}"><span class="small muted">a</span><input type="date" class="in" id="cpPate" value="${P.ate}"></div></div>
+        <div style="grid-column:1/-1"><label class="l">Nº do pedido na fábrica</label><div class="row"><input class="in" data-c="numero_pedido" value="${esc(C.numero_pedido)}" placeholder="pode ser depois"><input class="in" data-c="verificador" value="${esc(C.verificador)}" placeholder="Cód. verificador" style="width:120px" title="Código verificador do espelho do pedido"></div></div>
+        <div style="grid-column:1/-1"><label class="l">Chegada prevista</label><div class="row"><input type="date" class="in" id="cpPde" value="${P.de}"><span class="small muted">a</span><input type="date" class="in" id="cpPate" value="${P.ate}"></div></div>
         <div style="grid-column:1/-1"><label class="l">Obs.</label><input class="in" data-c="obs" value="${esc(C.obs)}"></div></div>
         ${FABRICA.includes(C.fornecedor) ? '<p class="small muted" style="margin-top:6px">Previsão: pago até sexta 13h entra na produção (1 a 2 semanas); faturado até segunda 11h, chega na quarta.</p>' : ''}
        </div>
@@ -175,7 +175,10 @@ async function novaCompra(forn, vendaItens) {
       $('[data-cn]', el).onchange = e => { x.custo = numBR(e.target.value); mexeu = true; desenhar(); };
       const d = $('[data-del]', el); if (d) d.onclick = () => { its.splice(Number(el.dataset.n), 1); desenhar(); }; });
     const selProd = () => S.produtos.find(p => (p.nome_lista || p.nome) === $('#cpProd', m).value);
-    $('#cpProd', m).oninput = () => { const p = selProd(); $('#cpMed', m).innerHTML = p ? ORDEM_MEDIDAS.filter(md => custoDe(p.id, md)).map(md => `<option value="${md}">${md}</option>`).join('') || '<option value="Único">Único</option>' : ''; };
+    $('#cpProd', m).oninput = () => { const p = selProd(); const meds = p ? ORDEM_MEDIDAS.filter(md => custoDe(p.id, md)) : [];
+      $('#cpMed', m).innerHTML = meds.map(md => `<option value="${md}">${md}</option>`).join('') || '<option value="Único">Único</option>';
+      // produto de tamanho único (travesseiro, almofada...): não precisa escolher medida
+      $('#cpMed', m).style.display = meds.length > 1 || (meds.length === 1 && meds[0] !== 'Único') ? '' : 'none'; };
     $('#cpAdd', m).onclick = () => { const p = selProd(); if (!p) return toast('Escolha um produto da lista', true);
       const md = $('#cpMed', m).value || 'Único', c = custoDe(p.id, md);
       its.push({ produto_id: p.id, descricao: p.nome_lista || p.nome, medida: md, tecido: '', qtd: 1, custo: c ? Number(c.custo_tabela) : 0, espelho_lr: !!c?.espelho_lr }); mexeu = true; desenhar(); };
@@ -420,8 +423,10 @@ async function fecharMes(fechados) {
 // ---------- e-mail do pedido para o representante (sai do Gmail da loja) ----------
 const fmtCod = s => { const d = String(s || '').replace(/\D/g, ''); return d.length === 11 ? `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5, 7)}.${d.slice(7, 9)}-${d.slice(9)}` : (d.length === 9 ? `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5, 7)}.${d.slice(7, 9)}-?? (cor)` : (s || 's/ código')); };
 function urlEmailPedido(c, its) {
-  const tot = its.reduce((s, x) => s + Number(x.custo_nota || 0) * x.qtd, 0), lr = its.some(x => x.espelho_lr);
-  const linhas = its.map(x => `- ${fmtCod(custoDe(x.produto_id, x.medida)?.codigo_fornecedor)} · ${x.descricao} · ${medidaTxt(x.medida) || ''}${x.tecido ? ' · ' + x.tecido : ''} · ${x.qtd} un. · ${brl2(x.custo_nota)}${x.qtd > 1 ? ' cada' : ''}`).join('\n');
+  // no e-mail vai o valor cheio (100%); a fábrica divide 75/25 com a LR
+  const cheio = x => Number(x.custo_real || x.custo_nota || 0);
+  const tot = its.reduce((s, x) => s + cheio(x) * x.qtd, 0), lr = its.some(x => x.espelho_lr);
+  const linhas = its.map(x => `- ${fmtCod(custoDe(x.produto_id, x.medida)?.codigo_fornecedor)} · ${x.descricao}${x.medida && x.medida !== 'Único' ? ' · ' + medidaTxt(x.medida) : ''}${x.tecido ? ' · ' + x.tecido : ''} · ${x.qtd} un. · ${brl2(cheio(x))}${x.qtd > 1 ? ' cada' : ''}`).join('\n');
   const corpo = `Olá Eliseu, tudo bem?\n\nSegue o pedido nº ${c.ref_loja || ''} da Restonic Rio Preto.\n\nPagamento: ${c.pagamento === 'antecipado' ? 'ANTECIPADO' : 'A PRAZO'}\nPedido 75/25 (com LR): ${lr ? 'SIM' : 'NÃO'}\n\nItens:\n${linhas}\n\nTotal: ${brl2(tot)}${c.obs ? '\n\nObs.: ' + c.obs : ''}\n\nObrigado!\n${S.perfil?.nome || ''}\nRestonic Rio Preto`;
   const para = S.config.email_representante || 'eliseu.sp@orbhes.com.br';
   return `https://mail.google.com/mail/?authuser=restonic.riopreto@gmail.com&view=cm&fs=1&to=${encodeURIComponent(para)}&su=${encodeURIComponent('Pedido ' + (c.ref_loja || '') + ' – Restonic Rio Preto')}&body=${encodeURIComponent(corpo)}`;
@@ -457,8 +462,10 @@ function conferirEspelho(c, its, E) {
   const usados = new Set();
   const linhas = its.map(i => {
     const cod = String(custoDe(i.produto_id, i.medida)?.codigo_fornecedor || '').replace(/\D/g, '');
-    const e = E.itens.find((x, k) => !usados.has(k) && cod && x.codigo.startsWith(cod) && usados.add(k)) || null;
-    return { i, e, unit: e?.unit ?? Number(i.custo_nota) };
+    let e = E.itens.find((x, k) => !usados.has(k) && cod && x.codigo.startsWith(cod) && usados.add(k)) || null, codDif = false;
+    // mesmo produto com outro começo de código (ex.: 99.207... no cadastro e 93.207... no espelho)
+    if (!e && cod.length >= 9) { e = E.itens.find((x, k) => !usados.has(k) && x.codigo.slice(2).startsWith(cod.slice(2)) && usados.add(k)) || null; codDif = !!e; }
+    return { i, e, codDif, unit: e?.unit ?? Number(i.custo_nota) };
   });
   const lrPed = its.some(i => i.espelho_lr);
   const sobra = E.itens.filter((x, k) => !usados.has(k));
@@ -477,7 +484,7 @@ function conferirEspelho(c, its, E) {
     ${linhas.map((l, k) => { const d = l.e && l.e.unit != null ? l.e.unit - Number(l.i.custo_nota) : null;
       return `<tr><td><b>${esc(l.i.descricao)}</b> <span class="small muted">${esc(medidaTxt(l.i.medida) || '')}${l.i.qtd > 1 ? ' × ' + l.i.qtd : ''}</span></td><td style="text-align:right">${brl2(l.i.custo_nota)}</td>
         <td style="text-align:right"><input class="in" data-u="${k}" value="${Number(l.unit).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}" style="width:110px;text-align:right"></td>
-        <td>${!l.e ? '<span class="vtag a">não achei no espelho</span>' : d > 5 ? `<span class="vtag a">⚠️ ${brl2(d)} acima</span>` : d < -0.5 ? `<span class="vtag v">✔ ${brl2(-d)} abaixo (corrigido)</span>` : '<span class="vtag v">✔ ok</span>'}</td></tr>`; }).join('')}</table>
+        <td>${l.codDif ? `<div class="small" style="color:#b9770e">código no espelho ${esc(fmtCod(l.e.codigo))}, no cadastro ${esc(fmtCod(custoDe(l.i.produto_id, l.i.medida)?.codigo_fornecedor))}</div>` : ''}${!l.e ? '<span class="vtag a">não achei no espelho</span>' : d > 5 ? `<span class="vtag a">⚠️ ${brl2(d)} acima</span>` : d < -0.5 ? `<span class="vtag v">✔ ${brl2(-d)} abaixo (corrigido)</span>` : '<span class="vtag v">✔ ok</span>'}</td></tr>`; }).join('')}</table>
     ${linhas.some(l => l.e && l.e.unit - Number(l.i.custo_nota) > 5) ? '<p class="small" style="color:#c0392b">⚠️ A fábrica cobrou mais de R$ 5 acima do esperado em algum item. Reclame com a fábrica antes de pagar.</p>' : ''}
     ${sobra.length ? `<p class="small" style="color:#c0392b">⚠️ No espelho veio o que não está neste pedido:</p><ul class="small" style="margin:4px 0 0 18px">${sobra.map(x => `<li>${esc(fmtCod(x.codigo))} · ${esc(x.desc)} · ${x.qtd} un. · ${brl2(x.unit)}</li>`).join('')}</ul>` : ''}
     ${problemas.length ? `<div style="margin-top:12px;padding:10px;border-radius:8px;background:#fdecea">

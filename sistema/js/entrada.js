@@ -76,15 +76,15 @@ async function conferirNota(N, xml) {
         <select class="in" id="enPed" style="width:auto"><option value="">Sem pedido (entra no estoque)</option>${pedidos.map(c => `<option value="${c.id}" ${compra?.id === c.id ? 'selected' : ''}>${esc(c.fornecedor)} nº ${esc(c.numero_pedido || '—')} de ${fmtData(c.data)}</option>`).join('')}</select>
         ${xPeds.length ? `<span class="small muted">Pedido na nota: ${xPeds.map(esc).join(', ')}${compra ? ' ✔ achado' : ' (não achei no sistema)'}</span>` : ''}</div></div>
       <div class="card"><h3>Itens</h3>
-       <table class="t" style="box-shadow:none"><tr><th>Na nota</th><th>Produto no sistema</th><th>Fator</th><th>Entra</th><th style="text-align:right">Nota / un.</th><th style="text-align:right">Esperado</th><th>Vai para</th></tr>
+       <table class="t" style="box-shadow:none"><tr><th>Na nota</th><th>Produto no sistema</th><th>Fator</th><th>Entra</th><th style="text-align:right">Nota / un.</th><th style="text-align:right">Tabela</th><th>Vai para</th></tr>
        ${its.map((x, n) => { const k = calc(x); const p = produto(x.produto_id);
          return `<tr data-n="${n}"><td class="small"><b>${esc(x.xProd)}</b><br>${esc(x.cProd)} · ${x.qCom} un. × ${brl2(x.vUn)}</td>
           <td><input class="in" data-prod list="enLista" value="${esc(p ? (p.nome_lista || p.nome) : '')}" placeholder="Escolha o produto" style="min-width:200px">
             <select class="in" data-med style="width:auto;margin-top:4px">${['', ...ORDEM_MEDIDAS].map(md => `<option ${md === x.medida ? 'selected' : ''} value="${md}">${md || '— medida —'}</option>`).join('')}</select>${x.conhecido ? '' : '<div class="small" style="color:#b85b16">Código novo: o sistema aprende</div>'}</td>
           <td><select class="in" data-fat style="width:auto">${[[0.5, '÷2 (metades)'], [1, '1'], [2, '×2'], [4, '×4'], [5, '×5'], [6, '×6'], [10, '×10'], [12, '×12']].map(([v, t]) => `<option value="${v}" ${v === x.fator ? 'selected' : ''}>${t}</option>`).join('')}</select></td>
           <td><b>${k.qtd}</b></td>
-          <td style="text-align:right">${brl2(k.unit)}</td>
-          <td style="text-align:right">${k.esperado ? `${brl2(k.esperado)}${k.lr ? '<div class="small muted">75% + LR</div>' : ''}${k.pct > 1.005 ? `<div><span class="vtag a">⚠️ ${Math.round(k.pct * 100)}% · acima</span></div>` : `<div class="small muted">${Math.round(k.pct * 100)}%</div>`}` : '<span class="small muted">sem custo</span>'}</td>
+          <td style="text-align:right">${brl2(k.unit)}${k.lr ? `<div class="small muted">+ LR ${brl2(k.unit / 3)}</div><div class="small"><b>custo ${brl2(k.unit / 0.75)}</b></div>` : ''}</td>
+          <td style="text-align:right">${k.esperado ? `${brl2(k.esperado)}${k.lr ? '<div class="small muted">(75% da tabela)</div>' : ''}${k.pct > 1.005 ? `<div><span class="vtag a">⚠️ ${Math.round((k.pct - 1) * 100)}% acima</span></div>` : k.pct < 0.995 ? `<div class="small" style="color:#1e8449">✔ ${Math.round((1 - k.pct) * 100)}% abaixo</div>` : '<div class="small" style="color:#1e8449">✔ igual</div>'}` : '<span class="small muted">sem custo</span>'}</td>
           <td>${compra ? `<select class="in" data-ci style="width:auto"><option value="">Estoque da loja</option>${compra.compra_itens.filter(i => !i.chegou_em).map(i => `<option value="${i.id}" ${x.compra_item_id === i.id ? 'selected' : ''}>${esc(i.descricao)} ${esc(i.medida || '')}${i.venda_itens ? ' · venda ' + i.venda_itens.vendas?.numero : ' · estoque'}</option>`).join('')}</select>` : 'Estoque da loja'}</td></tr>`; }).join('')}
        </table><datalist id="enLista">${prodOpts}</datalist>
       </div>
@@ -128,7 +128,7 @@ async function conferirNota(N, xml) {
         if (error) throw error;
         u.foto_url = sb.storage.from('fotos').getPublicUrl(path).data.publicUrl; u.serie = series[u.key];
       }
-      const itens = its.map(x => { const k = calc(x); return { codigo: x.codigo, ncm: x.ncm, produto_id: x.produto_id, medida: x.medida, tecido: x.tecido, fator: x.fator, qtd: k.qtd, nota_unit: k.unit, custo_real: k.c ? Number(k.c.custo_tabela) : k.unit, espelho_lr: k.lr, compra_item_id: x.compra_item_id }; });
+      const itens = its.map(x => { const k = calc(x); return { codigo: x.codigo, ncm: x.ncm, produto_id: x.produto_id, medida: x.medida, tecido: x.tecido, fator: x.fator, qtd: k.qtd, nota_unit: k.unit, custo_real: k.lr ? Math.round(k.unit / 0.75 * 100) / 100 : k.unit, espelho_lr: k.lr, compra_item_id: x.compra_item_id }; });
       const { error } = await sb.rpc('entrada_nota', { n: { chave: N.chave, numero: N.numero, serie: N.serie, fornecedor: N.fornecedor, cnpj: N.cnpj, emissao: N.emissao, valor: N.valor, compra_id: compra?.id || '', xml },
         itens, dups: N.dups, unids: unids.map(u => ({ item: u.item, serie: u.serie, foto_url: u.foto_url })) });
       if (error) throw error;

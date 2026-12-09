@@ -268,7 +268,7 @@ function msgToque(o, toque) {
   const chave = toque === 'reeng' ? 'msg_reeng' : 'msg_' + toque;
   const video = (S.videos.find(v => v.uso === 'toque2') || {}).url || '';
   const nome = o.chamar_de || (o.cliente_nome || '').split(' ')[0];
-  return String(S.config[chave] || '').replaceAll('{nome}', nome).replaceAll('{voce}', voce(nome)).replaceAll('{video}', video);
+  return String(S.config[chave] || '').replaceAll('{nome}', nome).replaceAll('{voce}', voce(nome + ' ' + (o.cliente_nome || ''))).replaceAll('{video}', video);
 }
 
 async function atualizarBadge() {
@@ -731,13 +731,13 @@ function textoOpcoes(o) {
   }).join('\n');
 }
 
-// "Pedro e Ana" (ou "Pedro & Ana") na mensagem vira "vocês"; um nome só, "você"
+// "Pedro e Ana" (ou "Pedro & Ana") no Chamar de ou no Nome vira "vocês"; um nome só, "você"
 const voce = nome => /\s(e|&)\s/i.test(String(nome || '').trim()) ? 'vocês' : 'você';
 function montarMensagem(o) {
   const nome = o.chamar_de || (o.cliente_nome || '').split(' ')[0];
   return String(S.config.msg_orcamento || '')
     .replaceAll('{nome}', nome)
-    .replaceAll('{voce}', voce(nome))
+    .replaceAll('{voce}', voce(nome + ' ' + (o.cliente_nome || '')))
     .replaceAll('{numero}', o.numero)
     .replaceAll('{opcoes}', textoOpcoes(o))
     .replaceAll('{link}', urlCliente(o.token))
@@ -1072,7 +1072,7 @@ function reduzirImagem(file, max) {
 async function telaAjustes() {
   const c = S.config;
   const campos = [
-    ['msg_orcamento', 'Mensagem do orçamento', 'Use {nome}, {voce} (vira "vocês" quando o Chamar de tem dois nomes, ex.: Pedro e Ana), {numero}, {opcoes}, {link}, {validade}, {atendente}'],
+    ['msg_orcamento', 'Mensagem do orçamento', 'Use {nome}, {voce} (vira "vocês" quando o Nome ou o Chamar de tem dois nomes, ex.: Pedro e Ana), {numero}, {opcoes}, {link}, {validade}, {atendente}'],
     ['msg_toque2', 'Mensagem do 2º toque', 'Use {nome} e {video} (vídeo Rolled)'],
     ['msg_toque3', 'Mensagem do 3º toque', '{nome}'], ['msg_toque4', 'Mensagem do 4º toque', '{nome}'],
     ['msg_toque5', 'Mensagem do 5º toque', '{nome}'], ['msg_reeng', 'Mensagem de reengajamento (concorrência, 120 dias)', '{nome}'],
