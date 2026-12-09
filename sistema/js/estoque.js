@@ -1,47 +1,52 @@
 // ===== Restonic Rio Preto – Estoque da loja e detalhe da nota de entrada =====
-const FE = { q: '', zerados: false };
+const FE = { q: '', todos: false, abertos: new Set() };
 
+// uma linha por produto; clicando abre as medidas com a quantidade de cada uma
 async function telaEstoque() {
   moldura('estoque', `<h1>Estoque <span>o que tem na loja e o que está a caminho</span></h1>
     <div class="filtros"><input class="in" id="eQ" placeholder="Buscar produto ou nº de série…" value="${esc(FE.q)}" style="max-width:300px">
-    <label class="tog"><input type="checkbox" id="eZ" ${FE.zerados ? 'checked' : ''}> Mostrar os que zeraram</label><span class="sp"></span>
+    <label class="tog"><input type="checkbox" id="eT" ${FE.todos ? 'checked' : ''}> Mostrar todos os produtos (para contagem)</label><span class="sp"></span>
     <button class="btn sec" id="eNotas">📄 Notas lançadas</button></div>
     <div id="eCorpo"><p class="muted">Carregando…</p></div>`);
   $('#eNotas').onclick = () => listaNotas();
   const [rs, rc, ru] = await Promise.all([
     sb.from('estoque_saldo').select('*'),
-    sb.from('compra_itens').select('id, produto_id, descricao, medida, tecido, qtd, venda_item_id, compra_id, compras(ref_loja, numero_pedido, fornecedor, data, previsao_chegada, previsao_ate), venda_itens(venda_id, vendas(numero, cliente_nome))').is('chegou_em', null).limit(2000),
-    sb.from('unidades').select('id, produto_id, medida, tecido, serie, foto_url, nota_id, venda_item_id').is('venda_item_id', null).limit(5000)]);
+    sb.from('compra_itens').select('id, produto_id, descricao, medida, tecido, qtd, venda_item_id, compra_id, compras(ref_loja, numero_pedido, fornecedor, previsao_chegada), venda_itens(venda_id, vendas(numero, cliente_id, cliente_nome))').is('chegou_em', null).limit(2000),
+    sb.from('unidades').select('id, produto_id, medida, tecido, serie, foto_url').is('venda_item_id', null).limit(5000)]);
   if (rs.error) return falhou(rs.error); if (rc.error) return falhou(rc.error); if (ru.error) return falhou(ru.error);
-  const k = (p, m, t) => [p, m || 'Único', t || ''].join('|');
-  const L = {};
-  const linha = (p, m, t) => L[k(p, m, t)] = L[k(p, m, t)] || { produto_id: p, medida: m || 'Único', tecido: t || '', saldo: 0, custo: null, caminho: [], series: [] };
-  (rs.data || []).forEach(s => { const l = linha(s.produto_id, s.medida, s.tecido); l.saldo = s.saldo; l.custo = s.custo_medio; });
-  (rc.data || []).forEach(c => linha(c.produto_id, c.medida, c.tecido).caminho.push(c));
-  (ru.data || []).forEach(u => { const l = L[k(u.produto_id, u.medida, u.tecido)]; if (l) l.series.push(u); });
-  const nome = l => produto(l.produto_id)?.nome || l.caminho[0]?.descricao || '(produto apagado)';
-  const todas = Object.values(L).sort((a, b) => nome(a).localeCompare(nome(b)) || ORDEM_MEDIDAS.indexOf(a.medida) - ORDEM_MEDIDAS.indexOf(b.medida));
+  const P = {};
+  const prod = id => P[id] = P[id] || { id, med: {}, saldo: 0, caminho: 0, series: [] };
+  const med = (id, m, t) => { const k = (m || 'Único') + (t ? ' · ' + t : ''); const x = prod(id); return x.med[k] = x.med[k] || { produto_id: id, medida: m || 'Único', tecido: t || '', saldo: 0, custo: null, caminho: [], series: [] }; };
+  (rs.data || []).forEach(s => { const l = med(s.produto_id, s.medida, s.tecido); l.saldo = s.saldo; l.custo = s.custo_medio; prod(s.produto_id).saldo += s.saldo; });
+  (rc.data || []).forEach(c => { med(c.produto_id, c.medida, c.tecido).caminho.push(c); prod(c.produto_id).caminho += c.qtd; });
+  (ru.data || []).forEach(u => { med(u.produto_id, u.medida, u.tecido).series.push(u); prod(u.produto_id).series.push(u); });
+  if (FE.todos) S.produtos.filter(p => p.ativo).forEach(p => { const x = prod(p.id); Object.keys(p.precos).forEach(m => med(p.id, m, '')); });
+  const nome = id => produto(id)?.nome || '(produto apagado)';
+  const todas = Object.values(P).sort((a, b) => nome(a.id).localeCompare(nome(b.id)));
   const render = () => {
     const q = semEsp(FE.q);
-    const l = todas.filter(x => (FE.zerados || x.saldo !== 0 || x.caminho.length) && (!q || semEsp(nome(x) + ' ' + x.series.map(s => s.serie).join(' ')).includes(q)));
-    const pecas = l.reduce((s, x) => s + Math.max(0, x.saldo), 0), valor = l.reduce((s, x) => s + Math.max(0, x.saldo) * Number(x.custo || 0), 0);
-    const cam = c => { const cp = c.compras || {}; return `<div class="small">${c.qtd} · pedido ${esc(cp.ref_loja || cp.numero_pedido || '')} ${esc(cp.fornecedor || '')}${cp.previsao_chegada ? ' · chega ' + fmtDataCurta(cp.previsao_chegada) + (cp.previsao_ate ? ' a ' + fmtDataCurta(cp.previsao_ate) : '') : ''}${c.venda_itens ? ` · <a href="#venda/${c.venda_itens.venda_id}">reservado venda ${c.venda_itens.vendas?.numero}</a>` : ' · <b>livre</b>'}</div>`; };
-    $('#eCorpo').innerHTML = l.length ? `<table class="t"><tr><th>Produto</th><th>Medida</th><th style="text-align:right">Na loja</th><th style="text-align:right">Custo médio</th><th style="text-align:right">Valor</th><th>A caminho</th><th>Nº de série na loja</th></tr>
-      ${l.map(x => `<tr class="lnk" data-k="${esc(k(x.produto_id, x.medida, x.tecido))}"><td><b>${esc(nome(x))}</b>${x.tecido ? `<div class="small muted">${esc(x.tecido)}</div>` : ''}</td><td>${esc(medidaTxt(x.medida) || 'único')}</td>
-        <td style="text-align:right"><b style="${x.saldo < 0 ? 'color:#c0392b' : ''}">${x.saldo}</b></td><td style="text-align:right">${x.custo ? brl2(x.custo) : '–'}</td><td style="text-align:right">${x.custo && x.saldo > 0 ? brl2(x.custo * x.saldo) : '–'}</td>
-        <td>${x.caminho.map(cam).join('') || '<span class="small muted">–</span>'}</td>
-        <td class="small">${x.series.map(s => s.foto_url ? `<a href="${esc(s.foto_url)}" target="_blank" rel="noopener" title="Ver foto da etiqueta">${esc(s.serie || 'sem nº')} 📷</a>` : esc(s.serie || 'sem nº')).join(' · ') || '<span class="muted">–</span>'}</td></tr>`).join('')}</table>
-      <div class="row" style="margin-top:10px;justify-content:flex-end;gap:22px"><span>Peças na loja: <b>${pecas}</b></span><span>Valor (custo): <b>${brl2(valor)}</b></span></div>
-      <p class="small muted" style="margin-top:6px">Clique na linha para ver as entradas e saídas, ou para acertar o saldo depois de uma contagem.</p>` : '<div class="vazio">Nada no estoque ainda. Ele enche com a entrada das notas (Compras → Entrada de nota).</div>';
-    $$('#eCorpo tr[data-k]').forEach(tr => tr.onclick = e => { if (e.target.closest('a')) return; const x = L[tr.dataset.k]; historicoEstoque(x, nome(x)); });
+    const l = todas.filter(x => (FE.todos || x.saldo !== 0 || x.caminho) && (!q || semEsp(nome(x.id) + ' ' + x.series.map(s => s.serie).join(' ')).includes(q)));
+    const pecas = l.reduce((s, x) => s + Math.max(0, x.saldo), 0);
+    const cam = c => { const cp = c.compras || {}; return `<div class="small">${c.qtd} · pedido ${esc(cp.ref_loja || cp.numero_pedido || '')}${cp.previsao_chegada ? ' · chega ' + fmtDataCurta(cp.previsao_chegada) : ''}${c.venda_itens ? ` · reservado <a href="#venda/${c.venda_itens.venda_id}">venda ${c.venda_itens.vendas?.numero}</a> (${lnkCli(c.venda_itens.vendas?.cliente_id, c.venda_itens.vendas?.cliente_nome)})` : ' · livre'}</div>`; };
+    $('#eCorpo').innerHTML = l.length ? `<table class="t"><tr><th>Produto</th><th>Tipo</th><th style="text-align:right">Na loja</th><th style="text-align:right">A caminho</th><th></th></tr>
+      ${l.map(x => { const ab = FE.abertos.has(x.id) || !!q; const ms = Object.values(x.med).sort((a, b) => ORDEM_MEDIDAS.indexOf(a.medida) - ORDEM_MEDIDAS.indexOf(b.medida));
+        return `<tr class="lnk" data-p="${x.id}"><td><b>${ab ? '▾' : '▸'} ${esc(nome(x.id))}</b></td><td class="small">${esc(TIPO_TXT[produto(x.id)?.tipo] || '')}</td><td style="text-align:right"><b>${x.saldo}</b></td><td style="text-align:right">${x.caminho || '–'}</td><td><a href="#produto/${x.id}" class="small">ficha do produto ›</a></td></tr>
+        ${ab ? ms.map(m => `<tr class="sub" style="background:#fafbfd"><td style="padding-left:34px">${esc(medidaTxt(m.medida) || 'único')}${m.tecido ? ' · ' + esc(m.tecido) : ''}</td><td class="small">${m.series.map(s => s.foto_url ? `<a href="${esc(s.foto_url)}" target="_blank" rel="noopener" title="Foto da etiqueta">${esc(s.serie || 'sem nº')} 📷</a>` : esc(s.serie || 'sem nº')).join(' · ')}</td>
+          <td style="text-align:right"><b style="${m.saldo < 0 ? 'color:#c0392b' : ''}">${m.saldo}</b></td><td>${m.caminho.map(cam).join('') || '<span class="small muted">–</span>'}</td>
+          <td><button class="btn sec peq" data-h="${x.id}|${esc(m.medida)}|${esc(m.tecido)}">Histórico / acertar</button></td></tr>`).join('') : ''}`; }).join('')}</table>
+      <div class="row" style="margin-top:10px;justify-content:flex-end"><span>Peças na loja: <b>${pecas}</b></span></div>
+      <p class="small muted" style="margin-top:6px">Clique no produto para ver as medidas. Para lançar o estoque inicial ou depois de uma contagem, marque "Mostrar todos os produtos" e use <b>Histórico / acertar</b>.</p>` : '<div class="vazio">Nada no estoque ainda. Ele enche com a entrada das notas (Compras → Entrada de nota). Para lançar o estoque que já está na loja, marque "Mostrar todos os produtos".</div>';
+    $$('#eCorpo tr[data-p]').forEach(tr => tr.onclick = e => { if (e.target.closest('a')) return; const id = Number(tr.dataset.p); FE.abertos.has(id) ? FE.abertos.delete(id) : FE.abertos.add(id); render(); });
+    $$('#eCorpo [data-h]').forEach(b => b.onclick = () => { const [pid, m, t] = b.dataset.h.split('|'); const x = P[pid].med[m + (t ? ' · ' + t : '')]; historicoEstoque({ ...x, custo: x.custo || custoDe(Number(pid), m)?.custo_tabela || null }, nome(Number(pid))); });
   };
+  try { await carregarCustos(); } catch (e) { }
   $('#eQ').oninput = e => { FE.q = e.target.value; render(); };
-  $('#eZ').onchange = e => { FE.zerados = e.target.checked; render(); };
+  $('#eT').onchange = e => { FE.todos = e.target.checked; telaEstoque(); };
   render();
 }
 
 async function historicoEstoque(x, nome) {
-  let q = sb.from('estoque_mov').select('*, venda_itens(venda_id, vendas(numero, cliente_nome))').eq('produto_id', x.produto_id).eq('medida', x.medida).order('em', { ascending: false }).limit(300);
+  let q = sb.from('estoque_mov').select('*, venda_itens(venda_id, vendas(numero, cliente_id, cliente_nome))').eq('produto_id', x.produto_id).eq('medida', x.medida).order('em', { ascending: false }).limit(300);
   q = x.tecido ? q.eq('tecido', x.tecido) : q.or('tecido.is.null,tecido.eq.');
   const { data, error } = await q; if (error) return falhou(error);
   const TIP = { entrada: 'Entrada', venda: 'Venda', ajuste: 'Ajuste', estorno: 'Voltou' };
@@ -50,7 +55,7 @@ async function historicoEstoque(x, nome) {
     <div class="row"><h1 style="margin:0">${esc(nome)}</h1><span class="muted">${esc(medidaTxt(x.medida) || 'único')}${x.tecido ? ' · ' + esc(x.tecido) : ''} · ${x.saldo} na loja</span><span class="sp"></span><button class="x" data-x>×</button></div>
     <table class="t" style="box-shadow:none;margin-top:8px"><tr><th>Data</th><th>Movimento</th><th style="text-align:right">Qtd</th><th style="text-align:right">Custo</th><th>Detalhe</th></tr>
     ${(data || []).map(e => `<tr><td>${fmtData(String(e.em).slice(0, 10))}</td><td>${TIP[e.tipo] || e.tipo}</td><td style="text-align:right"><b style="color:${e.qtd < 0 ? '#c0392b' : '#1e8449'}">${e.qtd > 0 ? '+' : ''}${e.qtd}</b></td><td style="text-align:right">${e.custo_unit ? brl2(e.custo_unit) : ''}</td>
-      <td class="small">${e.venda_itens ? `<a href="#venda/${e.venda_itens.venda_id}" data-x>Venda ${e.venda_itens.vendas?.numero} · ${esc(e.venda_itens.vendas?.cliente_nome || '')}</a>` : ''} ${esc(e.obs || '')}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">Sem movimentos.</td></tr>'}</table>
+      <td class="small">${e.venda_itens ? `<a href="#venda/${e.venda_itens.venda_id}" data-x>Venda ${e.venda_itens.vendas?.numero}</a> · <a href="#cliente/${e.venda_itens.vendas?.cliente_id}" data-x>${esc(e.venda_itens.vendas?.cliente_nome || '')}</a>` : ''} ${esc(e.obs || '')}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">Sem movimentos.</td></tr>'}</table>
     <div class="card" style="margin-top:12px"><h3>Acertar o saldo (contagem)</h3>
      <div class="row" style="flex-wrap:wrap"><span class="small">Contei</span><input class="in" id="ajQ" inputmode="numeric" value="${x.saldo}" style="width:70px;text-align:center"><span class="small">peças.</span>
       <input class="in" id="ajO" placeholder="Motivo (ex.: contagem de janeiro, avaria, mostruário)" style="flex:1;min-width:220px"><button class="btn peq" id="ajOk">Acertar</button></div>

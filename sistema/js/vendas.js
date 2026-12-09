@@ -73,7 +73,7 @@ async function fecharVenda(o) {
     cpf: cli.cpf || '', email: cli.email || '', endereco: cli.endereco || '', numero_end: cli.numero_end || '', complemento: cli.complemento || '', bairro: cli.bairro || '',
     cidade: cli.cidade || o.cidade || '', uf: cli.uf || 'SP', cep: cli.cep || '', referencia: cli.referencia || '',
     vendedor: o.atendente_nome || S.perfil?.nome || '', data: hojeISO(), forma: 'pix', parcelas: 1, intervalo_dias: 30,
-    conta: 'Itaú', taxa_pct: 0, entrada: 0, entrada_forma: 'pix', totalFixo: null, sug: (o.faixas || FX_PADRAO).includes('pix') ? 'pix' : '', outro: false, entrega_prevista: '', obs: '', bandeira: 'Visa/Master', debito: false, comissao: !!o.arquiteto, arquiteto_nome: '', multi: false, pags: []
+    conta: 'Itaú', taxa_pct: 0, entrada: 0, entrada_forma: 'pix', totalFixo: null, sug: (o.faixas || FX_PADRAO).includes('pix') ? 'pix' : '', outro: false, entrega_prevista: '', obs: '', bandeira: 'Visa/Master', debito: false, comissao: !!o.arquiteto, arquiteto_id: o.arquiteto ? (o.arquiteto_id || null) : null, arquiteto_nome: (S.arquitetos || []).find(a => a.id === o.arquiteto_id)?.nome || '', multi: false, pags: []
   };
   const bandPadrao = () => { const tt = S.config.taxas_cartao || {}; return Object.keys(tt).find(k => /visa/i.test(k)) || Object.keys(tt)[0] || ''; };
   const taxaAuto = () => { const tt = S.config.taxas_cartao || {}; if (!tt[V.bandeira]) V.bandeira = Object.keys(tt).find(k => /visa/i.test(k)) || Object.keys(tt)[0] || ''; const t = tt[V.bandeira] || {}; return Number(V.debito ? t.debito : t[String(V.parcelas || 1)]) || 0; };
@@ -214,7 +214,7 @@ async function fecharVenda(o) {
          ${V.forma === 'a_prazo' && !V.multi ? `<div class="small muted" style="margin-top:6px">${V.parcelas}x de ${brl((tot - E) / (V.parcelas || 1))} a cada ${V.intervalo_dias} dias → Contas a receber</div>` : ''}
          <div class="row" style="border-top:1px solid #eceff5;margin-top:8px;padding-top:8px;font-size:17px"><b class="sp">Total</b><b>${brl(tot)}</b></div>
          ${o.arquiteto ? `<div style="margin-top:10px;padding:8px;border-radius:8px;background:#eef2fb"><label class="tog"><input type="checkbox" id="vCom" ${V.comissao ? 'checked' : ''}> Gerar comissão do arquiteto: <b>${brl(Math.round(liq * 0.10 * 100) / 100)}</b> (10% do líquido)</label>
-           ${V.comissao ? `<input class="in" data-v="arquiteto_nome" value="${esc(V.arquiteto_nome)}" placeholder="Nome do arquiteto" style="margin-top:6px">` : ''}</div>` : ''}
+           ${V.comissao ? `<select class="in" id="vArq" style="margin-top:6px"><option value="">— escolha o arquiteto —</option>${(S.arquitetos || []).map(a => `<option value="${a.id}" ${V.arquiteto_id === a.id ? 'selected' : ''}>${esc(a.nome)}</option>`).join('')}<option value="novo">+ Cadastrar arquiteto…</option></select>` : ''}</div>` : ''}
          <button class="btn wa" id="vfOk" style="width:100%;margin-top:12px;font-size:15px">✔ Confirmar venda</button>
          <p class="small muted" style="margin-top:8px">Ao confirmar: a oportunidade vira "Venda Efetuada", o estoque baixa, o pedido ganha número e o parabéns aparece em Hoje.</p>
         </div>
@@ -270,6 +270,8 @@ async function fecharVenda(o) {
           desenhar(); setTimeout(() => { const n = $('[data-v="numero_end"]', m); if (n && !n.value) n.focus(); }, 50);
         }).catch(() => { }); }
       if (k === 'cep' && V.cep && soDigitos(V.cep).length !== 8) { i.style.borderColor = '#c0392b'; toast('CEP tem 8 números', true); } });
+    const va = $('#vArq', m); if (va) va.onchange = async () => { if (va.value === 'novo') { const a = await novoArquiteto(); if (a) { S.arquitetos.push(a); V.arquiteto_id = a.id; V.arquiteto_nome = a.nome; } desenhar(); return; }
+      const a = (S.arquitetos || []).find(x => x.id === Number(va.value)); V.arquiteto_id = a?.id || null; V.arquiteto_nome = a?.nome || ''; mexeu = true; };
     const vc = $('#vCom', m); if (vc) vc.onchange = () => { V.comissao = vc.checked; mexeu = true; desenhar(); };
     $('#vfOk', m).onclick = confirmar;
     desenhando = false;
@@ -281,7 +283,7 @@ async function fecharVenda(o) {
     const falta = [['cliente_nome', 'nome completo'], ['cpf', 'CPF'], ['telefone', 'telefone'], ['endereco', 'endereço'], ['numero_end', 'nº'], ['bairro', 'bairro'], ['cidade', 'cidade'], ['cep', 'CEP']]
       .filter(([k]) => !String(V[k] || '').trim() || (k === 'cpf' && !docValido(V.cpf)) || (k === 'cep' && soDigitos(V.cep).length !== 8));
     if (falta.length) { $$('[data-v]', m).forEach(i => i.style.borderColor = falta.some(([k]) => k === i.dataset.v) ? '#c0392b' : ''); return toast('Complete os dados do cliente: ' + falta.map(x => x[1] + (x[0] === 'cpf' && String(V.cpf || '').trim() ? ' (inválido)' : '')).join(', '), true); }
-    if (V.comissao && !V.arquiteto_nome.trim()) return toast('Falta o nome do arquiteto da comissão', true);
+    if (V.comissao && !V.arquiteto_id) return toast('Escolha o arquiteto da comissão', true);
     if (!V.multi && (V.forma === 'cartao' || V.forma === 'a_prazo') && !(V.parcelas >= 1)) return toast('Informe o número de parcelas', true);
     if (V.multi) {
       if (!V.pags.length) return toast('Adicione os pagamentos', true);
@@ -306,7 +308,7 @@ async function fecharVenda(o) {
     const { data, error } = await sb.rpc('salvar_venda', { v: { ...vv, valor_total: tot, valor_liquido: liq }, itens, parcelas: parc });
     if (error) { $('#vfOk', m).disabled = false; return falhou(error); }
     if (V.comissao) {
-      const { error: ec } = await sb.from('pagar').insert({ fornecedor: V.arquiteto_nome.trim(), descricao: `Comissão da venda nº ${data.numero} (10% do líquido) · lançar os pontos no Estrelas`,
+      const { error: ec } = await sb.from('pagar').insert({ arquiteto_id: V.arquiteto_id, venda_id: data.id, fornecedor: V.arquiteto_nome.trim(), descricao: `Comissão da venda nº ${data.numero} (10% do líquido) · lançar os pontos no Estrelas`,
         categoria: 'Comissões', subcategoria: 'Arquitetos', valor: Math.round(liq * 0.10 * 100) / 100, vencimento: V.data, competencia: V.data.slice(0, 7) + '-01' });
       if (ec) toast('Venda registrada, mas a comissão não foi lançada: ' + ec.message, true);
     }
@@ -354,7 +356,7 @@ async function telaVenda(id) {
    <div class="cols"><div class="colL">
     <div class="card"><h3>Itens</h3>
      <table class="t" style="box-shadow:none"><tr><th>Item</th><th>Qtd</th><th style="text-align:right">Valor</th><th>Origem</th><th></th></tr>
-     ${its.map(i => `<tr style="${i.devolvido_em ? 'opacity:.55' : ''}"><td><b>${esc(i.descricao)}</b><div class="small muted">${esc(medidaTxt(i.medida) || '')}${i.tecido ? ' · ' + esc(i.tecido) : ''}${i.obs ? ' · ' + esc(i.obs) : ''}${i.serie ? ' · série ' + esc(i.serie) : ''}</div></td><td>${i.qtd}</td><td style="text-align:right">${brl(i.valor)}</td>
+     ${its.map(i => `<tr style="${i.devolvido_em ? 'opacity:.55' : ''}"><td><b>${lnkProd(i.produto_id, i.descricao)}</b><div class="small muted">${esc(medidaTxt(i.medida) || '')}${i.tecido ? ' · ' + esc(i.tecido) : ''}${i.obs ? ' · ' + esc(i.obs) : ''}${i.serie ? ' · série ' + esc(i.serie) : ''}</div></td><td>${i.qtd}</td><td style="text-align:right">${brl(i.valor)}</td>
        <td>${i.origem === 'estoque' ? 'Estoque da loja' : `Pedido em ${fmtData(i.data_pedido)}`}</td>
        <td style="white-space:nowrap">${i.devolvido_em ? `<span class="vtag a" title="${esc(i.devolvido_por || '')}">Devolvido ${fmtDataCurta(i.devolvido_em)}</span>` : i.entregue_em ? `<span class="vtag v" title="${esc(i.entregue_por || '')}">Entregue ${fmtDataCurta(i.entregue_em)}${i.entregue_por ? ' · ' + esc(i.entregue_por.split(' ')[0]) : ''}</span>`
          : i.origem === 'pedido' && !i.chegou_em ? `<button class="btn sec peq" data-cheg="${i.id}">Chegou</button>`
@@ -363,7 +365,7 @@ async function telaVenda(id) {
      ${its.filter(i => !i.devolvido_em && !i.entregue_em && (i.origem !== 'pedido' || i.chegou_em)).length > 1 ? '<div class="row" style="margin-top:8px"><span class="sp"></span><button class="btn sec peq" id="vdEntTodos">Entregar todos os que estão na loja</button></div>' : ''}
      <div class="row" style="margin-top:10px"><span class="sp muted small">CMV ${semCusto ? '(parcial: itens pedidos ganham custo na entrada da nota)' : ''}</span><b>${brl(cmv)}</b></div>
     </div>
-    <div class="card"><h3>Cliente</h3><p>${esc(v.cliente_nome)}${v.cpf ? ' · CPF ' + esc(v.cpf) : ''}<br>${esc([v.endereco, v.numero_end, v.complemento].filter(Boolean).join(', '))}${v.bairro ? ' · ' + esc(v.bairro) : ''}<br>${esc([v.cidade, v.uf].filter(Boolean).join('/'))}${v.cep ? ' · CEP ' + esc(v.cep) : ''}${v.referencia ? '<br>Ref.: ' + esc(v.referencia) : ''}<br>${esc(v.telefone || '')}${v.email ? ' · ' + esc(v.email) : ''}</p></div>
+    <div class="card"><h3>Cliente</h3><p>${lnkCli(v.cliente_id, v.cliente_nome)}${v.arquiteto_id ? ` · arq. <a href="#arquiteto/${v.arquiteto_id}">${esc((S.arquitetos || []).find(a => a.id === v.arquiteto_id)?.nome || 'arquiteto')}</a>` : ''}${v.cpf ? ' · CPF ' + esc(v.cpf) : ''}<br>${esc([v.endereco, v.numero_end, v.complemento].filter(Boolean).join(', '))}${v.bairro ? ' · ' + esc(v.bairro) : ''}<br>${esc([v.cidade, v.uf].filter(Boolean).join('/'))}${v.cep ? ' · CEP ' + esc(v.cep) : ''}${v.referencia ? '<br>Ref.: ' + esc(v.referencia) : ''}<br>${esc(v.telefone || '')}${v.email ? ' · ' + esc(v.email) : ''}</p></div>
    </div><div class="colR">
     <div class="card"><h3>Pagamento</h3><p>${v.forma === 'varios' ? (v.pagamentos || []).map(p => esc(txtPag(p))).join('<br>') : `${Number(v.entrada) ? `Entrada ${brl(v.entrada)} (${v.entrada_forma === 'dinheiro' ? 'dinheiro' : 'PIX'}) + ` : ''}<b>${FORMAS[v.forma]}</b>${v.bandeira ? ' ' + esc(v.bandeira) : ''}${v.parcelas > 1 ? ' em ' + v.parcelas + 'x' : ''}`} · ${esc(v.conta || '')}</p>
      <div class="row"><span class="sp">Total</span><b>${brl(v.valor_total)}</b></div>

@@ -134,7 +134,17 @@
         '<b>A entregar</b>: está tudo na loja, falta entregar ao cliente.',
         '<b>Entregues</b>: já foi entregue.'] }
     ]},
+    clientes: { nome: 'Clientes', qs: [
+      { p: 'De onde vêm os clientes?', r: ['Entram sozinhos no primeiro orçamento (pelo telefone). Na venda, os dados completos (CPF, endereço) são gravados no cliente.'] },
+      { p: 'O que tem na ficha do cliente?', r: ['Tudo o que ele comprou (com nº de série e se já foi entregue), os orçamentos, créditos de devolução e o arquiteto.', 'Cada item tem link para a venda e para a ficha do produto.', 'O botão <b>+ Novo orçamento</b> já abre com os dados dele.'] }
+    ]},
+    arquitetos: { nome: 'Arquitetos', qs: [
+      { p: 'Como ligo o arquiteto ao orçamento?', r: ['No orçamento, ligue <b>Indicação de arquiteto</b> e escolha o nome (ou <b>+ Cadastrar arquiteto</b>).', 'Na venda, a comissão já vem com o arquiteto escolhido.'] },
+      { p: 'O que tem na ficha do arquiteto?', r: ['Vendas indicadas (com o total), orçamentos e comissões pagas e a pagar.'] }
+    ]},
     estoque: { nome: 'Estoque', qs: [
+      { p: 'Como funciona a tela?', r: ['Uma linha por produto. Clique para ver as medidas com a quantidade, o que está a caminho e os nº de série.', '<b>ficha do produto</b> abre os dados fiscais, código e custo da tabela, fornecedor e todo o histórico (pedidos, notas, vendas e clientes, com links).'] },
+      { p: 'Como lanço o estoque que já está na loja?', r: ['Marque <b>Mostrar todos os produtos</b>, abra o produto e, na medida, toque em <b>Histórico / acertar</b>.', 'Digite quantas peças tem e o motivo (ex.: estoque inicial). Entra com o custo da tabela.'] },
       { p: 'O que aparece nesta tela?', r: ['Cada produto e medida com o que tem <b>na loja</b>, o custo médio e o valor.', '<b>A caminho</b>: itens já pedidos à fábrica que ainda não chegaram, com a previsão e se estão reservados para alguma venda.', '<b>Nº de série</b>: as etiquetas das peças que estão na loja (📷 abre a foto).'] },
       { p: 'Como vejo de onde veio e para onde foi?', r: ['Clique na linha do produto: aparecem as entradas (notas), saídas (vendas), devoluções e acertos, com data.'] },
       { p: 'Contei o estoque e não bate', r: ['Clique na linha, digite quantas peças contou e o motivo, e toque em <b>Acertar</b>.', 'A diferença entra como ajuste, com o seu nome.'] },
@@ -315,6 +325,9 @@
     if (h === '#vendas' || h.startsWith('#venda/')) return 'vendas';
     if (h === '#compras' || h.startsWith('#compra/')) return 'compras';
     if (h === '#estoque' || h.startsWith('#nota/')) return 'estoque';
+    if (h === '#clientes' || h.startsWith('#cliente/')) return 'clientes';
+    if (h === '#arquitetos' || h.startsWith('#arquiteto/')) return 'arquitetos';
+    if (h.startsWith('#produto/')) return 'estoque';
     if (h === '#pagar') return 'pagar';
     if (h === '#dre') return 'dre';
     return { '#oportunidades': 'oport', '#catalogo': 'cat', '#ajustes': 'aj' }[h] || 'hoje';

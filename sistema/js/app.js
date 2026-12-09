@@ -130,15 +130,17 @@ function telaCriarSenha() {
 }
 
 async function carregarBase(user) {
-  const [pf, pr, vd, cf] = await Promise.all([
+  const [pf, pr, vd, cf, aq] = await Promise.all([
     sb.from('perfis').select('*').eq('id', user.id).maybeSingle(),
     sb.from('produtos').select('*, produto_precos(*)').order('ordem'),
     sb.from('videos').select('*').order('id'),
-    sb.from('config').select('*')
+    sb.from('config').select('*'),
+    sb.from('arquitetos').select('id, nome').order('nome')
   ]);
   S.perfil = pf.data || { id: user.id, nome: user.email.split('@')[0] };
   S.produtos = (pr.data || []).map(prepProduto);
   S.videos = vd.data || [];
+  S.arquitetos = aq.data || [];
   S.config = Object.fromEntries((cf.data || []).map(c => [c.chave, c.valor]));
 }
 // preços por tecido: precosT[tecido][medida]; tecs = tecidos/faixas do produto (vazio = preço único)
@@ -177,6 +179,8 @@ function moldura(ativo, conteudo) {
         <a href="#novo" class="${ativo === 'novo' ? 'on' : ''}">+ Novo orçamento</a>
         <a href="#oportunidades" class="${ativo === 'oport' ? 'on' : ''}">Oportunidades</a>
         <a href="#vendas" class="${ativo === 'vendas' ? 'on' : ''}">Vendas</a>
+        <a href="#clientes" class="${ativo === 'clientes' ? 'on' : ''}">Clientes</a>
+        <a href="#arquitetos" class="${ativo === 'arquitetos' ? 'on' : ''}">Arquitetos</a>
         <a href="#compras" class="${ativo === 'compras' ? 'on' : ''}">Compras <span class="badge hide" id="bCompras"></span></a>
         <a href="#estoque" class="${ativo === 'estoque' ? 'on' : ''}">Estoque</a>
         <a href="#pagar" class="${ativo === 'pagar' ? 'on' : ''}">Contas a pagar</a>
@@ -234,6 +238,11 @@ async function rotear() {
     if (h === '#compras') return telaCompras();
     if (h.startsWith('#compra/')) return telaCompra(Number(h.split('/')[1]));
     if (h === '#estoque') return telaEstoque();
+    if (h.startsWith('#produto/')) return telaProduto(Number(h.split('/')[1]));
+    if (h === '#clientes') return telaClientes();
+    if (h.startsWith('#cliente/')) return telaCliente(Number(h.split('/')[1]));
+    if (h === '#arquitetos') return telaArquitetos();
+    if (h.startsWith('#arquiteto/')) return telaArquiteto(Number(h.split('/')[1]));
     if (h.startsWith('#nota/')) return telaNota(Number(h.split('/')[1]));
     if (h === '#pagar') return telaPagar();
     if (h === '#dre') return telaDRE();
@@ -380,6 +389,7 @@ function desenharOrc() {
           <div style="width:170px"><label class="l" title="Se o cliente pediu para chamar em X dias, o 2º toque fica para essa data">Sugestão de chamada</label><div class="row" style="gap:6px"><input class="in" id="cDias" inputmode="numeric" placeholder="em X dias" value="${o.chamar_em ? Math.max(1, Math.round((new Date(o.chamar_em) - new Date(o.data)) / 864e5)) : ''}" style="width:90px"><span class="small muted" id="cDiasD">${o.chamar_em ? fmtData(o.chamar_em).slice(0, 5) : ''}</span></div></div>
           <div class="tog ${o.arquiteto ? 'on' : ''}" id="tArq" style="padding-bottom:10px"><div class="sw"></div> Indicação de arquiteto (+11%)</div>
         </div>
+        ${o.arquiteto ? `<div class="row" style="margin-top:6px;justify-content:flex-end"><span class="small muted">Arquiteto:</span><select class="in" id="cArqId" style="width:auto"><option value="">— escolha —</option>${(S.arquitetos || []).map(a => `<option value="${a.id}" ${o.arquiteto_id === a.id ? 'selected' : ''}>${esc(a.nome)}</option>`).join('')}<option value="novo">+ Cadastrar arquiteto…</option></select></div>` : ''}
       </div>
       <div class="card">
         <div class="row" style="flex-wrap:wrap"><h3 class="sp" style="margin:0">Opções para o cliente</h3><span class="small muted">Formas que vão para o cliente:</span><div class="chips" id="cFx">${FAIXAS.map(x => `<span class="chip ${(o.faixas || FX_PADRAO).includes(x.k) ? 'on' : ''}" data-k="${x.k}">${x.rot}</span>`).join('')}</div></div>
@@ -427,7 +437,9 @@ function desenharOrc() {
   $('#cCid').onblur = () => { o.cidade = normCidade(o.cidade); $('#cCid').value = o.cidade; atualizaContato(); };
   $$('#cInt .chip').forEach(c => c.onclick = () => { o.interesse = c.dataset.v; $$('#cInt .chip').forEach(x => x.classList.toggle('on', x === c)); });
   $$('#cPad .chip').forEach(c => c.onclick = () => { o.padrao = c.dataset.v; $$('#cPad .chip').forEach(x => x.classList.toggle('on', x === c)); });
-  $('#tArq').onclick = () => { o.arquiteto = !o.arquiteto; $('#tArq').classList.toggle('on', o.arquiteto); desenharOpcoes(); };
+  $('#tArq').onclick = () => { o.arquiteto = !o.arquiteto; if (!o.arquiteto) o.arquiteto_id = null; window.__sujo = true; desenharOrc(); };
+  const ca = $('#cArqId'); if (ca) ca.onchange = async () => { if (ca.value === 'novo') { const a = await novoArquiteto(); if (a) { S.arquitetos.push(a); S.arquitetos.sort((x, y) => x.nome.localeCompare(y.nome)); o.arquiteto_id = a.id; } desenharOrc(); return; }
+    o.arquiteto_id = ca.value ? Number(ca.value) : null; window.__sujo = true; };
   $$('#cFx .chip').forEach(c => c.onclick = () => { const k = c.dataset.k; let f = o.faixas || [...FX_PADRAO]; f = f.includes(k) ? f.filter(x => x !== k) : [...f, k];
     if (!f.length) return toast('Deixe pelo menos uma forma de pagamento', true);
     o.faixas = FAIXAS.map(x => x.k).filter(x => f.includes(x)); window.__sujo = true; c.classList.toggle('on', o.faixas.includes(k)); desenharOpcoes(); });
@@ -788,7 +800,7 @@ async function salvarOrc(acao) {
     const fav = o.opcoes.flatMap(op => op.linhas.map(l => ({ op, l }))).find(x => x.l.favorita);
     const registro = {
       cliente_id, cliente_nome: o.cliente_nome.trim(), chamar_de: o.chamar_de, telefone: o.telefone, cidade: o.cidade,
-      interesse: o.interesse, padrao: o.padrao, comentarios: o.comentarios, arquiteto: o.arquiteto, faixas: o.faixas || FX_PADRAO, validade: o.validade || null, entradas: (o.entradas || []).length ? o.entradas : null, entrada: (o.entradas || [])[0]?.v || null, entrada_parcelas: (o.entradas || [])[0]?.n || null, chamar_em: o.chamar_em || null,
+      interesse: o.interesse, padrao: o.padrao, comentarios: o.comentarios, arquiteto: o.arquiteto, arquiteto_id: o.arquiteto ? (o.arquiteto_id || null) : null, faixas: o.faixas || FX_PADRAO, validade: o.validade || null, entradas: (o.entradas || []).length ? o.entradas : null, entrada: (o.entradas || [])[0]?.v || null, entrada_parcelas: (o.entradas || [])[0]?.n || null, chamar_em: o.chamar_em || null,
       video_ids: o.video_ids, status: o.status, retomar_em: o.retomar_em || null, pedido: o.pedido || null,
       toque2_feito: o.toque2_feito || null, toque3_feito: o.toque3_feito || null, toque4_feito: o.toque4_feito || null, toque5_feito: o.toque5_feito || null,
       valor_favorita: fav ? calcLinha(fav.op, fav.l, o.arquiteto).total : null,
