@@ -482,7 +482,7 @@ function conferirEspelho(c, its, E) {
     ${problemas.length ? `<div style="margin-top:12px;padding:10px;border-radius:8px;background:#fdecea">
       <b>Não confirme ainda:</b> o espelho não bate com o pedido. Reclame com a fábrica e espere o espelho certo.
       <div class="row" style="margin-top:8px;flex-wrap:wrap"><a class="btn peq" href="${esc(urlRecl)}" target="_blank" rel="noopener">✉️ Reclamar com o Eliseu</a><button class="btn sec peq" data-x>✖ Recusar (fechar)</button><span class="sp"></span><label class="small"><input type="checkbox" id="ceMesmo"> Confirmar mesmo assim</label></div></div>` : ''}
-    <div class="row" style="margin-top:12px"><span class="sp small muted">${c.pagamento === 'antecipado' ? 'Ao confirmar, as contas (fábrica com o valor do espelho e LR Móveis) vencem hoje.' : 'Pedido a prazo: as contas vêm na nota.'}</span>${problemas.length ? '' : '<button class="btn sec" data-x>✖ Recusar</button>'}<button class="btn" id="ceOk" ${problemas.length ? 'disabled' : ''}>✔ Confirmar pedido</button></div></div>`;
+    <div class="row" style="margin-top:12px"><span class="sp small muted">${c.pagamento === 'antecipado' ? 'Ao confirmar, as contas (fábrica com o valor do espelho e LR Móveis) vencem hoje.' : 'Pedido a prazo: as contas vêm na nota.'}</span><button class="btn" id="ceOk" ${problemas.length ? 'disabled' : ''}>✔ Confirmar pedido</button></div></div>`;
   $$('[data-x]', m).forEach(b => b.onclick = m.__fechar);
   const cm = $('#ceMesmo', m); if (cm) cm.onchange = () => $('#ceOk', m).disabled = !cm.checked;
   $$('[data-u]', m).forEach(inp => inp.onchange = () => linhas[Number(inp.dataset.u)].unit = numBR(inp.value));
