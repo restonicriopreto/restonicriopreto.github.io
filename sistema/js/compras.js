@@ -176,7 +176,9 @@ async function novaCompra(forn, vendaItens) {
     $('[data-x]', m).onclick = m.__fechar;
     $$('.vit', m).forEach(el => { const x = its[Number(el.dataset.n)];
       $('[data-qtd]', el).onchange = e => { x.qtd = Math.max(1, parseInt(e.target.value) || 1) * (x.caixa ? x.caixa.qtd : 1); mexeu = true; desenhar(); };
-      const sc = $('[data-cx]', el); if (sc) sc.onchange = () => { const n = x.caixa ? x.qtd / x.caixa.qtd : x.qtd; x.caixa = caixasDe(x.produto_id, x.medida).find(c => c.qtd === Number(sc.value)) || null; x.qtd = x.caixa ? Math.max(1, Math.round(n)) * x.caixa.qtd : 1; mexeu = true; desenhar(); };
+      const sc = $('[data-cx]', el); if (sc) sc.onchange = () => { const n = x.caixa ? x.qtd / x.caixa.qtd : x.qtd; x.caixa = caixasDe(x.produto_id, x.medida).find(c => c.qtd === Number(sc.value)) || null; x.qtd = x.caixa ? Math.max(1, Math.round(n)) * x.caixa.qtd : 1;
+        // custo da peça = preço cheio da caixa na tabela, com a linha de desconto, dividido pelas peças
+        x.custo = Number(x.caixa?.custo || custoDe(x.produto_id, x.medida)?.custo_tabela || x.custo); mexeu = true; desenhar(); };
       $('[data-cn]', el).onchange = e => { x.custo = numBR(e.target.value); mexeu = true; desenhar(); };
       const d = $('[data-del]', el); if (d) d.onclick = () => { its.splice(Number(el.dataset.n), 1); desenhar(); }; });
     const selProd = () => S.produtos.find(p => (p.nome_lista || p.nome) === $('#cpProd', m).value);
@@ -187,7 +189,7 @@ async function novaCompra(forn, vendaItens) {
     $('#cpAdd', m).onclick = () => { const p = selProd(); if (!p) return toast('Escolha um produto da lista', true);
       const md = $('#cpMed', m).value || 'Único', c = custoDe(p.id, md);
       const cx = caixasDe(p.id, md)[0] || null; // para estoque já vem na menor caixa
-      its.push({ produto_id: p.id, descricao: p.nome_lista || p.nome, medida: md, tecido: '', qtd: cx ? cx.qtd : 1, caixa: cx, custo: c ? Number(c.custo_tabela) : 0, espelho_lr: !!c?.espelho_lr }); mexeu = true; desenhar(); };
+      its.push({ produto_id: p.id, descricao: p.nome_lista || p.nome, medida: md, tecido: '', qtd: cx ? cx.qtd : 1, caixa: cx, custo: Number(cx?.custo || c?.custo_tabela || 0), espelho_lr: !!c?.espelho_lr }); mexeu = true; desenhar(); };
     $('#cpForn', m).onchange = e => { C.fornecedor = e.target.value; C.pagamento = pagtoPadrao(C.fornecedor); P = prev(); montarParc(); desenhar(); };
     $$('[data-c]', m).forEach(i => i.onchange = () => { C[i.dataset.c] = i.value; mexeu = true; if (i.dataset.c === 'data') { P = prev(); montarParc(); desenhar(); } });
     $('#cpPde', m).onchange = e => P.de = e.target.value; $('#cpPate', m).onchange = e => P.ate = e.target.value;

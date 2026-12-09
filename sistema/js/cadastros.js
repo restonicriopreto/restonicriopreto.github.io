@@ -46,9 +46,9 @@ async function telaProduto(id) {
     <div class="card"><h3>Fornecedor</h3><p>${esc(p.fornecedor || '–')}</p>
      <button class="btn sec peq" id="fpEdit" style="margin-top:6px">Editar foto, descrição e preços</button></div>
     ${p.tipo === 'acessorio' ? `<div class="card"><h3>Caixas (compra)</h3>
-     ${caixas.map((c, k) => `<div class="row small" style="margin-bottom:4px"><span class="sp">Caixa com <b>${c.qtd}</b> · código ${esc(fmtCod(c.codigo) || '–')}</span><button class="x" data-cxdel="${k}">×</button></div>`).join('') || '<p class="small muted">Nenhuma caixa cadastrada.</p>'}
+     ${caixas.map((c, k) => `<div class="row small" style="margin-bottom:4px"><span class="sp">${c.medida ? esc(medidaTxt(c.medida)) + ' · ' : ''}Caixa com <b>${c.qtd}</b> · código ${esc(fmtCod(c.codigo) || '–')}${c.preco ? ` · tabela ${brl2(c.preco)} → ${brl2(c.custo)} a peça` : ''}</span><button class="x" data-cxdel="${k}">×</button></div>`).join('') || '<p class="small muted">Nenhuma caixa cadastrada.</p>'}
      <div class="row" style="margin-top:6px"><input class="in" id="cxQ" inputmode="numeric" placeholder="qtd" style="width:60px"><input class="in" id="cxC" placeholder="código da caixa"><button class="btn sec peq" id="cxAdd">+</button></div>
-     <p class="small muted" style="margin-top:6px">No pedido de estoque você escolhe a caixa: a quantidade e o custo já saem multiplicados. Na nota, o valor da caixa é dividido pela quantidade.</p></div>` : ''}
+     <p class="small muted" style="margin-top:6px">No pedido de estoque você escolhe a caixa: a quantidade e o custo já saem multiplicados. Tabela = preço cheio da caixa; a peça sai com a linha de desconto aplicada. Na nota, o valor da caixa é dividido pela quantidade.</p></div>` : ''}
    </div></div>`);
   $$('[data-hist]').forEach(b => b.onclick = () => { const m = b.dataset.hist; historicoEstoque({ produto_id: id, medida: m, tecido: '', saldo: saldo(m), custo: (rs.data || []).find(s => s.medida === m)?.custo_medio || custoDe(id, m)?.custo_tabela || null }, p.nome); });
   $$('[data-pf]').forEach(i => i.onchange = async () => { const campo = i.dataset.pf, v = i.value.trim() || null;
