@@ -208,7 +208,7 @@ async function novaCompra(forn, vendaItens) {
 
 // ---------- detalhe do pedido ----------
 async function telaCompra(id) {
-  const { data: c, error } = await sb.from('compras').select('*, compra_itens(*, venda_itens(venda_id, vendas(numero, cliente_nome))), pagar(*)').eq('id', id).single();
+  const { data: c, error } = await sb.from('compras').select('*, compra_itens(*, venda_itens(venda_id, vendas(numero, cliente_nome))), pagar(*), notas_entrada(id, numero, emissao, valor)').eq('id', id).single();
   if (error) return falhou(error);
   const its = (c.compra_itens || []).sort((a, b) => a.id - b.id), pg = (c.pagar || []).sort((a, b) => a.vencimento.localeCompare(b.vencimento) || a.fornecedor.localeCompare(b.fornecedor));
   const tn = its.reduce((s, i) => s + Number(i.custo_nota || 0) * i.qtd, 0), tr = its.reduce((s, i) => s + Number(i.custo_real || 0) * i.qtd, 0);
@@ -228,7 +228,8 @@ async function telaCompra(id) {
       <p class="small">Pedido ${esc(c.ref_loja || '')} enviado ${c.enviado_em ? 'em ' + fmtData(c.enviado_em) : ''}. Quando o espelho chegar por e-mail, suba o PDF: o sistema confere os valores${c.pagamento === 'antecipado' ? ' e cria as contas para pagar' : ''}.</p>
       <div class="row" style="flex-wrap:wrap"><a class="btn peq wa" href="${esc(urlEmailPedido(c, its))}" target="_blank" rel="noopener">1) ✉️ Abrir e-mail do pedido (Gmail da loja)</a><label class="btn peq">2) 📄 Conferir espelho (PDF)<input type="file" id="cdEsp" accept="application/pdf" style="display:none"></label></div>
       <p class="small muted" style="margin-top:6px">O e-mail abre numa aba nova com tudo preenchido: confira que o remetente é restonic.riopreto@gmail.com e clique em Enviar.</p></div>` : ''}
-    ${c.status === 'confirmado' && c.confirmado_em ? `<p class="small muted">✔ Espelho conferido em ${fmtData(c.confirmado_em)}</p>` : ''}
+    ${c.status === 'confirmado' && c.confirmado_em ? `<p class="small muted">✔ Espelho conferido em ${fmtData(c.confirmado_em)}${c.espelho_url ? ` · <a href="${esc(c.espelho_url)}" target="_blank" rel="noopener">📄 ver espelho</a>` : ''}</p>` : ''}
+    ${(c.notas_entrada || []).length ? `<div class="card"><h3>Notas deste pedido</h3>${c.notas_entrada.map(nf => `<div class="row" style="margin-bottom:4px"><a class="sp" href="#nota/${nf.id}">📄 NF ${esc(nf.numero)} · ${fmtData(nf.emissao)}</a><b>${brl2(nf.valor)}</b></div>`).join('')}</div>` : ''}
     <div class="card"><h3>Dados</h3>
      <label class="l">Nº do pedido na fábrica · código verificador</label><div class="row"><input class="in" id="cdNum" value="${esc(c.numero_pedido || '')}" placeholder="quando a fábrica mandar"><input class="in" id="cdVer" value="${esc(c.verificador || '')}" placeholder="Verificador" style="width:110px"></div>
      <label class="l" style="margin-top:8px">Chegada prevista</label><div class="row"><input type="date" class="in" id="cdPde" value="${c.previsao_chegada || ''}"><span class="small muted">a</span><input type="date" class="in" id="cdPate" value="${c.previsao_ate || ''}"></div>
@@ -243,7 +244,7 @@ async function telaCompra(id) {
   const upd = async campos => { const { error } = await sb.from('compras').update(campos).eq('id', c.id); if (error) return falhou(error); toast('Salvo ✔'); };
   $('#cdNum').onchange = e => upd({ numero_pedido: e.target.value || null });
   $('#cdVer').onchange = e => upd({ verificador: e.target.value || null });
-  const ce = $('#cdEsp'); if (ce) ce.onchange = async () => { const f = ce.files[0]; if (!f) return; try { conferirEspelho(c, its, await lerEspelho(f)); } catch (er) { falhou(er); } };
+  const ce = $('#cdEsp'); if (ce) ce.onchange = async () => { const f = ce.files[0]; if (!f) return; try { const E = await lerEspelho(f); E.file = f; conferirEspelho(c, its, E); } catch (er) { falhou(er); } };
   $('#cdPde').onchange = e => upd({ previsao_chegada: e.target.value || null });
   $('#cdPate').onchange = e => upd({ previsao_ate: e.target.value || null });
   if ($('#cdNf')) $('#cdNf').onchange = e => upd({ nf_numero: e.target.value || null });
@@ -311,10 +312,11 @@ async function telaPagar() {
     $('#pLista').innerHTML = l.length ? `<table class="t"><tr><th>Vencimento</th><th>Fornecedor</th><th>Descrição</th><th>Categoria</th><th style="text-align:right">Valor</th><th></th></tr>
       ${l.map(p => `<tr class="lnk" data-id="${p.id}"><td>${p.vencimento < hoje && !p.pago_em ? `<b style="color:#c0392b">${fmtData(p.vencimento)}</b>` : fmtData(p.vencimento)}</td>
         <td><b>${esc(p.fornecedor)}</b>${p.de > 1 ? ` <span class="small muted">${p.parcela}/${p.de}</span>` : ''}${p.despesa_fixa_id ? ' <span class="small muted" title="Despesa fixa">↻</span>' : ''}</td>
-        <td class="small">${esc(p.descricao || '')}</td><td class="small">${esc(p.categoria)}${p.subcategoria ? ' › ' + esc(p.subcategoria) : ''}${fechados.has(p.competencia) ? ' 🔒' : ''}</td>
+        <td class="small">${esc(p.descricao || '')}${p.nota_id ? ` <a href="#nota/${p.nota_id}" class="lnkx" title="Ver a nota: itens, espelho e XML">📄 ver nota</a>` : p.compra_id ? ` <a href="#compra/${p.compra_id}" class="lnkx" title="Ver o pedido">🧾 ver pedido</a>` : ''}</td><td class="small">${esc(p.categoria)}${p.subcategoria ? ' › ' + esc(p.subcategoria) : ''}${fechados.has(p.competencia) ? ' 🔒' : ''}</td>
         <td style="text-align:right">${brl2(p.valor)}</td><td>${p.pago_em ? `<span class="vtag v">Pago ${fmtDataCurta(p.pago_em)}</span>` : `<button class="btn sec peq" data-pg="${p.id}">Paguei</button>`}</td></tr>`).join('')}</table>
       <div class="row" style="margin-top:10px;justify-content:flex-end;gap:22px"><span>A pagar: <b>${brl2(aberto)}</b></span><span>Pago: <b>${brl2(pago)}</b></span></div>` : '<div class="vazio">Nenhuma conta aqui.</div>';
     $$('#pLista [data-pg]').forEach(b => b.onclick = async e => { e.stopPropagation(); const dia = await confirmarData('Conta paga'); if (!dia) return; const { error } = await sb.from('pagar').update({ pago_em: dia, pago_por: S.perfil?.nome || null }).eq('id', b.dataset.pg); if (error) return falhou(error); toast('Pago ✔'); telaPagar(); });
+    $$('#pLista .lnkx').forEach(a => a.onclick = e => e.stopPropagation());
     $$('#pLista tr[data-id]').forEach(tr => tr.onclick = () => editarConta(data.find(p => p.id === Number(tr.dataset.id)), cats, fechados));
   };
   $$('#pF .chip').forEach(c => c.onclick = () => { FP.f = c.dataset.v; telaPagar(); });
@@ -495,8 +497,14 @@ function conferirEspelho(c, its, E) {
   const cm = $('#ceMesmo', m); if (cm) cm.onchange = () => $('#ceOk', m).disabled = !cm.checked;
   $$('[data-u]', m).forEach(inp => inp.onchange = () => linhas[Number(inp.dataset.u)].unit = numBR(inp.value));
   $('#ceOk', m).onclick = async () => {
+    $('#ceOk', m).disabled = true;
     const { error } = await sb.rpc('confirmar_compra', { cid: c.id, numero: $('#ceNum', m).value.trim(), verificador: $('#ceVer', m).value.trim(), itens: linhas.map(l => ({ id: l.i.id, nota_unit: l.unit })) });
-    if (error) return falhou(error);
+    if (error) { $('#ceOk', m).disabled = false; return falhou(error); }
+    // guarda o PDF do espelho junto do pedido (aparece no pedido e na nota)
+    if (E.file) { const path = `espelhos/compra-${c.id}-${Date.now()}.pdf`;
+      const up = await sb.storage.from('fotos').upload(path, E.file, { upsert: true, contentType: 'application/pdf' });
+      if (up.error) toast('Pedido confirmado, mas o PDF do espelho não foi guardado: ' + up.error.message, true);
+      else await sb.from('compras').update({ espelho_url: sb.storage.from('fotos').getPublicUrl(path).data.publicUrl }).eq('id', c.id); }
     m.remove(); toast('Pedido confirmado ✔'); telaCompra(c.id);
   };
 }

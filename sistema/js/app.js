@@ -178,6 +178,7 @@ function moldura(ativo, conteudo) {
         <a href="#oportunidades" class="${ativo === 'oport' ? 'on' : ''}">Oportunidades</a>
         <a href="#vendas" class="${ativo === 'vendas' ? 'on' : ''}">Vendas</a>
         <a href="#compras" class="${ativo === 'compras' ? 'on' : ''}">Compras <span class="badge hide" id="bCompras"></span></a>
+        <a href="#estoque" class="${ativo === 'estoque' ? 'on' : ''}">Estoque</a>
         <a href="#pagar" class="${ativo === 'pagar' ? 'on' : ''}">Contas a pagar</a>
         <a href="#dre" class="${ativo === 'dre' ? 'on' : ''}">DRE</a>
         <a href="#catalogo" class="${ativo === 'cat' ? 'on' : ''}" title="Produtos sem foto ou descrição">Catálogo ${contaFaltando() ? `<span class="badge">⚠️ ${contaFaltando()}</span>` : ''}</a>
@@ -232,6 +233,8 @@ async function rotear() {
     if (h.startsWith('#venda/')) return telaVenda(Number(h.split('/')[1]));
     if (h === '#compras') return telaCompras();
     if (h.startsWith('#compra/')) return telaCompra(Number(h.split('/')[1]));
+    if (h === '#estoque') return telaEstoque();
+    if (h.startsWith('#nota/')) return telaNota(Number(h.split('/')[1]));
     if (h === '#pagar') return telaPagar();
     if (h === '#dre') return telaDRE();
     if (h === '#oportunidades') return telaOportunidades();
@@ -340,7 +343,7 @@ function novoOrc() {
   return {
     id: null, numero: null, token: null, data: hojeISO(), cliente_nome: '', chamar_de: '', telefone: '', cidade: '',
     interesse: null, padrao: null, comentarios: '', arquiteto: false, validade: somaDias(hojeISO(), dias),
-    video_ids: [], faixas: [...FX_PADRAO], entrada: null, entrada_parcelas: null, chamar_em: null, status: 'Pesquisando', retomar_em: null, pedido: '', opcoes: [], visualizacoes: 0
+    video_ids: [], faixas: [...FX_PADRAO], entrada: null, entrada_parcelas: null, entradas: [], chamar_em: null, status: 'Pesquisando', retomar_em: null, pedido: '', opcoes: [], visualizacoes: 0
   };
 }
 
@@ -349,7 +352,7 @@ async function telaOrcamento(id) {
     const { data, error } = await sb.from('orcamentos').select('*, orcamento_opcoes(*, orcamento_linhas(*))').eq('id', id).single();
     if (error) return falhou(error);
     E = { ...data, opcoes: (data.orcamento_opcoes || []).sort((a, b) => a.ordem - b.ordem).map(op => ({ ...op, linhas: (op.orcamento_linhas || []).sort((a, b) => a.ordem - b.ordem) })) };
-    delete E.orcamento_opcoes;
+    delete E.orcamento_opcoes; E.entradas = entradasDe(E);
   } else { E = proximoE || novoOrc(); proximoE = null;
     // mostra já o nº que o orçamento vai ganhar (para o nome do contato)
     sb.rpc('proximo_numero_orcamento').then(r => { if (!r.error && E && !E.id) { E._numPrev = r.data; atualizaContato(); } }); }
@@ -380,8 +383,8 @@ function desenharOrc() {
       </div>
       <div class="card">
         <div class="row" style="flex-wrap:wrap"><h3 class="sp" style="margin:0">Opções para o cliente</h3><span class="small muted">Formas que vão para o cliente:</span><div class="chips" id="cFx">${FAIXAS.map(x => `<span class="chip ${(o.faixas || FX_PADRAO).includes(x.k) ? 'on' : ''}" data-k="${x.k}">${x.rot}</span>`).join('')}</div></div>
-        <div class="row" style="margin-top:8px;flex-wrap:wrap;gap:6px"><span class="small muted">Entrada no PIX (opcional):</span><input class="in" id="cEnt" inputmode="decimal" placeholder="R$" value="${o.entrada ? num(o.entrada) : ''}" style="width:110px"><span class="small muted">+ restante em</span><select class="in" id="cEntN" style="width:auto">${[18, 12, 10, 6, 4].map(n => `<option ${Number(o.entrada_parcelas || 18) === n ? 'selected' : ''}>${n}</option>`).join('')}</select><span class="small muted">x</span><button class="btn sec peq" id="cEntG">Gerar condição</button>
-          ${o.entrada ? `<span class="chip on" style="cursor:default">✔ Entrada ${brl(o.entrada)} + ${o.entrada_parcelas || 18}x <button class="x" id="cEntX" title="Tirar esta condição" style="margin-left:4px">×</button></span>` : ''}</div>
+        <div class="row" style="margin-top:8px;flex-wrap:wrap;gap:6px"><span class="small muted">Entrada no PIX (opcional):</span><input class="in" id="cEnt" inputmode="decimal" placeholder="R$" value="" style="width:110px"><span class="small muted">+ restante em</span><select class="in" id="cEntN" style="width:auto">${[18, 12, 10, 6, 4].map(n => `<option ${n === 18 ? 'selected' : ''}>${n}</option>`).join('')}</select><span class="small muted">x</span><button class="btn sec peq" id="cEntG">${(o.entradas || []).length ? '+ Outra condição' : 'Gerar condição'}</button>
+          ${(o.entradas || []).map((e, k) => `<span class="chip on" style="cursor:default">✔ Entrada ${brl(e.v)} + ${e.n}x <button class="x" data-entx="${k}" title="Tirar esta condição" style="margin-left:4px">×</button></span>`).join('')}</div>
         <div id="opcoes"></div>
         <div class="busca" style="margin-top:12px"><input class="in" id="busca" placeholder="+ Adicionar colchão ou outro produto (digite: sharon, michigan, travesseiro…)" autocomplete="off"><div class="drop hide" id="drop"></div></div>
       </div>
@@ -430,8 +433,10 @@ function desenharOrc() {
     o.faixas = FAIXAS.map(x => x.k).filter(x => f.includes(x)); window.__sujo = true; c.classList.toggle('on', o.faixas.includes(k)); desenharOpcoes(); });
   $('#cDias').oninput = e => { const n = parseInt(String(e.target.value).replace(/\D/g, '')); o.chamar_em = n >= 1 ? somaDias(o.data, n) : null; $('#cDiasD').textContent = o.chamar_em ? fmtData(o.chamar_em).slice(0, 5) : ''; window.__sujo = true; };
   $('#cEntG').onclick = () => { const v = numBR($('#cEnt').value); if (!(v > 0)) return toast('Digite o valor da entrada', true);
-    o.entrada = v; o.entrada_parcelas = Number($('#cEntN').value) || 18; window.__sujo = true; desenharOrc(); };
-  const cex = $('#cEntX'); if (cex) cex.onclick = () => { o.entrada = null; o.entrada_parcelas = null; window.__sujo = true; desenharOrc(); };
+    const n = Number($('#cEntN').value) || 18; o.entradas = o.entradas || [];
+    if (o.entradas.some(e => e.v === v && e.n === n)) return toast('Essa condição já está no orçamento', true);
+    o.entradas.push({ v, n }); window.__sujo = true; desenharOrc(); };
+  $$('[data-entx]').forEach(b => b.onclick = () => { o.entradas.splice(Number(b.dataset.entx), 1); window.__sujo = true; desenharOrc(); });
   $$('[data-vid]').forEach(c => c.onchange = () => { const v = Number(c.dataset.vid); o.video_ids = c.checked ? [...new Set([...o.video_ids, v])] : o.video_ids.filter(x => x !== v); });
   if (o.id) {
     $('#sSt').onchange = e => { o.status = e.target.value; $('#boxRet').classList.toggle('hide', o.status !== 'Adiou'); $('#boxPed').classList.toggle('hide', o.status !== 'Venda Efetuada'); };
@@ -591,11 +596,11 @@ function desenharOpcoes() {
           ${(l.base_id || ext.length) && l.separado ? (() => { const fp = formaPrincipal(E.faixas), pp = c.pecas(fp.f); return `<div class="sep">${ehColchao ? 'Colchão' : esc(op.produto_nome)}: <b>${brl(pp.colchao)}</b>${l.base_id ? ` · ${esc(l.base_nome)}: <b>${brl(pp.base)}</b>` : ''}${pp.extras.map(e => ` · ${esc(e.nome)}: <b>${brl(e.valor)}</b>`).join('')} <span class="small muted">(${rotForma(fp)})</span></div>`; })() : ''}
           <div class="prices">
             ${c.de ? `<div class="p de"><small>"De"</small><b>${brl(c.de)}</b></div>` : ''}
-            ${c.faixas.map(x => { const off = (E.faixas || FX_PADRAO).includes(x.k) ? '' : ' off';
+            ${c.faixas.filter(x => (E.faixas || FX_PADRAO).includes(x.k)).map(x => { const off = '';
               if (x.k === '18x') return `<div class="p main${off}"><small>18x</small><b>${brl(x.total)}</b><i>18x de ${num(x.parcela)}</i></div>`;
               if (x.k === 'pix') return `<div class="p${off}" data-pix data-v="${brl(x.total)}" data-g="${brl(c.gaveta)}" style="user-select:none;cursor:default"><small>PIX (−10%)</small><b>${brl(x.total)}</b></div>`;
               return `<div class="p${off}"><small>${x.rot} (−${Math.round((1 - x.f) * 100)}%)</small><b>${brl(x.total)}</b><i>${x.n}x de ${num(x.parcela)}</i></div>`; }).join('')}
-            ${(() => { const en = calcEntrada(c, E.entrada, E.entrada_parcelas); if (!en) return ''; return en.invalida ? '<div class="p"><small>Entrada</small><b style="color:#c0392b">maior que o PIX</b></div>' : `<div class="p"><small>Entrada + ${en.n}x</small><b>${brl(en.entrada)}</b><i>+ ${en.n}x de ${num(en.parcela)}</i></div>`; })()}
+            ${entradasDe(E).map(e => { const en = calcEntrada(c, e.v, e.n); return en.invalida ? `<div class="p"><small>Entrada ${brl(e.v)}</small><b style="color:#c0392b">maior que o PIX</b></div>` : `<div class="p"><small>Entrada + ${en.n}x</small><b>${brl(en.entrada)}</b><i>+ ${en.n}x de ${num(en.parcela)}</i></div>`; }).join('')}
           </div></div>`;
       }).join('')}
       ${op.medida && ehColchao && ehSolo(op) ? '<p class="small muted" style="margin-top:8px">Para montar o conjunto, adicione a base (ou cabeceira) pela busca abaixo e arraste para cima deste colchão.</p>' : ''}
@@ -712,9 +717,9 @@ function textoOpcoes(o) {
       const sel = c.faixas.filter(x => (o.faixas || FX_PADRAO).includes(x.k));
       // a mais cara marcada vai primeiro (com o "por"); a entrada no meio; o PIX sempre por último
       const t0 = sel[0] || c.faixas[0], outros = sel.slice(1).filter(x => x.k !== 'pix'), px = sel.slice(1).find(x => x.k === 'pix');
-      const en = calcEntrada(c, o.entrada, o.entrada_parcelas);
+      const ens = entradasDe(o).map(e => calcEntrada(c, e.v, e.n)).filter(en => en && !en.invalida);
       const partes = [t0.k === 'pix' ? `*${num(t0.total)}* no PIX` : `*${num(t0.total)}* em ${t0.n}x de ${num(t0.parcela)}`, ...outros.map(x => `${x.n}x de ${num(x.parcela)}`),
-        en && !en.invalida ? `entrada de ${num(en.entrada)} + ${en.n}x de ${num(en.parcela)}` : '', px ? `*PIX ${num(px.total)}*` : ''].filter(Boolean);
+        ...ens.map(en => `entrada de ${num(en.entrada)} + ${en.n}x de ${num(en.parcela)}`), px ? `*PIX ${num(px.total)}*` : ''].filter(Boolean);
       const preco = `${c.de ? `De ${num(c.de)} por ` : ''}${partes.join(' · ')}`;
       const pecas = [l.base_nome, ...(l.extras || []).map(x => x.nome)].filter(Boolean);
       const fp = formaPrincipal(o.faixas), pp = c.pecas(fp.f);
@@ -783,7 +788,7 @@ async function salvarOrc(acao) {
     const fav = o.opcoes.flatMap(op => op.linhas.map(l => ({ op, l }))).find(x => x.l.favorita);
     const registro = {
       cliente_id, cliente_nome: o.cliente_nome.trim(), chamar_de: o.chamar_de, telefone: o.telefone, cidade: o.cidade,
-      interesse: o.interesse, padrao: o.padrao, comentarios: o.comentarios, arquiteto: o.arquiteto, faixas: o.faixas || FX_PADRAO, validade: o.validade || null, entrada: o.entrada || null, entrada_parcelas: o.entrada ? (o.entrada_parcelas || 18) : null, chamar_em: o.chamar_em || null,
+      interesse: o.interesse, padrao: o.padrao, comentarios: o.comentarios, arquiteto: o.arquiteto, faixas: o.faixas || FX_PADRAO, validade: o.validade || null, entradas: (o.entradas || []).length ? o.entradas : null, entrada: (o.entradas || [])[0]?.v || null, entrada_parcelas: (o.entradas || [])[0]?.n || null, chamar_em: o.chamar_em || null,
       video_ids: o.video_ids, status: o.status, retomar_em: o.retomar_em || null, pedido: o.pedido || null,
       toque2_feito: o.toque2_feito || null, toque3_feito: o.toque3_feito || null, toque4_feito: o.toque4_feito || null, toque5_feito: o.toque5_feito || null,
       valor_favorita: fav ? calcLinha(fav.op, fav.l, o.arquiteto).total : null,

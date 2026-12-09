@@ -41,11 +41,11 @@
         'Arrastando uma segunda base para o mesmo colchão, aparece a <b>Combinação B</b> (ex.: com Baú e com Box).',
         'O <b>×</b> de uma peça solta ela do conjunto.'] },
       { p: 'Quantidade (ex.: 3 solteiros)', r: ['No cartão da opção, mude o campo <b>Quantidade</b>. O preço do conjunto é multiplicado.'] },
-      { p: 'Entrada no PIX + parcelas', r: ['Digite a entrada, escolha em quantas vezes vai o restante e toque em <b>Gerar condição</b>.', 'A entrada vale com o desconto do PIX; o restante segue a política (18x tabela · 12x −4% · 10x −5% · 6x −7% · 4x −8%).', 'O × na etiqueta tira a condição.'] },
+      { p: 'Entrada no PIX + parcelas', r: ['Digite a entrada, escolha em quantas vezes vai o restante e toque em <b>Gerar condição</b>. Para mais uma (ex.: 2.000 + 18x e 5.000 + 10x), digite de novo e toque em <b>+ Outra condição</b>.', 'A entrada vale com o desconto do PIX; o restante segue a política (18x tabela · 12x −4% · 10x −5% · 6x −7% · 4x −8%).', 'O × na etiqueta tira a condição.'] },
       { p: 'O que é obrigatório para salvar?', r: ['Nome, interesse, padrão e um comentário sobre o atendimento. Para enviar, o WhatsApp com DDD.'] },
       { p: 'Como escolho as formas de pagamento que vão para o cliente?', r: [
         'Em <b>Opções para o cliente</b>, toque nas formas: <b>18x</b>, <b>12x</b> (−4%), <b>10x</b> (−5%), <b>6x</b> (−7%), <b>4x</b> (−8%) e <b>PIX</b> (−10%).',
-        'As marcadas vão na mensagem e no link do cliente; as outras ficam apagadas na tela, só para você ver.',
+        'As marcadas vão na mensagem e no link do cliente e aparecem no cartão; as outras somem para dar espaço (marque de novo para trazer de volta).',
         'O "De" sempre aparece quando o produto tem.'],
         d: 'Débito e crédito em 1x têm o preço do PIX.' },
       { p: 'Como faço um orçamento novo?', r: [
@@ -95,11 +95,17 @@
       { p: 'Fechar a venda: como escolho o pagamento?', r: [
         'Em <b>Como o cliente vai pagar</b> aparecem as condições que foram para o cliente; já vem marcada a mais cara.',
         '<b>Desc. Gaveta</b> é o desconto extra no PIX (só aparece aqui, nunca para o cliente).',
-        '<b>Outra condição</b>: entrada + restante, outra forma ou um valor total combinado.'] },
+        '<b>Outra condição</b>: entrada + restante, outra forma ou um valor total combinado.',
+        '<b>Vários pagamentos</b>: quando o cliente paga de várias formas (ex.: PIX + débito + dois cartões). Digite o valor total combinado e uma linha por pagamento; a soma tem que fechar com o total.'] },
+      { p: 'Cliente pagou com vários cartões', r: ['Toque em <b>Vários pagamentos</b>.', 'Confira o <b>valor total combinado</b>.', 'Cada pagamento é uma linha: forma, parcelas, bandeira e valor. Toque em <b>+ Adicionar pagamento</b> para mais uma.', 'Cada cartão tem a sua taxa; o valor líquido sai certo no resumo.'] },
+      { p: 'Cliente tem crédito de uma devolução', r: ['Quando o cliente tem crédito, aparece um aviso no fechamento com o botão <b>Usar crédito</b>.', 'O crédito entra como um dos pagamentos; o resto vai nas outras formas.'] },
+      { p: 'O item não tem na loja, mas já pedi para o estoque', r: ['Se tem o item num pedido de estoque a caminho, aparece <b>Reservar do pedido ...</b>.', 'Marcando, o item fica guardado para este cliente e não aparece em "Não comprado".'] },
       { p: 'Dados do cliente', r: ['Digite o <b>CEP</b>: rua, bairro e cidade vêm sozinhos. Falta só o nº.', 'CPF/CNPJ é conferido pelos dígitos: número errado não passa.', 'Sem nome, CPF, telefone, endereço, nº, bairro, cidade e CEP a venda não fecha.'] },
       { p: 'Item que o cliente leva na hora', r: ['No fechamento, se tiver estoque, marque <b>Levou na hora</b>: o item já fica entregue e baixa do estoque.'] },
       { p: 'Como marco chegada e entrega?', r: ['Na venda, cada item tem o botão <b>Chegou</b> (itens pedidos) e depois <b>Entregar</b>.', 'Abre uma janela com a data de hoje (pode mudar) e grava quem clicou.', 'A venda fica <b>Entregue parcial</b> até todos os itens serem entregues.'] },
-      { p: 'Errei a venda. E agora?', r: ['No fim da tela da venda, <b>↩️ Desfazer venda</b>: apaga a venda, as parcelas e a comissão, devolve o estoque e reabre o orçamento para corrigir.', 'Se algum item já foi pedido à fábrica, ajuste o pedido de compra antes.'] },
+      { p: 'Errei a venda. E agora?', r: ['No fim da tela da venda, toque em <b>↩️ Desfazer ou devolver</b> e escolha <b>Desfazer a venda toda</b>.', 'Apaga a venda, as parcelas e a comissão; o estoque volta e o orçamento reabre para corrigir.', 'Item já pedido à fábrica fica no pedido e chega como estoque da loja. Item que já chegou volta para o estoque.', 'Com nota fiscal emitida, o sistema avisa (a nota precisa ser cancelada ou devolvida no emissor).'] },
+      { p: 'Cliente devolveu um item (troca)', r: ['Na venda, toque em <b>↩️ Desfazer ou devolver</b>.', 'Marque só o item que voltou e toque em <b>Devolver os marcados</b>.', 'O item volta para o estoque e, deixando marcado <b>Gerar crédito</b>, o valor vira crédito do cliente.', 'Na venda nova (do item novo), o crédito aparece no fechamento para usar como pagamento.'], d: 'No DRE, a devolução sai do faturamento e do CMV do mês em que foi devolvida.' },
+      { p: 'Como mando o parabéns?', r: ['Na venda, toque em <b>🎁 Parabéns + pedido</b>.', 'O PDF do pedido é baixado e o WhatsApp do cliente abre com a mensagem pronta: é só anexar o PDF e enviar.', 'Ao confirmar, a 1ª fase do pós-venda fica feita (sai de Hoje).'] },
       { p: 'Como digito datas?', r: ['Só os números: <b>081226</b> vira 08/12/2026; <b>0812</b> usa o ano atual. Ou toque no 📅.'] },
       { p: 'Como registro uma venda?', r: [
         'Abra o orçamento do cliente (em Oportunidades ou Hoje).',
@@ -121,12 +127,18 @@
         'Abra o pedido em <b>Compras › Pedidos feitos</b>, marque os itens e toque em <b>Marcar chegada dos marcados</b>.',
         'A venda fica com o item "Chegou" sozinha. (Também dá para marcar direto na venda.)'] },
       { p: 'Como registro a entrega?', r: [
-        'Abra a venda e preencha <b>Entregue em</b>.',
-        'A venda sai de "Em andamento" e vai para "Entregues".'] },
+        'Abra a venda e toque em <b>Entregar</b> no item (ou <b>Entregar todos</b>).',
+        'Com todos os itens entregues, a venda sai de "Em andamento" e vai para "Entregues".'] },
       { p: 'O que significa A chegar / A entregar?', r: [
         '<b>A chegar</b>: tem item pedido ao fornecedor que ainda não chegou.',
         '<b>A entregar</b>: está tudo na loja, falta entregar ao cliente.',
         '<b>Entregues</b>: já foi entregue.'] }
+    ]},
+    estoque: { nome: 'Estoque', qs: [
+      { p: 'O que aparece nesta tela?', r: ['Cada produto e medida com o que tem <b>na loja</b>, o custo médio e o valor.', '<b>A caminho</b>: itens já pedidos à fábrica que ainda não chegaram, com a previsão e se estão reservados para alguma venda.', '<b>Nº de série</b>: as etiquetas das peças que estão na loja (📷 abre a foto).'] },
+      { p: 'Como vejo de onde veio e para onde foi?', r: ['Clique na linha do produto: aparecem as entradas (notas), saídas (vendas), devoluções e acertos, com data.'] },
+      { p: 'Contei o estoque e não bate', r: ['Clique na linha, digite quantas peças contou e o motivo, e toque em <b>Acertar</b>.', 'A diferença entra como ajuste, com o seu nome.'] },
+      { p: 'Onde vejo uma nota que lancei?', r: ['Aqui em <b>📄 Notas lançadas</b>, ou em Contas a pagar no link <b>📄 ver nota</b>.', 'Na nota aparecem os itens do XML, para onde cada um foi, as etiquetas, as contas, o pedido e o espelho da fábrica. Dá para baixar o XML.'] }
     ]},
     compras: { nome: 'Compras', qs: [
       { p: 'Como faço o pedido à fábrica?', r: [
@@ -302,6 +314,7 @@
     if (h === '#novo' || h.startsWith('#orc/')) return 'orc';
     if (h === '#vendas' || h.startsWith('#venda/')) return 'vendas';
     if (h === '#compras' || h.startsWith('#compra/')) return 'compras';
+    if (h === '#estoque' || h.startsWith('#nota/')) return 'estoque';
     if (h === '#pagar') return 'pagar';
     if (h === '#dre') return 'dre';
     return { '#oportunidades': 'oport', '#catalogo': 'cat', '#ajustes': 'aj' }[h] || 'hoje';

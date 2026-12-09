@@ -1,5 +1,16 @@
 // ===== Restonic Rio Preto – Vendas (fechar venda, lista, detalhe, pedido impresso) =====
 const FORMAS = { pix: 'PIX', dinheiro: 'Dinheiro', cartao: 'Cartão', a_prazo: 'A prazo' };
+const FORMAS_TXT = { ...FORMAS, varios: 'Vários' };
+// formas de cada linha em "Vários pagamentos" (credito = crédito da loja, de uma devolução)
+const FORMAS_PAG = { pix: 'PIX', dinheiro: 'Dinheiro', debito: 'Débito', cartao: 'Crédito (cartão)', a_prazo: 'A prazo', credito: 'Crédito da loja' };
+const taxaDe = (bandeira, forma, parcelas) => { const t = (S.config.taxas_cartao || {})[bandeira] || {}; return forma === 'debito' ? Number(t.debito) || 0 : forma === 'cartao' ? Number(t[String(parcelas || 1)]) || 0 : 0; };
+// texto de uma linha de pagamento: "R$ 2.808 no crédito em 6x de R$ 468"
+function txtPag(p) {
+  const v = brl(p.valor), n = Number(p.parcelas) || 1;
+  return { pix: `${v} no PIX`, dinheiro: `${v} em dinheiro`, debito: `${v} no débito${p.bandeira ? ' (' + p.bandeira + ')' : ''}`,
+    cartao: n > 1 ? `${v} no crédito em ${n}x de ${brl(Math.floor(p.valor / n))}${p.bandeira ? ' (' + p.bandeira + ')' : ''}` : `${v} no crédito à vista`,
+    a_prazo: `${v} a prazo em ${n}x`, credito: `${v} em crédito da loja` }[p.forma] || v;
+}
 const TIPO_TXT = { colchao: 'Colchão', base: 'Base/cama', acessorio: 'Acessório' };
 const arred = (v, base) => (Number(base) % 10 === 0 ? r0 : r9)(v);
 
@@ -51,14 +62,20 @@ async function fecharVenda(o) {
   let cli = {};
   if (o.cliente_id) { const { data } = await sb.from('clientes').select('*').eq('id', o.cliente_id).maybeSingle(); cli = data || {}; }
   const its = itensDoOrcamento(o);
-  const saldos = await saldosEstoque([...new Set(its.map(x => x.produto_id).filter(Boolean))]);
+  const pids = [...new Set(its.map(x => x.produto_id).filter(Boolean))];
+  const [saldos, rcam, rcred] = await Promise.all([saldosEstoque(pids),
+    pids.length ? sb.from('compra_itens').select('id, produto_id, medida, tecido, qtd, compras(ref_loja, numero_pedido, fornecedor, data, previsao_chegada)').is('chegou_em', null).is('venda_item_id', null).in('produto_id', pids) : Promise.resolve({ data: [] }),
+    o.cliente_id ? sb.from('creditos').select('*').eq('cliente_id', o.cliente_id).is('usado_venda_id', null) : Promise.resolve({ data: [] })]);
+  const caminho = {}; (rcam.data || []).forEach(c => { const k = [c.produto_id, c.medida, c.tecido || ''].join('|'); (caminho[k] = caminho[k] || []).push(c); });
+  const creditos = rcred.data || [];
   const V = {
     orcamento_id: o.id, cliente_id: o.cliente_id || null, cliente_nome: o.cliente_nome, telefone: o.telefone,
     cpf: cli.cpf || '', email: cli.email || '', endereco: cli.endereco || '', numero_end: cli.numero_end || '', complemento: cli.complemento || '', bairro: cli.bairro || '',
     cidade: cli.cidade || o.cidade || '', uf: cli.uf || 'SP', cep: cli.cep || '', referencia: cli.referencia || '',
     vendedor: o.atendente_nome || S.perfil?.nome || '', data: hojeISO(), forma: 'pix', parcelas: 1, intervalo_dias: 30,
-    conta: 'Itaú', taxa_pct: 0, entrada: 0, entrada_forma: 'pix', totalFixo: null, sug: (o.faixas || FX_PADRAO).includes('pix') ? 'pix' : '', outro: false, entrega_prevista: '', obs: '', bandeira: 'Visa/Master', debito: false, comissao: !!o.arquiteto, arquiteto_nome: ''
+    conta: 'Itaú', taxa_pct: 0, entrada: 0, entrada_forma: 'pix', totalFixo: null, sug: (o.faixas || FX_PADRAO).includes('pix') ? 'pix' : '', outro: false, entrega_prevista: '', obs: '', bandeira: 'Visa/Master', debito: false, comissao: !!o.arquiteto, arquiteto_nome: '', multi: false, pags: []
   };
+  const bandPadrao = () => { const tt = S.config.taxas_cartao || {}; return Object.keys(tt).find(k => /visa/i.test(k)) || Object.keys(tt)[0] || ''; };
   const taxaAuto = () => { const tt = S.config.taxas_cartao || {}; if (!tt[V.bandeira]) V.bandeira = Object.keys(tt).find(k => /visa/i.test(k)) || Object.keys(tt)[0] || ''; const t = tt[V.bandeira] || {}; return Number(V.debito ? t.debito : t[String(V.parcelas || 1)]) || 0; };
   const m = document.createElement('div'); m.className = 'modal';
   document.body.appendChild(m);
@@ -81,18 +98,21 @@ async function fecharVenda(o) {
   // opções que foram para o cliente no orçamento
   const sugestoes = () => {
     const s = (o.faixas || FX_PADRAO).filter(k => k !== 'pix').map(k => { const f = FAIXAS.find(x => x.k === k); return { k, rot: f.n + 'x', forma: 'cartao', parcelas: f.n, entrada: 0 }; });
-    if (o.entrada) { const n = Number(o.entrada_parcelas) || 18; s.push({ k: 'ent', rot: 'Entrada ' + brl(o.entrada) + ' + ' + n + 'x', forma: 'cartao', parcelas: n, entrada: Number(o.entrada) }); }
+    entradasDe(o).forEach((e, i) => s.push({ k: 'ent' + i, rot: 'Entrada ' + brl(e.v) + ' + ' + e.n + 'x', forma: 'cartao', parcelas: e.n, entrada: e.v }));
     if ((o.faixas || FX_PADRAO).includes('pix')) s.push({ k: 'pix', rot: 'PIX', forma: 'pix', parcelas: 1, entrada: 0 });
     s.push({ k: 'gaveta', rot: 'Desc. Gaveta', forma: 'pix', parcelas: 1, entrada: 0, gaveta: true });
     return s;
   };
   // texto claro da condição escolhida
+  const somaPags = () => Math.round(V.pags.reduce((s, p) => s + (Number(p.valor) || 0), 0) * 100) / 100;
+  const liqPags = () => Math.round(V.pags.reduce((s, p) => s + (Number(p.valor) || 0) * (1 - taxaDe(p.bandeira, p.forma, p.parcelas) / 100), 0) * 100) / 100;
   const descPag = () => {
+    if (V.multi) return V.pags.length ? V.pags.map(p => txtPag(p)).join(' + ') + `<div class="small muted" style="margin-top:2px">Total da venda: ${brl(total())}</div>` : 'Adicione os pagamentos abaixo';
     const E = Number(V.entrada) || 0, tot = total(), rest = tot - E, n = Math.max(1, V.parcelas || 1);
     const f = V.forma === 'pix' ? (V.gaveta ? 'no PIX (desc. gaveta)' : 'no PIX') : V.forma === 'dinheiro' ? 'em dinheiro' : V.forma === 'cartao' ? (V.debito || n <= 1 ? 'no cartão à vista' : `em <b>${n}x de ${brl(Math.floor(rest / n))}</b> no cartão`) : `a prazo em <b>${n}x de ${brl(rest / n)}</b>`;
     return (E ? `Entrada <b>${brl(E)}</b> ${V.entrada_forma === 'dinheiro' ? 'em dinheiro' : 'no PIX'} + restante ${brl(rest)} ${f}` : `<b>${brl(tot)}</b> ${f}`) + `<div class="small muted" style="margin-top:2px">Total da venda: ${brl(tot)}</div>`;
   };
-  const aplicarSug = g => { Object.assign(V, { forma: g.forma, parcelas: g.parcelas, entrada: g.entrada, entrada_forma: 'pix', debito: false, sug: g.k, outro: false, totalFixo: null, gaveta: !!g.gaveta }); V.taxa_pct = V.forma === 'cartao' ? taxaAuto() : 0; its.forEach(x => x.manual = false); recalc(); };
+  const aplicarSug = g => { Object.assign(V, { multi: false, forma: g.forma, parcelas: g.parcelas, entrada: g.entrada, entrada_forma: 'pix', debito: false, sug: g.k, outro: false, totalFixo: null, gaveta: !!g.gaveta }); V.taxa_pct = V.forma === 'cartao' ? taxaAuto() : 0; its.forEach(x => x.manual = false); recalc(); };
   const total = () => its.filter(x => x.sel).reduce((s, x) => s + Number(x.valor || 0), 0);
   const chave = x => [x.produto_id, x.medida, x.tecido || ''].join('|');
 
@@ -100,7 +120,7 @@ async function fecharVenda(o) {
   const desenhar = () => {
     if (desenhando) return; desenhando = true;
     const ae = document.activeElement; if (ae && m.contains(ae)) ae.blur();
-    const tot = total(), E = Number(V.entrada) || 0, liq = Math.round((E + (tot - E) * (1 - Number(V.taxa_pct || 0) / 100)) * 100) / 100;
+    const tot = total(), E = Number(V.entrada) || 0, liq = V.multi ? liqPags() : Math.round((E + (tot - E) * (1 - Number(V.taxa_pct || 0) / 100)) * 100) / 100;
     const grupos = [...new Set(its.map(x => x.grupo.split('.')[0]))];
     m.innerHTML = `<div class="painel" style="max-width:1100px;width:100%">
       <div class="row"><h1 style="margin:0">Fechar venda</h1><span class="muted">Orçamento nº ${o.numero} · ${esc(o.cliente_nome)}</span><span class="sp"></span><button class="x" id="vfX">×</button></div>
@@ -109,14 +129,17 @@ async function fecharVenda(o) {
         <div class="card"><h3>Itens — marque só o que fechou e ajuste o valor</h3>
          ${grupos.map(g => `<div class="small muted" style="margin:8px 0 4px">${g}</div>` + its.map((x, n) => x.grupo.split('.')[0] !== g ? '' : (() => {
             const s = saldos[chave(x)], tem = s ? s.saldo : 0;
+            const livres = (caminho[chave(x)] || []).filter(c => !its.some(y => y !== x && y.sel && y.compra_item_id === c.id)), cr = livres.find(c => c.id === x.compra_item_id) || livres[0];
+            const refCr = cr ? (cr.compras?.ref_loja || cr.compras?.numero_pedido || '') : '';
             return `<div class="vit ${x.sel ? '' : 'off'}" data-n="${n}">
              <div class="row"><input type="checkbox" data-sel ${x.sel ? 'checked' : ''}><div class="sp"><b>${esc(x.descricao)}</b><div class="small muted">${TIPO_TXT[x.tipo] || ''} · ${esc(medidaTxt(x.medida) || 'tamanho único')}${x.tecido ? ' · ' + esc(x.tecido) : ''}</div></div>
               <input class="in" data-qtd value="${x.qtd}" inputmode="numeric" style="width:52px;text-align:center" title="Quantidade">
               <input class="in" data-val value="${num(x.valor)}" inputmode="decimal" style="width:110px;text-align:right;font-weight:700" title="Valor total do item"></div>
              ${x.sel ? `<div class="row" style="margin:8px 0 0 26px;flex-wrap:wrap">
-              <span class="estq ${tem > 0 ? 'ok' : ''}">${tem > 0 ? tem + ' na loja' : '0 na loja'}</span>
-              <div class="seg" data-orig>${tem >= x.qtd ? `<span class="${x.origem === 'estoque' && x.levou ? 'on' : ''}" data-o="levou" title="Sai da loja agora com o cliente">Levou na hora</span><span class="${x.origem === 'estoque' && !x.levou ? 'on' : ''}" data-o="estoque">Entregar do estoque</span>` : ''}<span class="${x.origem === 'pedido' ? 'on' : ''}" data-o="pedido">Pedir ao fornecedor</span></div>
-              ${x.origem === 'pedido' ? `<label class="small muted" style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap">Pedir em <input type="date" class="in" data-dped value="${x.data_pedido || ''}" style="width:auto"></label>` : ''}
+              <span class="estq ${tem > 0 ? 'ok' : ''}">${tem > 0 ? tem + ' na loja' : '0 na loja'}</span>${livres.length ? `<span class="estq" title="Pedido para o estoque, ainda não chegou">${livres.reduce((a, c) => a + c.qtd, 0)} a caminho</span>` : ''}
+              <div class="seg" data-orig>${tem >= x.qtd ? `<span class="${x.origem === 'estoque' && x.levou ? 'on' : ''}" data-o="levou" title="Sai da loja agora com o cliente">Levou na hora</span><span class="${x.origem === 'estoque' && !x.levou ? 'on' : ''}" data-o="estoque">Entregar do estoque</span>` : ''}${cr && tem < x.qtd ? `<span class="${x.compra_item_id ? 'on' : ''}" data-o="reserva" data-ci="${cr.id}" title="Fica com o item que já foi pedido para o estoque">Reservar do pedido ${esc(refCr)}</span>` : ''}<span class="${x.origem === 'pedido' && !x.compra_item_id ? 'on' : ''}" data-o="pedido">Pedir ao fornecedor</span></div>
+              ${x.compra_item_id && cr ? `<span class="small muted">Pedido ${esc(refCr)} ${esc(cr.compras?.fornecedor || '')}${cr.compras?.previsao_chegada ? ' · chega ~' + fmtDataCurta(cr.compras.previsao_chegada) : ''}</span>` : ''}
+              ${x.origem === 'pedido' && !x.compra_item_id ? `<label class="small muted" style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap">Pedir em <input type="date" class="in" data-dped value="${x.data_pedido || ''}" style="width:auto"></label>` : ''}
               <input class="in" data-obs value="${esc(x.obs || '')}" placeholder="Obs. (cor, pés, detalhe)" style="flex:1;min-width:160px">
              </div>` : ''}
             </div>`; })()).join('')).join('')}
@@ -143,8 +166,21 @@ async function fecharVenda(o) {
        <div>
         <div class="card"><h3>Pagamento</h3>
          <label class="l">Como o cliente vai pagar</label>
-         <div class="chips" id="vSug">${sugestoes().map(g => `<span class="chip ${V.sug === g.k && !V.outro ? 'on' : ''}" data-g="${g.k}">${esc(g.rot)}</span>`).join('')}<span class="chip ${V.outro ? 'on' : ''}" data-g="outro">Outra condição</span></div>
+         <div class="chips" id="vSug">${sugestoes().map(g => `<span class="chip ${V.sug === g.k && !V.outro ? 'on' : ''}" data-g="${g.k}">${esc(g.rot)}</span>`).join('')}<span class="chip ${V.outro ? 'on' : ''}" data-g="outro">Outra condição</span><span class="chip ${V.multi ? 'on' : ''}" data-g="multi">Vários pagamentos</span></div>
+         ${creditos.length ? `<div style="margin-top:8px;padding:8px 10px;border-radius:8px;background:#fff6e5;font-size:14px">💰 Cliente tem crédito de <b>${brl(creditos.reduce((a, c) => a + Number(c.valor), 0))}</b> (${esc(creditos.map(c => c.obs || 'devolução').join(', '))}) ${creditos.every(c => V.pags.some(p => p.credito_id === c.id)) ? '<span class="vtag v">em uso</span>' : '<button class="btn sec peq" id="vUsaCred">Usar crédito</button>'}</div>` : ''}
          <div style="margin:10px 0;padding:10px 12px;border-radius:8px;background:#eef2fb;font-size:15px">${descPag()}</div>
+         ${V.multi ? `<div style="border:1px dashed #c9d2e6;border-radius:8px;padding:10px;margin-bottom:10px">
+          <label class="l">Valor total combinado</label><input class="in" id="vOutro" inputmode="decimal" value="${num(total())}" style="max-width:160px">
+          <div style="margin-top:8px">${V.pags.map((p, k) => `<div class="row" data-pg="${k}" style="flex-wrap:wrap;gap:6px;margin-bottom:6px">
+            <select class="in" data-pf style="width:auto" ${p.forma === 'credito' ? 'disabled' : ''}>${Object.entries(FORMAS_PAG).filter(([f]) => f !== 'credito' || p.forma === 'credito').map(([f, t]) => `<option value="${f}" ${p.forma === f ? 'selected' : ''}>${t}</option>`).join('')}</select>
+            ${p.forma === 'cartao' || p.forma === 'a_prazo' ? `<input class="in" data-pn value="${p.parcelas || 1}" inputmode="numeric" style="width:52px;text-align:center" title="Parcelas"><span class="small muted">x</span>` : ''}
+            ${p.forma === 'cartao' || p.forma === 'debito' ? `<select class="in" data-pb style="width:auto">${Object.keys(S.config.taxas_cartao || {}).map(b => `<option ${p.bandeira === b ? 'selected' : ''}>${esc(b)}</option>`).join('')}</select>` : ''}
+            <input class="in" data-pv value="${num(p.valor)}" inputmode="decimal" ${p.forma === 'credito' ? 'readonly' : ''} style="width:110px;text-align:right;font-weight:700">
+            <span class="small muted">${taxaDe(p.bandeira, p.forma, p.parcelas) ? 'taxa ' + String(taxaDe(p.bandeira, p.forma, p.parcelas)).replace('.', ',') + '%' : ''}</span>
+            <button class="x" data-pdel title="Tirar">×</button></div>`).join('')}</div>
+          <div class="row"><button class="btn sec peq" id="vPAdd">+ Adicionar pagamento</button><span class="sp"></span>${(() => { const f = Math.round((total() - somaPags()) * 100) / 100; return f ? `<b style="color:#c0392b">${f > 0 ? 'Falta ' + brl2(f) : 'Passou ' + brl2(-f)}</b>` : '<span class="vtag v">✔ Fechou com o total</span>'; })()}</div>
+          <p class="small muted" style="margin-top:6px">Uma linha por pagamento (ex.: PIX + débito + dois cartões). A soma tem que fechar com o total; cada cartão usa a sua taxa.</p>
+         </div>` : ''}
          ${V.outro ? `<div style="border:1px dashed #c9d2e6;border-radius:8px;padding:10px;margin-bottom:10px">
           <div class="grid" style="grid-template-columns:1fr 1fr">
            <div><label class="l">Entrada (opcional)</label><input class="in" id="vEnt" inputmode="decimal" value="${Number(V.entrada) ? num(V.entrada) : ''}" placeholder="sem entrada"></div>
@@ -160,7 +196,7 @@ async function fecharVenda(o) {
           <p class="small muted" style="margin-top:6px">Sem valor combinado, o sistema calcula pela política (18x tabela · 12x −4% · 10x −5% · 6x −7% · 4x −8% · à vista −10%; a entrada vale com o desconto do PIX).</p>
          </div>` : ''}
          <div class="grid" style="grid-template-columns:1fr 1fr">
-          ${V.forma === 'cartao' ? `<div style="grid-column:1/-1"><label class="l">Bandeira (o preço não muda; muda só a taxa da máquina)</label><div class="chips" id="vBand">${Object.keys(S.config.taxas_cartao || {}).map(b => { const t = (S.config.taxas_cartao[b] || {})[V.debito ? 'debito' : String(V.parcelas || 1)]; return `<span class="chip ${V.bandeira === b ? 'on' : ''}" data-b="${esc(b)}">${esc(b)}${t != null ? ' · ' + String(t).replace('.', ',') + '%' : ''}</span>`; }).join('')}</div></div>
+          ${V.forma === 'cartao' && !V.multi ? `<div style="grid-column:1/-1"><label class="l">Bandeira (o preço não muda; muda só a taxa da máquina)</label><div class="chips" id="vBand">${Object.keys(S.config.taxas_cartao || {}).map(b => { const t = (S.config.taxas_cartao[b] || {})[V.debito ? 'debito' : String(V.parcelas || 1)]; return `<span class="chip ${V.bandeira === b ? 'on' : ''}" data-b="${esc(b)}">${esc(b)}${t != null ? ' · ' + String(t).replace('.', ',') + '%' : ''}</span>`; }).join('')}</div></div>
           <div><label class="l">Taxa da máquina (%)</label><div class="row"><input class="in" data-v="taxa_pct" value="${V.taxa_pct}" inputmode="decimal" title="Vem da tabela do Armazém; pode mudar" style="width:90px"><label class="tog"><input type="checkbox" id="vDeb" ${V.debito ? 'checked' : ''}> Débito</label></div></div>` : ''}
           <div><label class="l">Conta</label><input class="in" data-v="conta" value="${esc(V.conta)}"></div>
           <div><label class="l">Vendedor</label><input class="in" data-v="vendedor" value="${esc(V.vendedor)}"></div>
@@ -172,9 +208,10 @@ async function fecharVenda(o) {
         </div>
         <div class="card"><h3>Resumo</h3>
          <div class="row"><span class="sp">Itens (${its.filter(x => x.sel).length})</span><b>${brl(tot)}</b></div>
+         ${V.multi ? V.pags.map(p => `<div class="row small"><span class="sp">${FORMAS_PAG[p.forma]}${p.forma === 'cartao' && p.parcelas > 1 ? ' ' + p.parcelas + 'x' : ''}</span><span>${brl(p.valor)}</span></div>`).join('') + `<div class="row"><span class="sp">Valor líquido</span><b>${brl(liq)}</b></div>` : ''}
          ${E ? `<div class="row"><span class="sp">Entrada (${V.entrada_forma === 'dinheiro' ? 'dinheiro' : 'PIX'})</span><span>${brl(E)}</span></div><div class="row"><span class="sp">Restante ${V.forma === 'cartao' || V.forma === 'a_prazo' ? 'em ' + V.parcelas + 'x de ' + brl(Math.floor((tot - E) / (V.parcelas || 1))) : ''}</span><span>${brl(tot - E)}</span></div>` : ''}
-         ${V.forma === 'cartao' ? `<div class="row"><span class="sp">Taxa da máquina</span><span>− ${brl(tot - liq)}</span></div><div class="row"><span class="sp">Valor líquido</span><b>${brl(liq)}</b></div>` : ''}
-         ${V.forma === 'a_prazo' ? `<div class="small muted" style="margin-top:6px">${V.parcelas}x de ${brl((tot - E) / (V.parcelas || 1))} a cada ${V.intervalo_dias} dias → Contas a receber</div>` : ''}
+         ${V.forma === 'cartao' && !V.multi ? `<div class="row"><span class="sp">Taxa da máquina</span><span>− ${brl(tot - liq)}</span></div><div class="row"><span class="sp">Valor líquido</span><b>${brl(liq)}</b></div>` : ''}
+         ${V.forma === 'a_prazo' && !V.multi ? `<div class="small muted" style="margin-top:6px">${V.parcelas}x de ${brl((tot - E) / (V.parcelas || 1))} a cada ${V.intervalo_dias} dias → Contas a receber</div>` : ''}
          <div class="row" style="border-top:1px solid #eceff5;margin-top:8px;padding-top:8px;font-size:17px"><b class="sp">Total</b><b>${brl(tot)}</b></div>
          ${o.arquiteto ? `<div style="margin-top:10px;padding:8px;border-radius:8px;background:#eef2fb"><label class="tog"><input type="checkbox" id="vCom" ${V.comissao ? 'checked' : ''}> Gerar comissão do arquiteto: <b>${brl(Math.round(liq * 0.10 * 100) / 100)}</b> (10% do líquido)</label>
            ${V.comissao ? `<input class="in" data-v="arquiteto_nome" value="${esc(V.arquiteto_nome)}" placeholder="Nome do arquiteto" style="margin-top:6px">` : ''}</div>` : ''}
@@ -189,7 +226,9 @@ async function fecharVenda(o) {
       $('[data-sel]', el).onchange = e => { x.sel = e.target.checked; mexeu = true; recalc(); desenhar(); };
       $('[data-qtd]', el).onchange = e => { const q = Math.max(1, parseInt(e.target.value) || 1); if (!x.manual) x.valor = arred(x.tabela * q * (V.gaveta && V.forma === 'pix' ? 0.85 : fatorForma(V.forma, V.parcelas, V.debito)), x.tabela); else x.valor = x.valor / x.qtd * q; x.qtd = q; mexeu = true; desenhar(); };
       $('[data-val]', el).onchange = e => { const v = Number(String(e.target.value).replace(/\./g, '').replace(',', '.')); if (!isNaN(v)) { x.valor = v; x.manual = true; } mexeu = true; desenhar(); };
-      $$('[data-o]', el).forEach(s => s.onclick = () => { x.levou = s.dataset.o === 'levou'; x.origem = x.levou ? 'estoque' : s.dataset.o; mexeu = true; desenhar(); });
+      $$('[data-o]', el).forEach(s => s.onclick = () => { const o2 = s.dataset.o; x.levou = o2 === 'levou'; x.compra_item_id = null;
+        if (o2 === 'reserva') { const c = (caminho[chave(x)] || []).find(c => c.id === Number(s.dataset.ci)); x.origem = 'pedido'; x.compra_item_id = c.id; x.data_pedido = c.compras?.data || hojeISO(); }
+        else x.origem = x.levou ? 'estoque' : o2; mexeu = true; desenhar(); });
       const dp = $('[data-dped]', el); if (dp) dp.onchange = e => { x.data_pedido = e.target.value; mexeu = true; };
       const ob = $('[data-obs]', el); if (ob) ob.oninput = e => { x.obs = e.target.value; mexeu = true; };
     });
@@ -198,7 +237,24 @@ async function fecharVenda(o) {
     $$('#vBand .chip', m).forEach(ch => ch.onclick = () => { V.bandeira = ch.dataset.b; V.taxa_pct = taxaAuto(); mexeu = true; desenhar(); });
     const vdb = $('#vDeb', m); if (vdb) vdb.onchange = () => { V.debito = vdb.checked; if (V.debito) { V._parcAntes = V.parcelas; V.parcelas = 1; } else V.parcelas = V._parcAntes || V.parcelas; V.taxa_pct = taxaAuto(); mexeu = true; recalc(); desenhar(); };
     $$('#vForma .chip', m).forEach(c => c.onclick = () => { V.forma = c.dataset.f; V.gaveta = false; V.taxa_pct = V.forma === 'cartao' ? taxaAuto() : 0; if (V.forma === 'pix' || V.forma === 'dinheiro') V.parcelas = 1; mexeu = true; recalc(); desenhar(); });
-    $$('#vSug .chip', m).forEach(c => c.onclick = () => { mexeu = true; if (c.dataset.g === 'outro') { V.outro = true; V.sug = ''; } else aplicarSug(sugestoes().find(g => g.k === c.dataset.g)); desenhar(); });
+    $$('#vSug .chip', m).forEach(c => c.onclick = () => { mexeu = true;
+      if (c.dataset.g === 'outro') { V.outro = true; V.multi = false; V.sug = ''; }
+      else if (c.dataset.g === 'multi') { if (!V.multi) { V.multi = true; V.outro = false; V.sug = ''; V.entrada = 0; V.taxa_pct = 0;
+        // os valores dos itens ficam como estavam; o total pode ser mudado no "valor total combinado"
+        V.totalFixo = total(); its.forEach(x => x.manual = true); if (!V.pags.length) V.pags = [{ forma: 'pix', parcelas: 1, bandeira: bandPadrao(), valor: total() }]; } }
+      else aplicarSug(sugestoes().find(g => g.k === c.dataset.g)); desenhar(); });
+    const uc = $('#vUsaCred', m); if (uc) uc.onclick = () => { mexeu = true;
+      if (!V.multi) { V.multi = true; V.outro = false; V.sug = ''; V.entrada = 0; V.taxa_pct = 0; V.totalFixo = total(); its.forEach(x => x.manual = true); V.pags = []; }
+      creditos.filter(c => !V.pags.some(p => p.credito_id === c.id)).forEach(c => V.pags.unshift({ forma: 'credito', parcelas: 1, bandeira: '', valor: Number(c.valor), credito_id: c.id }));
+      const f = Math.round((total() - somaPags()) * 100) / 100; const ot = V.pags.find(p => p.forma !== 'credito'); if (ot) ot.valor = Math.max(0, Math.round((Number(ot.valor) + f) * 100) / 100); else if (f > 0) V.pags.push({ forma: 'pix', parcelas: 1, bandeira: bandPadrao(), valor: f });
+      desenhar(); };
+    $$('[data-pg]', m).forEach(el => { const p = V.pags[Number(el.dataset.pg)];
+      $('[data-pf]', el).onchange = e => { p.forma = e.target.value; if (p.forma !== 'cartao' && p.forma !== 'a_prazo') p.parcelas = 1; if (!p.bandeira) p.bandeira = bandPadrao(); mexeu = true; desenhar(); };
+      const pn = $('[data-pn]', el); if (pn) pn.onchange = e => { p.parcelas = Math.max(1, parseInt(e.target.value) || 1); mexeu = true; desenhar(); };
+      const pb = $('[data-pb]', el); if (pb) pb.onchange = e => { p.bandeira = e.target.value; mexeu = true; desenhar(); };
+      $('[data-pv]', el).onchange = e => { p.valor = numBR(e.target.value) || 0; mexeu = true; desenhar(); };
+      $('[data-pdel]', el).onclick = () => { V.pags.splice(Number(el.dataset.pg), 1); mexeu = true; desenhar(); }; });
+    const pa = $('#vPAdd', m); if (pa) pa.onclick = () => { const f = Math.max(0, Math.round((total() - somaPags()) * 100) / 100); V.pags.push({ forma: 'cartao', parcelas: 1, bandeira: bandPadrao(), valor: f }); mexeu = true; desenhar(); };
     const vo = $('#vOutro', m); if (vo) vo.onchange = () => { const T = numBR(vo.value), sel = its.filter(x => x.sel), base = sel.reduce((s, x) => s + x.tabela * x.qtd, 0); mexeu = true;
       if (!T || !base) { V.totalFixo = null; its.forEach(x => x.manual = false); recalc(); return desenhar(); }
       V.totalFixo = T; let acum = 0; sel.forEach((x, k) => { x.manual = true; x.valor = k < sel.length - 1 ? Math.round(T * x.tabela * x.qtd / base * 100) / 100 : Math.round((T - acum) * 100) / 100; acum += x.valor; }); desenhar(); };
@@ -226,18 +282,28 @@ async function fecharVenda(o) {
       .filter(([k]) => !String(V[k] || '').trim() || (k === 'cpf' && !docValido(V.cpf)) || (k === 'cep' && soDigitos(V.cep).length !== 8));
     if (falta.length) { $$('[data-v]', m).forEach(i => i.style.borderColor = falta.some(([k]) => k === i.dataset.v) ? '#c0392b' : ''); return toast('Complete os dados do cliente: ' + falta.map(x => x[1] + (x[0] === 'cpf' && String(V.cpf || '').trim() ? ' (inválido)' : '')).join(', '), true); }
     if (V.comissao && !V.arquiteto_nome.trim()) return toast('Falta o nome do arquiteto da comissão', true);
-    if ((V.forma === 'cartao' || V.forma === 'a_prazo') && !(V.parcelas >= 1)) return toast('Informe o número de parcelas', true);
+    if (!V.multi && (V.forma === 'cartao' || V.forma === 'a_prazo') && !(V.parcelas >= 1)) return toast('Informe o número de parcelas', true);
+    if (V.multi) {
+      if (!V.pags.length) return toast('Adicione os pagamentos', true);
+      if (V.pags.some(p => !(Number(p.valor) > 0))) return toast('Tem pagamento com valor zerado', true);
+      const f = Math.round((total() - somaPags()) * 100) / 100; if (Math.abs(f) >= 0.01) return toast(`A soma dos pagamentos não fecha com o total: ${f > 0 ? 'falta' : 'passou'} ${brl2(Math.abs(f))}`, true);
+    }
     const semSaldo = sel.filter(x => x.origem === 'estoque' && !((saldos[chave(x)]?.saldo || 0) >= x.qtd));
     if (semSaldo.length) return toast(`Sem saldo na loja: ${semSaldo.map(x => x.descricao).join(', ')}. Marque "Pedir ao fornecedor".`, true);
     if (sel.some(x => !(Number(x.valor) > 0))) return toast('Tem item com valor zerado', true);
     const tot = total();
     const E = Number(V.entrada) || 0, rest = tot - E;
-    const liq = Math.round((E + rest * (1 - Number(V.taxa_pct || 0) / 100)) * 100) / 100;
+    const liq = V.multi ? liqPags() : Math.round((E + rest * (1 - Number(V.taxa_pct || 0) / 100)) * 100) / 100;
     const parc = [];
-    if (V.forma === 'a_prazo') { const n = Math.max(1, V.parcelas || 1), vp = Math.round(rest / n * 100) / 100; for (let i = 1; i <= n; i++) parc.push({ parcela: i, vencimento: somaDias(V.data, V.intervalo_dias * i), valor: i < n ? vp : Math.round((rest - vp * (n - 1)) * 100) / 100 }); }
-    const itens = sel.map((x, n) => ({ ordem: n, produto_id: x.produto_id, descricao: x.descricao, tipo: x.tipo, medida: x.medida, tecido: x.tecido, obs: x.obs, qtd: x.qtd, valor: x.valor, origem: x.origem, data_pedido: x.origem === 'pedido' ? x.data_pedido : null, entregue_em: x.origem === 'estoque' && x.levou ? V.data : null, entregue_por: x.origem === 'estoque' && x.levou ? (S.perfil?.nome || '') : null }));
+    if (V.multi) { let k = 0; V.pags.filter(p => p.forma === 'a_prazo').forEach(p => { const n = Math.max(1, p.parcelas || 1), vp = Math.round(p.valor / n * 100) / 100;
+      for (let i = 1; i <= n; i++) parc.push({ parcela: ++k, vencimento: somaDias(V.data, V.intervalo_dias * i), valor: i < n ? vp : Math.round((p.valor - vp * (n - 1)) * 100) / 100 }); }); }
+    else if (V.forma === 'a_prazo') { const n = Math.max(1, V.parcelas || 1), vp = Math.round(rest / n * 100) / 100; for (let i = 1; i <= n; i++) parc.push({ parcela: i, vencimento: somaDias(V.data, V.intervalo_dias * i), valor: i < n ? vp : Math.round((rest - vp * (n - 1)) * 100) / 100 }); }
+    const itens = sel.map((x, n) => ({ ordem: n, produto_id: x.produto_id, descricao: x.descricao, tipo: x.tipo, medida: x.medida, tecido: x.tecido, obs: x.obs, qtd: x.qtd, valor: x.valor, origem: x.origem, data_pedido: x.origem === 'pedido' ? x.data_pedido : null, compra_item_id: x.compra_item_id || null, entregue_em: x.origem === 'estoque' && x.levou ? V.data : null, entregue_por: x.origem === 'estoque' && x.levou ? (S.perfil?.nome || '') : null }));
     $('#vfOk', m).disabled = true;
-    const { data, error } = await sb.rpc('salvar_venda', { v: { ...V, bandeira: V.forma === 'cartao' ? V.bandeira + (V.debito ? ' débito' : '') : '', valor_total: tot, valor_liquido: liq }, itens, parcelas: parc });
+    const pagamentos = V.multi ? V.pags.map(p => ({ forma: p.forma, parcelas: Number(p.parcelas) || 1, bandeira: p.forma === 'cartao' || p.forma === 'debito' ? p.bandeira : null, valor: Number(p.valor), taxa_pct: taxaDe(p.bandeira, p.forma, p.parcelas), credito_id: p.credito_id || null })) : null;
+    const vv = V.multi ? { ...V, forma: 'varios', parcelas: 1, entrada: 0, entrada_forma: '', bandeira: '', taxa_pct: tot ? Math.round((tot - liq) / tot * 10000) / 100 : 0, pagamentos } : { ...V, bandeira: V.forma === 'cartao' ? V.bandeira + (V.debito ? ' débito' : '') : '' };
+    delete vv.pags;
+    const { data, error } = await sb.rpc('salvar_venda', { v: { ...vv, valor_total: tot, valor_liquido: liq }, itens, parcelas: parc });
     if (error) { $('#vfOk', m).disabled = false; return falhou(error); }
     if (V.comissao) {
       const { error: ec } = await sb.from('pagar').insert({ fornecedor: V.arquiteto_nome.trim(), descricao: `Comissão da venda nº ${data.numero} (10% do líquido) · lançar os pontos no Estrelas`,
@@ -253,7 +319,7 @@ async function fecharVenda(o) {
 // ---------- lista de vendas ----------
 const FV = { f: 'abertas', q: '' };
 function situacao(v) {
-  const its = v.venda_itens || [];
+  const its = (v.venda_itens || []).filter(i => !i.devolvido_em);
   if (v.entregue_em) return 'entregue';
   if (its.some(i => i.origem === 'pedido' && !i.chegou_em)) return its.some(i => i.entregue_em) ? 'parcial' : 'chegar';
   return its.some(i => i.entregue_em) ? 'parcial' : 'entregar';
@@ -262,14 +328,14 @@ async function telaVendas() {
   const main = moldura('vendas', `<h1>Vendas</h1>
     <div class="filtros"><div class="chips" id="fvf">${[['abertas', 'Em andamento'], ['chegar', 'A chegar'], ['entregar', 'A entregar'], ['entregue', 'Entregues'], ['todas', 'Todas']].map(([k, t]) => `<span class="chip ${FV.f === k ? 'on' : ''}" data-v="${k}">${t}</span>`).join('')}</div>
     <input class="in" id="fvq" placeholder="Buscar cliente, nº, CPF ou telefone…" value="${esc(FV.q)}"></div><div id="lv"><p class="muted">Carregando…</p></div>`);
-  const { data, error } = await sb.from('vendas').select('*, venda_itens(origem, chegou_em, entregue_em, descricao)').order('numero', { ascending: false }).limit(500);
+  const { data, error } = await sb.from('vendas').select('*, venda_itens(origem, chegou_em, entregue_em, descricao, devolvido_em)').order('numero', { ascending: false }).limit(500);
   if (error) return falhou(error);
   const render = () => {
     const q = semEsp(FV.q);
     const l = (data || []).filter(v => { const s = situacao(v); return (FV.f === 'todas' || (FV.f === 'abertas' ? s !== 'entregue' : FV.f === 'entregar' ? (s === 'entregar' || s === 'parcial') : s === FV.f)) && (!q || semEsp([v.numero, v.cliente_nome, v.cpf, v.telefone].join(' ')).includes(q)); });
     const tag = { chegar: '<span class="vtag a">A chegar</span>', entregar: '<span class="vtag c">A entregar</span>', entregue: '<span class="vtag v">Entregue</span>', parcial: '<span class="vtag c">Entregue parcial</span>' };
     $('#lv').innerHTML = l.length ? `<table class="t"><tr><th>Nº</th><th>Data</th><th>Cliente</th><th>Itens</th><th>Pagamento</th><th style="text-align:right">Total</th><th>Situação</th></tr>
-      ${l.map(v => `<tr class="lnk" data-id="${v.id}"><td><b>${v.numero}</b></td><td>${fmtData(v.data)}</td><td>${esc(v.cliente_nome)}</td><td class="small">${esc((v.venda_itens || []).map(i => i.descricao).join(' + '))}</td><td>${FORMAS[v.forma]}${v.parcelas > 1 ? ' ' + v.parcelas + 'x' : ''}</td><td style="text-align:right">${brl(v.valor_total)}</td><td>${tag[situacao(v)]}</td></tr>`).join('')}</table>` : '<div class="vazio">Nenhuma venda aqui.</div>';
+      ${l.map(v => `<tr class="lnk" data-id="${v.id}"><td><b>${v.numero}</b></td><td>${fmtData(v.data)}</td><td>${esc(v.cliente_nome)}</td><td class="small">${esc((v.venda_itens || []).map(i => i.descricao).join(' + '))}</td><td>${FORMAS_TXT[v.forma] || ''}${v.parcelas > 1 ? ' ' + v.parcelas + 'x' : ''}</td><td style="text-align:right">${brl(v.valor_total)}</td><td>${tag[situacao(v)]}</td></tr>`).join('')}</table>` : '<div class="vazio">Nenhuma venda aqui.</div>';
     $$('#lv tr[data-id]').forEach(tr => tr.onclick = () => location.hash = '#venda/' + tr.dataset.id);
   };
   $$('#fvf .chip').forEach(c => c.onclick = () => { FV.f = c.dataset.v; $$('#fvf .chip').forEach(x => x.classList.toggle('on', x === c)); render(); });
@@ -281,38 +347,40 @@ async function telaVendas() {
 async function telaVenda(id) {
   const { data: v, error } = await sb.from('vendas').select('*, venda_itens(*), receber(*)').eq('id', id).single();
   if (error) return falhou(error);
+  const { data: creds } = await sb.from('creditos').select('*').eq('venda_id', id);
   const its = (v.venda_itens || []).sort((a, b) => a.ordem - b.ordem), rec = (v.receber || []).sort((a, b) => a.parcela - b.parcela);
   const cmv = its.reduce((s, i) => s + (i.custo_unit != null ? i.custo_unit * i.qtd : 0), 0), semCusto = its.some(i => i.custo_unit == null);
   const main = moldura('vendas', `<h1>Venda nº ${v.numero} <span>${fmtData(v.data)} · ${esc(v.vendedor || '')}${v.orcamento_id ? ` · <a href="#orc/${v.orcamento_id}">ver orçamento</a>` : ''}</span></h1>
    <div class="cols"><div class="colL">
     <div class="card"><h3>Itens</h3>
      <table class="t" style="box-shadow:none"><tr><th>Item</th><th>Qtd</th><th style="text-align:right">Valor</th><th>Origem</th><th></th></tr>
-     ${its.map(i => `<tr><td><b>${esc(i.descricao)}</b><div class="small muted">${esc(medidaTxt(i.medida) || '')}${i.tecido ? ' · ' + esc(i.tecido) : ''}${i.obs ? ' · ' + esc(i.obs) : ''}${i.serie ? ' · série ' + esc(i.serie) : ''}</div></td><td>${i.qtd}</td><td style="text-align:right">${brl(i.valor)}</td>
+     ${its.map(i => `<tr style="${i.devolvido_em ? 'opacity:.55' : ''}"><td><b>${esc(i.descricao)}</b><div class="small muted">${esc(medidaTxt(i.medida) || '')}${i.tecido ? ' · ' + esc(i.tecido) : ''}${i.obs ? ' · ' + esc(i.obs) : ''}${i.serie ? ' · série ' + esc(i.serie) : ''}</div></td><td>${i.qtd}</td><td style="text-align:right">${brl(i.valor)}</td>
        <td>${i.origem === 'estoque' ? 'Estoque da loja' : `Pedido em ${fmtData(i.data_pedido)}`}</td>
-       <td style="white-space:nowrap">${i.entregue_em ? `<span class="vtag v" title="${esc(i.entregue_por || '')}">Entregue ${fmtDataCurta(i.entregue_em)}${i.entregue_por ? ' · ' + esc(i.entregue_por.split(' ')[0]) : ''}</span>`
+       <td style="white-space:nowrap">${i.devolvido_em ? `<span class="vtag a" title="${esc(i.devolvido_por || '')}">Devolvido ${fmtDataCurta(i.devolvido_em)}</span>` : i.entregue_em ? `<span class="vtag v" title="${esc(i.entregue_por || '')}">Entregue ${fmtDataCurta(i.entregue_em)}${i.entregue_por ? ' · ' + esc(i.entregue_por.split(' ')[0]) : ''}</span>`
          : i.origem === 'pedido' && !i.chegou_em ? `<button class="btn sec peq" data-cheg="${i.id}">Chegou</button>`
          : `${i.origem === 'pedido' ? `<span class="vtag c" title="${esc(i.chegou_por || '')}">Chegou ${fmtDataCurta(i.chegou_em)}</span> ` : ''}<button class="btn peq" data-ent="${i.id}">Entregar</button>`}</td></tr>`).join('')}
      </table>
-     ${its.filter(i => !i.entregue_em && (i.origem !== 'pedido' || i.chegou_em)).length > 1 ? '<div class="row" style="margin-top:8px"><span class="sp"></span><button class="btn sec peq" id="vdEntTodos">Entregar todos os que estão na loja</button></div>' : ''}
+     ${its.filter(i => !i.devolvido_em && !i.entregue_em && (i.origem !== 'pedido' || i.chegou_em)).length > 1 ? '<div class="row" style="margin-top:8px"><span class="sp"></span><button class="btn sec peq" id="vdEntTodos">Entregar todos os que estão na loja</button></div>' : ''}
      <div class="row" style="margin-top:10px"><span class="sp muted small">CMV ${semCusto ? '(parcial: itens pedidos ganham custo na entrada da nota)' : ''}</span><b>${brl(cmv)}</b></div>
     </div>
     <div class="card"><h3>Cliente</h3><p>${esc(v.cliente_nome)}${v.cpf ? ' · CPF ' + esc(v.cpf) : ''}<br>${esc([v.endereco, v.numero_end, v.complemento].filter(Boolean).join(', '))}${v.bairro ? ' · ' + esc(v.bairro) : ''}<br>${esc([v.cidade, v.uf].filter(Boolean).join('/'))}${v.cep ? ' · CEP ' + esc(v.cep) : ''}${v.referencia ? '<br>Ref.: ' + esc(v.referencia) : ''}<br>${esc(v.telefone || '')}${v.email ? ' · ' + esc(v.email) : ''}</p></div>
    </div><div class="colR">
-    <div class="card"><h3>Pagamento</h3><p>${Number(v.entrada) ? `Entrada ${brl(v.entrada)} (${v.entrada_forma === 'dinheiro' ? 'dinheiro' : 'PIX'}) + ` : ''}<b>${FORMAS[v.forma]}</b>${v.bandeira ? ' ' + esc(v.bandeira) : ''}${v.parcelas > 1 ? ' em ' + v.parcelas + 'x' : ''} · ${esc(v.conta || '')}</p>
+    <div class="card"><h3>Pagamento</h3><p>${v.forma === 'varios' ? (v.pagamentos || []).map(p => esc(txtPag(p))).join('<br>') : `${Number(v.entrada) ? `Entrada ${brl(v.entrada)} (${v.entrada_forma === 'dinheiro' ? 'dinheiro' : 'PIX'}) + ` : ''}<b>${FORMAS[v.forma]}</b>${v.bandeira ? ' ' + esc(v.bandeira) : ''}${v.parcelas > 1 ? ' em ' + v.parcelas + 'x' : ''}`} · ${esc(v.conta || '')}</p>
      <div class="row"><span class="sp">Total</span><b>${brl(v.valor_total)}</b></div>
      ${v.taxa_pct ? `<div class="row"><span class="sp">Líquido (taxa ${v.taxa_pct}%)</span><b>${brl(v.valor_liquido)}</b></div>` : ''}
+     ${(creds || []).map(c => `<div class="row" style="margin-top:6px;padding:6px 8px;border-radius:8px;background:#fff6e5"><span class="sp small">💰 Crédito gerado: <b>${brl(c.valor)}</b> (${esc(c.obs || 'devolução')})</span>${c.usado_venda_id ? `<a class="small" href="#venda/${c.usado_venda_id}">usado</a>` : '<span class="vtag c">disponível</span>'}</div>`).join('')}
      ${rec.length ? `<h3 style="margin-top:12px">Parcelas a receber</h3>${rec.map(r => `<div class="row" style="margin-bottom:4px"><span class="sp">${r.parcela}ª · ${fmtData(r.vencimento)} · ${brl(r.valor)}</span>${r.recebido_em ? `<span class="vtag v">Recebido ${fmtDataCurta(r.recebido_em)}</span>` : `<button class="btn sec peq" data-rec="${r.id}">Recebi</button>`}</div>`).join('')}` : ''}
     </div>
     <div class="card"><h3>Entrega</h3>
      <label class="l">Entrega prevista</label><input type="date" class="in" id="vdPrev" value="${v.entrega_prevista || ''}">
-     <p style="margin-top:8px">${v.entregue_em ? `<span class="vtag v">Entregue em ${fmtData(v.entregue_em)}</span>` : its.some(i => i.entregue_em) ? `<span class="vtag c">Entregue parcial (${its.filter(i => i.entregue_em).length} de ${its.length} itens)</span>` : '<span class="small muted">Marque a entrega item por item, na lista de itens.</span>'}</p>
+     <p style="margin-top:8px">${v.entregue_em ? `<span class="vtag v">Entregue em ${fmtData(v.entregue_em)}</span>` : its.some(i => i.entregue_em) ? `<span class="vtag c">Entregue parcial (${its.filter(i => i.entregue_em && !i.devolvido_em).length} de ${its.filter(i => !i.devolvido_em).length} itens)</span>` : '<span class="small muted">Marque a entrega item por item, na lista de itens.</span>'}</p>
      ${v.obs ? `<p class="small" style="margin-top:8px">${esc(v.obs)}</p>` : ''}
     </div>
     <div class="card"><h3>Documentos</h3>
      <div class="docs"><button class="btn sec peq" id="vdPed">🧾 Pedido</button><span class="doc off" title="Vem com a emissão de nota">📄 Nota · falta</span><span class="doc off">🛡️ Termo · falta</span><span class="doc off">✅ Registro · falta</span></div>
     </div>
-    <button class="btn sec" id="vdWa" style="width:100%">💬 WhatsApp do cliente</button>
-    <button class="btn lnk" id="vdDesf" style="width:100%;margin-top:8px;color:#c0392b">↩️ Desfazer venda</button>
+    ${v.parabens_em ? '<button class="btn sec" id="vdWa" style="width:100%">💬 WhatsApp do cliente</button>' : '<button class="btn wa" id="vdPar" style="width:100%">🎁 Parabéns + pedido (WhatsApp)</button><p class="small muted" style="margin-top:4px">Baixa o PDF do pedido e abre o WhatsApp com a mensagem de parabéns: é só anexar o PDF e enviar.</p>'}
+    <button class="btn lnk" id="vdDesf" style="width:100%;margin-top:8px;color:#c0392b">↩️ Desfazer ou devolver</button>
    </div></div>`);
   const salvar = async (campos, msg) => { const { error } = await sb.from('vendas').update({ ...campos, atualizado_em: new Date().toISOString() }).eq('id', v.id); if (error) return falhou(error); toast(msg || 'Salvo ✔'); telaVenda(v.id); };
   $('#vdPrev').onchange = e => salvar({ entrega_prevista: e.target.value || null });
@@ -325,29 +393,94 @@ async function telaVenda(id) {
   const et = $('#vdEntTodos'); if (et) et.onclick = () => { const ids = its.filter(i => !i.entregue_em && (i.origem !== 'pedido' || i.chegou_em)).map(i => i.id); entregar(ids, ids.map(id => esc(nomeIt(id))).join('<br>')); };
   $$('[data-rec]').forEach(b => b.onclick = async () => { const r = rec.find(x => x.id === Number(b.dataset.rec)); const dia = await confirmarData('Parcela recebida', `${r.parcela}ª parcela · ${brl(r.valor)}`); if (!dia) return;
     const { error } = await sb.from('receber').update({ recebido_em: dia, recebido_por: S.perfil?.nome || null }).eq('id', b.dataset.rec); if (error) return falhou(error); toast('Recebimento registrado ✔'); telaVenda(v.id); });
-  $('#vdPed').onclick = () => imprimirPedido(v, its);
-  $('#vdDesf').onclick = async () => {
-    if (!confirm(`Desfazer a venda nº ${v.numero}?\n\nA venda, as parcelas a receber e a comissão (se tiver) são apagadas, o estoque volta e o orçamento volta para a lista de oportunidades para você corrigir e fechar de novo.`)) return;
-    const { error } = await sb.rpc('cancelar_venda', { vid: v.id }); if (error) return falhou(error);
-    toast('Venda desfeita'); location.hash = v.orcamento_id ? '#orc/' + v.orcamento_id : '#vendas';
+  $('#vdPed').onclick = () => imprimirPedido(v, its.filter(i => !i.devolvido_em));
+  $('#vdDesf').onclick = () => desfazerVenda(v, its);
+  const bw = $('#vdWa'); if (bw) bw.onclick = () => abrirAba(linkWA(v.telefone, ''), '💬 Abrir o WhatsApp');
+  const bp = $('#vdPar'); if (bp) bp.onclick = async () => {
+    bp.disabled = true; bp.textContent = 'Gerando o PDF…';
+    try { await pdfPedido(v, its.filter(i => !i.devolvido_em)); } catch (e) { toast('Não consegui gerar o PDF: ' + (e.message || e) + '. Use 🧾 Pedido e salve como PDF.', true); }
+    abrirAba(linkWA(v.telefone, msgPos('msg_parabens', v)), '💬 Abrir o WhatsApp do cliente');
+    bp.disabled = false; bp.textContent = '🎁 Parabéns + pedido (WhatsApp)';
+    setTimeout(async () => { if (!confirm('Enviou o parabéns com o PDF do pedido?\n\nOK marca a 1ª fase do pós-venda como feita.')) return;
+      const { error } = await sb.from('vendas').update({ parabens_em: hojeISO() }).eq('id', v.id); if (error) return falhou(error); toast('Parabéns feito ✔'); telaVenda(v.id); }, 800);
   };
-  $('#vdWa').onclick = () => window.open(linkWA(v.telefone, ''), '_blank');
 }
 
-// ---------- pedido impresso (no lugar do talão) ----------
+// abre numa aba nova; se o navegador bloquear, mostra o botão
+function abrirAba(url, rot) {
+  const w = window.open(url, '_blank'); if (w) return;
+  const m = document.createElement('div'); m.className = 'modal'; document.body.appendChild(m); m.__fechar = () => m.remove();
+  m.innerHTML = `<div class="painel" style="max-width:420px;text-align:center"><a class="btn wa" href="${esc(url)}" target="_blank" rel="noopener" style="display:block;margin:12px 0">${rot}</a><button class="btn lnk" data-x>Fechar</button></div>`;
+  $('a', m).onclick = () => setTimeout(() => m.remove(), 300); $('[data-x]', m).onclick = m.__fechar;
+}
+
+// ---------- desfazer a venda toda ou devolver itens (troca) ----------
+function desfazerVenda(v, its) {
+  const m = document.createElement('div'); m.className = 'modal'; document.body.appendChild(m); m.__fechar = () => m.remove();
+  const ativos = its.filter(i => !i.devolvido_em);
+  const est = i => i.entregue_em ? 'entregue' : i.origem === 'estoque' ? 'na loja' : i.chegou_em ? 'chegou, na loja' : 'pedido, a caminho';
+  m.innerHTML = `<div class="painel" style="max-width:620px;width:100%">
+    <div class="row"><h1 style="margin:0">Desfazer ou devolver</h1><span class="muted">Venda nº ${v.numero}</span><span class="sp"></span><button class="x" data-x>×</button></div>
+    ${v.nf_numero ? `<p style="margin:8px 0;padding:8px 10px;border-radius:8px;background:#fdecea">⚠️ Esta venda tem a nota fiscal <b>${esc(v.nf_numero)}</b>. Depois de desfazer/devolver aqui, cancele ou faça a devolução da nota no emissor.</p>` : ''}
+    <div class="card"><h3>Devolver só alguns itens (troca)</h3>
+     ${ativos.map(i => `<label class="row" style="margin-bottom:6px"><input type="checkbox" data-dv="${i.id}"><span class="sp"><b>${esc(i.descricao)}</b> <span class="small muted">${esc(medidaTxt(i.medida) || '')} × ${i.qtd} · ${est(i)}</span></span><b>${brl(i.valor)}</b></label>`).join('') || '<p class="muted small">Todos os itens já foram devolvidos.</p>'}
+     <label class="tog" style="margin-top:6px"><input type="checkbox" id="dvCred" checked> Gerar crédito para o cliente com o valor dos itens devolvidos</label>
+     <p class="small muted" style="margin-top:6px">O item volta para o estoque (se ainda está a caminho, chega como estoque). O crédito aparece no fechamento da próxima venda do cliente.</p>
+     <button class="btn" id="dvOk" style="margin-top:8px">Devolver os marcados</button></div>
+    <div class="card"><h3>Desfazer a venda toda</h3>
+     <p class="small">Apaga a venda, as parcelas a receber e a comissão não paga, e reabre o orçamento para corrigir.</p>
+     <ul class="small" style="margin:6px 0 0 18px">
+      ${its.some(i => i.origem === 'pedido' && !i.chegou_em) ? '<li>Item já pedido à fábrica: o pedido continua e o item <b>chega como estoque da loja</b>.</li>' : ''}
+      ${its.some(i => i.chegou_em || i.origem === 'estoque') ? '<li>Item que está na loja ou foi entregue <b>volta para o estoque</b>.</li>' : ''}
+      ${(v.receber || []).some(r => r.recebido_em) ? '<li>⚠️ Tem parcela já recebida: combine a devolução do dinheiro com o cliente.</li>' : ''}</ul>
+     <button class="btn sec" id="dvTudo" style="margin-top:8px;color:#c0392b">↩️ Desfazer a venda toda</button></div></div>`;
+  $$('[data-x]', m).forEach(b => b.onclick = m.__fechar);
+  $('#dvOk', m).onclick = async () => {
+    const ids = $$('[data-dv]:checked', m).map(x => Number(x.dataset.dv)); if (!ids.length) return toast('Marque o item que o cliente devolveu', true);
+    const cred = $('#dvCred', m).checked, val = ativos.filter(i => ids.includes(i.id)).reduce((a, i) => a + Number(i.valor), 0);
+    const dia = await confirmarData('Devolução', `${ids.length} ${ids.length > 1 ? 'itens' : 'item'} · ${brl(val)}${cred ? ' em crédito para o cliente' : ''}`); if (!dia) return;
+    const { error } = await sb.rpc('devolver_itens', { ids, dia, quem: S.perfil?.nome || '', gerar_credito: cred }); if (error) return falhou(error);
+    m.remove(); toast(cred ? `Devolvido ✔ · crédito de ${brl(val)} para o cliente` : 'Devolvido ✔'); telaVenda(v.id);
+  };
+  $('#dvTudo', m).onclick = async () => {
+    if (!confirm(`Desfazer a venda nº ${v.numero} inteira?${v.nf_numero ? '\n\nLembre de cancelar/devolver a nota ' + v.nf_numero + ' no emissor.' : ''}`)) return;
+    const { error } = await sb.rpc('cancelar_venda', { vid: v.id }); if (error) return falhou(error);
+    m.remove(); toast('Venda desfeita'); location.hash = v.orcamento_id ? '#orc/' + v.orcamento_id : '#vendas';
+  };
+}
+
+// texto da forma de pagamento (pedido impresso)
+function textoPagamento(v) {
+  if (v.forma === 'varios') return (v.pagamentos || []).map(txtPag).join(' + ');
+  const restoV = Number(v.valor_total) - Number(v.entrada || 0);
+  return (Number(v.entrada) ? `Entrada ${brl(v.entrada)} (${v.entrada_forma === 'dinheiro' ? 'dinheiro' : 'PIX'}) + restante ${brl(restoV)} ` : '') + { pix: 'no PIX', dinheiro: 'em dinheiro', cartao: /débito/.test(v.bandeira || '') ? 'no cartão de débito' : v.parcelas > 1 ? `no cartão em ${v.parcelas}x de ${brl(Math.floor(restoV / v.parcelas))}` : 'no cartão à vista', a_prazo: `a prazo em ${v.parcelas}x` }[v.forma];
+}
+const CSS_PEDIDO = `.pdoc{font-family:Arial,sans-serif;font-size:13px;color:#111;background:#fff}.pdoc h1{margin:0;font-size:26px;letter-spacing:1px}
+    .pdoc .top{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #111;padding-bottom:8px}
+    .pdoc .box{border:2px solid #111;border-radius:8px;padding:6px 14px;text-align:center}.pdoc .box b{font-size:20px}
+    .pdoc table{width:100%;border-collapse:collapse;margin-top:10px}.pdoc td,.pdoc th{border:1px solid #999;padding:5px 7px;text-align:left}.pdoc th{background:#eee}
+    .pdoc .g{display:grid;grid-template-columns:repeat(3,1fr);gap:4px 14px;margin-top:10px}.pdoc .g div{border-bottom:1px solid #ccc;padding:3px 0}.pdoc .g small{color:#666;display:block;font-size:10px}
+    .pdoc .tot{text-align:right;font-size:16px;font-weight:bold;margin-top:8px}.pdoc .cond{font-size:11px;margin-top:16px}
+    .pdoc .ass{display:flex;justify-content:space-between;margin-top:50px}.pdoc .ass div{width:45%;border-top:1px solid #111;text-align:center;padding-top:4px;font-size:11px}`;
 function imprimirPedido(v, its) {
   const w = window.open('', '_blank');
-  const restoV = Number(v.valor_total) - Number(v.entrada || 0);
-  const pg = (Number(v.entrada) ? `Entrada ${brl(v.entrada)} (${v.entrada_forma === 'dinheiro' ? 'dinheiro' : 'PIX'}) + restante ${brl(restoV)} ` : '') + { pix: 'no PIX', dinheiro: 'em dinheiro', cartao: /débito/.test(v.bandeira || '') ? 'no cartão de débito' : v.parcelas > 1 ? `no cartão em ${v.parcelas}x de ${brl(Math.floor(restoV / v.parcelas))}` : 'no cartão à vista', a_prazo: `a prazo em ${v.parcelas}x` }[v.forma];
-  w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Pedido ${v.numero}</title><style>
-    body{font-family:Arial,sans-serif;font-size:13px;color:#111;margin:24px}h1{margin:0;font-size:26px;letter-spacing:1px}
-    .top{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #111;padding-bottom:8px}
-    .box{border:2px solid #111;border-radius:8px;padding:6px 14px;text-align:center}.box b{font-size:20px}
-    table{width:100%;border-collapse:collapse;margin-top:10px}td,th{border:1px solid #999;padding:5px 7px;text-align:left}th{background:#eee}
-    .g{display:grid;grid-template-columns:repeat(3,1fr);gap:4px 14px;margin-top:10px}.g div{border-bottom:1px solid #ccc;padding:3px 0}.g small{color:#666;display:block;font-size:10px}
-    .tot{text-align:right;font-size:16px;font-weight:bold;margin-top:8px}.cond{font-size:11px;margin-top:16px}
-    .ass{display:flex;justify-content:space-between;margin-top:50px}.ass div{width:45%;border-top:1px solid #111;text-align:center;padding-top:4px;font-size:11px}
-    @media print{body{margin:10mm}}</style></head><body>
+  if (!w) return toast('O navegador bloqueou a janela do pedido: libere as janelas deste site', true);
+  w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Pedido ${v.numero}</title><style>body{margin:24px}${CSS_PEDIDO}
+    @media print{body{margin:10mm}}</style></head><body>${pedidoHTML(v, its)}
+    <script>window.onload=()=>window.print()<\/script></body></html>`);
+  w.document.close();
+}
+// PDF do pedido (para anexar no WhatsApp do parabéns)
+async function pdfPedido(v, its) {
+  if (!window.html2pdf) await new Promise((ok, erro) => { const sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js'; sc.onload = ok; sc.onerror = () => erro(new Error('não consegui carregar o gerador de PDF')); document.head.appendChild(sc); });
+  const el = document.createElement('div'); el.style.cssText = 'position:fixed;left:-10000px;top:0;width:780px;padding:24px;background:#fff';
+  el.innerHTML = `<style>${CSS_PEDIDO}</style>${pedidoHTML(v, its)}`; document.body.appendChild(el);
+  try { await html2pdf().set({ margin: 8, filename: `Pedido ${v.numero} - Restonic Rio Preto.pdf`, html2canvas: { scale: 2 }, jsPDF: { unit: 'mm', format: 'a4' } }).from(el).save(); }
+  finally { el.remove(); }
+}
+function pedidoHTML(v, its) {
+  const pg = textoPagamento(v);
+  return `<div class="pdoc">
     <div class="top"><div><h1>RESTONIC</h1><div>AMERICAN MATTRESS · Rio Preto</div><div>TEL: (17) 3222-7270 · @restonic.riopreto</div></div>
      <div style="text-align:right"><b>Casa Concept Colchões Ltda.</b><br>CNPJ 47.190.232/0001-13 · I.E. 124.371.000.110<br><div class="box" style="margin-top:6px">PEDIDO <b>${v.numero}</b></div></div></div>
     <div class="g"><div><small>Data da venda</small>${fmtData(v.data)}</div><div><small>Entrega prevista</small>${fmtData(v.entrega_prevista)}</div><div><small>Vendedor</small>${esc(v.vendedor || '')}</div>
@@ -357,11 +490,9 @@ function imprimirPedido(v, its) {
      <div><small>Telefone</small>${esc(v.telefone || '')}</div><div style="grid-column:span 2"><small>E-mail</small>${esc(v.email || '')}</div></div>
     <table><tr><th>Produto</th><th>Medida</th><th>Qtd.</th><th style="text-align:right">Valor</th></tr>
      ${its.map(i => `<tr><td>${esc(i.descricao)}${i.tecido ? ' · ' + esc(i.tecido) : ''}${i.obs ? '<br><small>' + esc(i.obs) + '</small>' : ''}</td><td>${esc(medidaTxt(i.medida) || '')}</td><td>${i.qtd}</td><td style="text-align:right">${brl(i.valor)}</td></tr>`).join('')}</table>
-    <div class="tot">TOTAL ${brl(v.valor_total)}</div><div><b>Forma de pagamento:</b> ${pg}</div>${v.obs ? `<div style="margin-top:6px"><b>Obs.:</b> ${esc(v.obs)}</div>` : ''}
+    <div class="tot">TOTAL ${brl(its.reduce((a, i) => a + Number(i.valor || 0), 0))}</div><div><b>Forma de pagamento:</b> ${pg}</div>${v.obs ? `<div style="margin-top:6px"><b>Obs.:</b> ${esc(v.obs)}</div>` : ''}
     <div class="cond"><b>Condições da venda:</b> 1- Declaro a concordância com as informações e condições da venda no Manual de Instruções que segue dentro dos produtos. 2- Para ter total aproveitamento dos produtos seguir as normas constantes. 3- Os produtos adquiridos foram livremente escolhidos pela minha pessoa.</div>
-    <div class="ass"><div>Data: ${fmtData(v.data)}</div><div>Assinatura do comprador</div></div>
-    <script>window.onload=()=>window.print()<\/script></body></html>`);
-  w.document.close();
+    <div class="ass"><div>Data: ${fmtData(v.data)}</div><div>Assinatura do comprador</div></div></div>`;
 }
 
 // ---------- pós-venda (aparece em Hoje) ----------
@@ -378,8 +509,8 @@ async function posVendaHoje(corpo) {
   const el = document.createElement('div');
   el.innerHTML = `<h2>🎁 Pós-venda <span class="muted small">(${par.length + docs.length})</span></h2>` +
     par.map(v => `<div class="tarefa"><span class="tg ${v.data < hoje ? 'atr' : 'hj'}">PARABÉNS</span>
-      <div class="info"><b>${esc(v.cliente_nome)} · pedido ${v.numero}</b><small>${temColchao(v) ? 'Colchão' : 'Acessório'} · vendido em ${fmtData(v.data)}${v.vendedor ? ' por ' + esc(v.vendedor) : ''} · mande junto o pedido (🧾)</small></div>
-      <button class="btn wa peq" data-pvwa="${v.id}" data-m="msg_parabens">💬 WhatsApp</button><button class="btn sec peq" data-pvped="${v.id}">🧾 Pedido</button>
+      <div class="info"><b>${esc(v.cliente_nome)} · pedido ${v.numero}</b><small>${temColchao(v) ? 'Colchão' : 'Acessório'} · vendido em ${fmtData(v.data)}${v.vendedor ? ' por ' + esc(v.vendedor) : ''} · vai com o PDF do pedido</small></div>
+      <button class="btn wa peq" data-pvwa="${v.id}" data-m="msg_parabens" title="Baixa o PDF do pedido e abre o WhatsApp com o parabéns">🎁 Parabéns + pedido</button>
       <button class="btn sec peq" data-pvok="${v.id}" data-c="parabens_em">✔ Feito</button><a class="btn lnk peq" href="#venda/${v.id}">Abrir</a></div>`).join('') +
     docs.map(({ v, prazo }) => `<div class="tarefa"><span class="tg ${prazo < hoje ? 'atr' : 'hj'}">${prazo < hoje ? 'ATRASADO' : 'ATÉ ' + fmtDataCurta(prazo)}</span>
       <div class="info"><b>Nota${temColchao(v) ? ', registro' : ''} e avaliação · ${esc(v.cliente_nome)} · pedido ${v.numero}</b><small>entregue em ${fmtData(v.entregue_em)} · emitir a nota${temColchao(v) ? ', registrar o colchão e tirar o termo na Restonic' : ''} e pedir a avaliação até ${fmtData(prazo)}</small></div>
@@ -387,8 +518,12 @@ async function posVendaHoje(corpo) {
       <button class="btn sec peq" data-pvok="${v.id}" data-c="docs_em">✔ Feito</button><a class="btn lnk peq" href="#venda/${v.id}">Abrir</a></div>`).join('');
   corpo.prepend(el);
   const venda = id => data.find(v => v.id === Number(id));
-  $$('[data-pvwa]', el).forEach(b => b.onclick = () => { const v = venda(b.dataset.pvwa); window.open(linkWA(v.telefone, msgPos(b.dataset.m, v)), '_blank'); });
-  $$('[data-pvped]', el).forEach(b => b.onclick = () => { const v = venda(b.dataset.pvped); imprimirPedido(v, (v.venda_itens || []).sort((a, c) => a.ordem - c.ordem)); });
+  $$('[data-pvwa]', el).forEach(b => b.onclick = async () => { const v = venda(b.dataset.pvwa);
+    if (b.dataset.m === 'msg_parabens') { const its = (v.venda_itens || []).filter(i => !i.devolvido_em).sort((a, c) => a.ordem - c.ordem);
+      try { await pdfPedido(v, its); } catch (e) { toast('Não consegui gerar o PDF: ' + (e.message || e), true); } }
+    abrirAba(linkWA(v.telefone, msgPos(b.dataset.m, v)), '💬 Abrir o WhatsApp do cliente');
+    if (b.dataset.m === 'msg_parabens') setTimeout(async () => { if (!confirm('Enviou o parabéns com o PDF do pedido?\n\nOK marca como feito.')) return;
+      const { error } = await sb.from('vendas').update({ parabens_em: hojeISO() }).eq('id', v.id); if (error) return falhou(error); toast('Parabéns feito ✔'); telaHoje(); }, 800); });
   $$('[data-pvok]', el).forEach(b => b.onclick = async () => {
     const { error } = await sb.from('vendas').update({ [b.dataset.c]: hojeISO() }).eq('id', b.dataset.pvok);
     if (error) return falhou(error); toast('Marcado como feito ✔'); telaHoje(); });

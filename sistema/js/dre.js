@@ -15,10 +15,11 @@ async function telaDRE() {
     <div id="dCorpo"><p class="muted">Carregando…</p></div>`);
   $('#dAno').onchange = e => { FDRE.ano = e.target.value; telaDRE(); };
   const ini = FDRE.ano + '-01-01', fim = FDRE.ano + '-12-31';
-  const [rv, rp, rf] = await Promise.all([
+  const [rv, rp, rf, rd] = await Promise.all([
     sb.from('vendas').select('data, valor_total, valor_liquido, venda_itens(custo_unit, qtd)').gte('data', ini).lte('data', fim).limit(5000),
     sb.from('pagar').select('categoria, subcategoria, valor, competencia').gte('competencia', ini).lte('competencia', fim).limit(10000),
-    sb.from('meses_fechados').select('mes')]);
+    sb.from('meses_fechados').select('mes'),
+    sb.from('venda_itens').select('valor, custo_unit, qtd, devolvido_em').gte('devolvido_em', ini).lte('devolvido_em', fim).limit(5000)]);
   if (rv.error) return falhou(rv.error); if (rp.error) return falhou(rp.error);
   const fech = new Set((rf.data || []).map(f => f.mes));
   const M = Array.from({ length: 12 }, (_, i) => FDRE.ano + '-' + String(i + 1).padStart(2, '0'));
@@ -27,6 +28,8 @@ async function telaDRE() {
   (rv.data || []).forEach(v => { const i = idx(v.data); fat[i] += Number(v.valor_total || 0); nv[i]++;
     antec[i] += Number(v.valor_total || 0) - Number(v.valor_liquido ?? v.valor_total ?? 0);
     (v.venda_itens || []).forEach(it => { if (it.custo_unit == null) semCusto[i]++; cmv[i] += Number(it.custo_unit || 0) * Number(it.qtd || 1); }); });
+  // devolução (troca): sai do faturamento e do CMV do mês em que foi devolvida
+  (rd.data || []).forEach(it => { const i = idx(it.devolvido_em); fat[i] -= Number(it.valor || 0); cmv[i] -= Number(it.custo_unit || 0) * Number(it.qtd || 1); });
   const porCat = {}; const outros = z();
   const conhecidas = new Set(['Produtos (CMV)', ...DRE_VAR.flatMap(x => x[1]), ...DRE_FIX.flatMap(x => x[1])]);
   (rp.data || []).forEach(p => { const i = idx(p.competencia); if (p.categoria === 'Produtos (CMV)') return;

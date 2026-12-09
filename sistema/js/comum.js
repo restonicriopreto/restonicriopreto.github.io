@@ -22,6 +22,11 @@ const FX_PADRAO = ['18x', '10x', 'pix'];
 // entrada no PIX + resto em 18x: a entrada vale com o desconto do PIX (cobre entrada/0,9 da tabela); o resto fica no preço de tabela
 // fator da política pelo nº de parcelas: 18x tabela · 12x −4% · 10x −5% · 6x −7% · 4x −8% · à vista −10%
 function fatorParcelas(n) { n = Number(n) || 18; return n <= 1 ? 0.90 : n <= 4 ? 0.92 : n <= 6 ? 0.93 : n <= 10 ? 0.95 : n <= 12 ? 0.96 : 1; }
+// lista de condições com entrada do orçamento ([{ v: entrada, n: parcelas }]); aceita o formato antigo (uma entrada só)
+function entradasDe(o) {
+  if (Array.isArray(o.entradas) && o.entradas.length) return o.entradas.filter(e => Number(e.v) > 0).map(e => ({ v: Number(e.v), n: Number(e.n) || 18 }));
+  return Number(o.entrada) > 0 ? [{ v: Number(o.entrada), n: Number(o.entrada_parcelas) || 18 }] : [];
+}
 function calcEntrada(c, entrada, n) {
   const e = Number(entrada) || 0; n = Number(n) || 18;
   if (!e) return null;
