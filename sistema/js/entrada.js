@@ -56,8 +56,6 @@ async function conferirNota(N, xml) {
     const ci = compra && compra.compra_itens.find(i => !i.chegou_em && !usados.has(i.id) && i.produto_id === x.produto_id && i.medida === x.medida);
     if (ci) { x.compra_item_id = ci.id; x.tecido = ci.tecido || ''; usados.add(ci.id); } }); };
   ligar();
-  const fotos = {};      // `${item}-${k}` -> File
-  const series = {};
   const m = document.createElement('div'); m.className = 'modal'; document.body.appendChild(m);
   m.__fechar = () => { if (confirm('Sair sem lançar a nota?')) m.remove(); };
   const prodOpts = S.produtos.filter(p => p.ativo).map(p => `<option value="${esc(p.nome_lista || p.nome)}">`).join('');
@@ -88,17 +86,13 @@ async function conferirNota(N, xml) {
           <td>${compra ? `<select class="in" data-ci style="width:auto"><option value="">Estoque da loja</option>${compra.compra_itens.filter(i => !i.chegou_em).map(i => `<option value="${i.id}" ${x.compra_item_id === i.id ? 'selected' : ''}>${esc(i.descricao)} ${esc(i.medida || '')}${i.venda_itens ? ' · venda ' + i.venda_itens.vendas?.numero : ' · estoque'}</option>`).join('')}</select>` : 'Estoque da loja'}</td></tr>`; }).join('')}
        </table><datalist id="enLista">${prodOpts}</datalist>
       </div>
-      ${(() => { const cols = []; its.forEach((x, n) => { const k = calc(x); if (k.tipo === 'colchao') for (let u = 0; u < Math.round(k.qtd); u++) cols.push([n, u, x]); });
-        return cols.length ? `<div class="card"><h3>Etiquetas dos colchões (nº de série e foto)</h3><p class="small muted">Uma linha por colchão. A foto pode ser da etiqueta grande, da embalagem ou da amarela. Depois de lançado, o nº de série não muda mais.</p>
-          ${cols.map(([n, u, x]) => { const key = n + '-' + u; return `<div class="row" style="margin-bottom:6px;flex-wrap:wrap"><span class="small" style="min-width:260px">${esc(produto(x.produto_id)?.nome_lista || x.xProd)} ${esc(x.medida)} · ${u + 1}</span>
-            <input class="in" data-serie="${key}" value="${esc(series[key] || '')}" placeholder="Nº de série" style="width:160px">
-            <label class="btn sec peq">${fotos[key] ? '✔ Foto' : '📷 Foto da etiqueta'}<input type="file" accept="image/*" capture="environment" data-foto="${key}" style="display:none"></label></div>`; }).join('')}</div>` : ''; })()}
+      <p class="small muted">As etiquetas (nº de série e foto) entram quando o produto chegar na loja, em <b>Chegadas</b>.</p>
       <div class="card"><h3>Contas</h3>
        ${!compra || pg === 'prazo' ? `${N.dups.length ? N.dups.map(d => `<div>${fmtData(d.vencimento)} · ${brl2(d.valor)}</div>`).join('') : `<div>Sem duplicata na nota: uma conta de ${brl2(N.valor)} vencendo em ${fmtData(N.emissao)} (mude depois em Contas a pagar se precisar).</div>`}
          ${its.some(x => calc(x).lr) ? '<div class="small muted" style="margin-top:4px">+ espelho LR Móveis (25% do custo) nos mesmos vencimentos.</div>' : ''}`
          : `<div class="small">Pedido ${pg === 'antecipado' ? 'pago antecipado' : 'pago na retirada'}: as contas já existem, nada novo é criado.</div>`}
       </div>
-      <div class="row"><span class="sp"></span><button class="btn" id="enOk">✔ Lançar nota</button></div></div>`;
+      <div class="row"><span class="sp"></span><button class="btn" id="enOk">✔ Registrar faturamento</button></div></div>`;
     $('[data-x]', m).onclick = m.__fechar;
     $('#enPed', m).onchange = e => { compra = pedidos.find(c => c.id === Number(e.target.value)) || null; ligar(); desenhar(); };
     $$('tr[data-n]', m).forEach(tr => { const x = its[Number(tr.dataset.n)];
@@ -106,35 +100,90 @@ async function conferirNota(N, xml) {
       $('[data-med]', tr).onchange = e => { x.medida = e.target.value; ligar(); desenhar(); };
       $('[data-fat]', tr).onchange = e => { x.fator = Number(e.target.value); desenhar(); };
       const ci = $('[data-ci]', tr); if (ci) ci.onchange = e => { x.compra_item_id = Number(e.target.value) || null; desenhar(); }; });
-    $$('[data-serie]', m).forEach(i => i.oninput = () => series[i.dataset.serie] = i.value.trim());
-    $$('[data-foto]', m).forEach(i => i.onchange = () => { if (i.files[0]) { fotos[i.dataset.foto] = i.files[0]; desenhar(); } });
     $('#enOk', m).onclick = lancar;
   };
 
   const lancar = async () => {
     if (its.some(x => !x.produto_id || !x.medida)) return toast('Escolha o produto e a medida de todos os itens', true);
-    const unids = [];
-    its.forEach((x, n) => { const k = calc(x); if (k.tipo === 'colchao') for (let u = 0; u < Math.round(k.qtd); u++) unids.push({ item: n, key: n + '-' + u }); });
-    const faltam = unids.filter(u => !series[u.key] || !fotos[u.key]).length;
-    if (faltam) return toast(`Falta nº de série ou foto em ${faltam} colchão(ões)`, true);
     const acima = its.filter(x => (calc(x).pct || 0) > 1.005).length;
-    if (acima && !confirm(`${acima} item(ns) vieram acima do esperado. Lançar mesmo assim? (Lembre de reclamar com a fábrica.)`)) return;
-    $('#enOk', m).disabled = true; $('#enOk', m).textContent = 'Enviando fotos…';
+    if (acima && !confirm(`${acima} item(ns) vieram acima do esperado. Registrar mesmo assim? (Lembre de reclamar com a fábrica.)`)) return;
+    $('#enOk', m).disabled = true; $('#enOk', m).textContent = 'Registrando…';
     try {
-      for (const u of unids) {
-        const f = fotos[u.key], ext = (f.name.split('.').pop() || 'jpg').toLowerCase();
-        const path = `etiquetas/${N.chave}-${u.key}.${ext}`;
-        const { error } = await sb.storage.from('fotos').upload(path, f, { upsert: true, contentType: f.type || 'image/jpeg' });
-        if (error) throw error;
-        u.foto_url = sb.storage.from('fotos').getPublicUrl(path).data.publicUrl; u.serie = series[u.key];
-      }
-      const itens = its.map(x => { const k = calc(x); return { codigo: x.codigo, ncm: x.ncm, produto_id: x.produto_id, medida: x.medida, tecido: x.tecido, fator: x.fator, qtd: k.qtd, nota_unit: k.unit, custo_real: k.lr ? Math.round(k.unit / 0.75 * 100) / 100 : k.unit, espelho_lr: k.lr, compra_item_id: x.compra_item_id }; });
-      const { error } = await sb.rpc('entrada_nota', { n: { chave: N.chave, numero: N.numero, serie: N.serie, fornecedor: N.fornecedor, cnpj: N.cnpj, emissao: N.emissao, valor: N.valor, compra_id: compra?.id || '', xml },
-        itens, dups: N.dups, unids: unids.map(u => ({ item: u.item, serie: u.serie, foto_url: u.foto_url })) });
+      const itens = its.map(x => { const k = calc(x); return { codigo: x.codigo, ncm: x.ncm, produto_id: x.produto_id, medida: x.medida, tecido: x.tecido, fator: x.fator, qtd: k.qtd, nota_unit: k.unit, custo_real: k.lr ? Math.round(k.unit / 0.75 * 100) / 100 : k.unit, espelho_lr: k.lr, compra_item_id: x.compra_item_id, descricao: produto(x.produto_id)?.nome || x.xProd }; });
+      const { error } = await sb.rpc('registrar_faturamento', { n: { chave: N.chave, numero: N.numero, serie: N.serie, fornecedor: N.fornecedor, cnpj: N.cnpj, emissao: N.emissao, valor: N.valor, compra_id: compra?.id || '', xml },
+        itens, dups: N.dups, quem: S.perfil?.nome || '' });
       if (error) throw error;
-    } catch (er) { $('#enOk', m).disabled = false; $('#enOk', m).textContent = '✔ Lançar nota'; return falhou(er); }
-    m.remove(); toast(`Nota ${N.numero} lançada ✔`);
-    location.hash = compra ? '#compra/' + compra.id : '#compras';
+    } catch (er) { $('#enOk', m).disabled = false; $('#enOk', m).textContent = '✔ Registrar faturamento'; return falhou(er); }
+    m.remove(); toast(`Nota ${N.numero} registrada: a caminho. Na chegada, use Chegadas ✔`);
+    location.hash = '#chegadas';
   };
   desenhar();
+}
+
+// ---------- Chegadas: o que foi faturado e está a caminho; a foto da etiqueta dá a entrada ----------
+async function notasACaminho() {
+  const { data, error } = await sb.from('notas_entrada').select('id, numero, fornecedor, emissao, valor, itens, compra_id, faturada_em').eq('status', 'faturada').order('emissao');
+  if (error) throw error; return data || [];
+}
+// Hoje: aviso das notas faturadas que ainda não chegaram
+async function cardsChegadas(el) {
+  let l; try { l = await notasACaminho(); } catch (e) { return; }
+  if (!l.length || !el) return;
+  const h = document.createElement('div');
+  h.innerHTML = `<h2>📦 Faturado, a caminho <span class="muted small">(${l.length})</span></h2>` + l.map(n => { const p = n.itens.filter(i => (i.recebido || 0) < i.qtd);
+    return `<div class="tarefa"><span class="tg pr">NF ${esc(n.numero)}</span><div class="info"><b>${esc(n.fornecedor)} · faturada ${fmtDataCurta(n.emissao)} · ${brl2(n.valor)}</b><small>${p.map(i => `${esc(i.descricao || '')} ${esc(medidaTxt(i.medida) || '')} × ${i.qtd - (i.recebido || 0)}`).join(' · ')}</small></div><a class="btn sec peq" href="#chegadas">Chegou?</a></div>`; }).join('');
+  el.prepend(h);
+}
+// reduz a foto (celular tira 4000px) para enviar rápido e ler a etiqueta
+function reduzirFoto(file, max = 1600) {
+  return new Promise((ok, erro) => { const img = new Image(); img.onload = () => { const k = Math.min(1, max / Math.max(img.width, img.height));
+    const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    c.toBlob(b => { const r = new FileReader(); r.onload = () => ok({ blob: b, b64: String(r.result).split(',')[1] }); r.readAsDataURL(b); }, 'image/jpeg', 0.82); URL.revokeObjectURL(img.src); };
+    img.onerror = () => erro(new Error('Não consegui abrir a foto')); img.src = URL.createObjectURL(file); });
+}
+async function telaChegadas() {
+  moldura('chegadas', `<h1>Chegadas <span>o que foi faturado e está a caminho</span></h1>
+    <label class="btn" style="display:block;text-align:center;font-size:18px;padding:16px;margin-bottom:12px">📷 Foto da etiqueta<input type="file" accept="image/*" capture="environment" id="chF" style="display:none"></label>
+    <div id="chMsg"></div><div id="chL"><p class="muted">Carregando…</p></div>
+    <p class="small muted" style="margin-top:10px">Tire a foto de uma etiqueta por vez (colchão, base ou caixa de travesseiro). O sistema lê o código e o nº de série e dá a entrada: no estoque ou reservado para a venda do cliente. Notas novas entram em Compras → Entrada de nota (XML).</p>`);
+  let notas = [];
+  const pend = () => notas.flatMap(n => n.itens.map((i, idx) => ({ n, i, idx })).filter(x => (x.i.recebido || 0) < x.i.qtd));
+  const render = async () => {
+    try { notas = await notasACaminho(); } catch (e) { return falhou(e); }
+    $('#chL').innerHTML = notas.length ? notas.map(n => `<div class="card"><div class="row"><b class="sp">NF ${esc(n.numero)} · ${esc(n.fornecedor)}</b><span class="small muted">faturada ${fmtData(n.emissao)}</span></div>
+      ${n.itens.map((i, idx) => { const falta = i.qtd - (i.recebido || 0); return `<div class="row small" style="margin-top:6px;${falta <= 0 ? 'opacity:.5' : ''}"><span class="sp"><b>${esc(i.descricao || '')}</b> ${esc(medidaTxt(i.medida) || '')}${i.fator > 1 ? ` · caixa com ${i.fator}` : ''}<br>${falta <= 0 ? '✔ chegou tudo' : `chegou ${i.recebido || 0} de ${i.qtd}`}</span>${falta > 0 ? `<button class="btn sec peq" data-man="${n.id}|${idx}">Chegou sem foto</button>` : ''}</div>`; }).join('')}</div>`).join('')
+      : '<div class="vazio">Nada a caminho. Quando a fábrica faturar, lance o XML em Compras → Entrada de nota.</div>';
+    $$('[data-man]').forEach(b => b.onclick = () => { const [nid, idx] = b.dataset.man.split('|').map(Number); const x = pend().find(p => p.n.id === nid && p.idx === idx);
+      let s = ''; if (produto(x.i.produto_id)?.tipo === 'colchao') { s = (prompt('Nº de série do colchão (só números):') || '').replace(/\D/g, ''); if (!s) return toast('Sem nº de série não dá entrada no colchão', true); }
+      darEntrada(x, s, null); });
+  };
+  const msg = (h, cor) => $('#chMsg').innerHTML = `<div class="card" style="${cor ? 'border-left:4px solid ' + cor : ''}">${h}</div>`;
+  const darEntrada = async (x, serie, foto) => {
+    const { data, error } = await sb.rpc('chegada_nota', { nid: x.n.id, idx: x.idx, p_serie: serie || null, p_foto: foto || null, quem: S.perfil?.nome || '' });
+    if (error) return falhou(error);
+    msg(`✔ <b>${esc(x.i.descricao || '')} ${esc(medidaTxt(x.i.medida) || '')}</b> chegou${serie ? ' · série ' + esc(serie) : ''}<br><span class="small">${data.venda_item_id ? 'Reservado para a venda do cliente' : 'Entrou no estoque'} · ${data.recebido} de ${data.total}${data.nota_completa ? ' · NF ' + esc(x.n.numero) + ' completa ✔' : ''}</span>`, '#1e8449');
+    render();
+  };
+  const casa = (cod, l) => { if (!cod) return []; const d = s => String(s || '').replace(/\D/g, '');
+    return l.filter(x => d(x.i.codigo) === cod).concat(l.filter(x => d(x.i.codigo) !== cod && cod.length >= 9 && (d(x.i.codigo).slice(2) === cod.slice(2) || d(x.i.codigo).slice(0, 9) === cod.slice(0, 9)))); };
+  $('#chF').onchange = async e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    msg('⏳ Lendo a etiqueta…');
+    let foto, lido;
+    try { foto = await reduzirFoto(f);
+      const r = await sb.functions.invoke('ler-serie', { body: { imagem: foto.b64, mime: 'image/jpeg' } }); if (r.error) throw r.error; lido = r.data || {}; if (lido.erro) throw new Error(lido.erro);
+    } catch (er) { return msg('Não consegui ler a foto: ' + esc(er.message || er) + '. Tente de novo ou use "Chegou sem foto".', '#c0392b'); }
+    const l = pend(), achou = casa(lido.codigo, l);
+    const subir = async () => { const path = `etiquetas/${Date.now()}-${lido.serie || 'sem'}.jpg`; const { error } = await sb.storage.from('fotos').upload(path, foto.blob, { upsert: true, contentType: 'image/jpeg' }); if (error) throw error; return sb.storage.from('fotos').getPublicUrl(path).data.publicUrl; };
+    const escolher = lista => { msg(`Li o código <b>${esc(fmtCod(lido.codigo) || '—')}</b>${lido.serie ? ' e a série <b>' + esc(lido.serie) + '</b>' : ''}${lido.descricao ? ' (' + esc(lido.descricao) + ')' : ''}. ${lista === l ? 'Não achei esse código nas notas a caminho.' : 'Mais de um item bate.'} Qual é?
+      ${lista.map((x, k) => `<button class="btn sec peq" style="margin:4px 4px 0 0" data-esc="${k}">${esc(x.i.descricao || '')} ${esc(medidaTxt(x.i.medida) || '')} · NF ${esc(x.n.numero)}</button>`).join('') || '<div class="small muted">Nada pendente.</div>'}`, '#b85b16');
+      $$('[data-esc]').forEach(b => b.onclick = async () => { const x = lista[Number(b.dataset.esc)]; let s = lido.serie;
+        if (produto(x.i.produto_id)?.tipo === 'colchao' && !s) { s = (prompt('Não li o nº de série. Digite (só números):') || '').replace(/\D/g, ''); if (!s) return; }
+        try { darEntrada(x, s, await subir()); } catch (er) { falhou(er); } }); };
+    if (achou.length !== 1 && !(achou.length > 1 && achou.every(x => x.i.produto_id === achou[0].i.produto_id && x.i.medida === achou[0].i.medida))) return escolher(achou.length ? achou : l);
+    const x = achou[0]; let s = lido.serie;
+    if (produto(x.i.produto_id)?.tipo === 'colchao' && !s) { s = (prompt(`É ${x.i.descricao} ${medidaTxt(x.i.medida) || ''}. Não li o nº de série, digite (só números):`) || '').replace(/\D/g, ''); if (!s) return msg('Cancelado.'); }
+    try { darEntrada(x, s, await subir()); } catch (er) { falhou(er); }
+  };
+  render();
 }

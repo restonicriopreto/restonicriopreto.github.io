@@ -182,6 +182,7 @@ function moldura(ativo, conteudo) {
         <a href="#clientes" class="${ativo === 'clientes' ? 'on' : ''}">Clientes</a>
         <a href="#arquitetos" class="${ativo === 'arquitetos' ? 'on' : ''}">Arquitetos</a>
         <a href="#compras" class="${ativo === 'compras' ? 'on' : ''}">Compras <span class="badge hide" id="bCompras"></span></a>
+        <a href="#chegadas" class="${ativo === 'chegadas' ? 'on' : ''}">Chegadas <span class="badge hide" id="bCheg"></span></a>
         <a href="#estoque" class="${ativo === 'estoque' ? 'on' : ''}">Estoque</a>
         <a href="#pagar" class="${ativo === 'pagar' ? 'on' : ''}">Contas a pagar</a>
         <a href="#dre" class="${ativo === 'dre' ? 'on' : ''}">DRE</a>
@@ -195,6 +196,7 @@ function moldura(ativo, conteudo) {
   $('#sair').onclick = async () => { await sb.auth.signOut(); location.hash = ''; location.reload(); };
   atualizarBadge();
   if (window.badgeCompras) badgeCompras();
+  if (window.notasACaminho) notasACaminho().then(l => { const b = $('#bCheg'); if (b && l.length) { b.textContent = l.length; b.classList.remove('hide'); } }).catch(() => { });
   return $('#main');
 }
 
@@ -238,6 +240,7 @@ async function rotear() {
     if (h === '#compras') return telaCompras();
     if (h.startsWith('#compra/')) return telaCompra(Number(h.split('/')[1]));
     if (h === '#estoque') return telaEstoque();
+    if (h === '#chegadas') return telaChegadas();
     if (h.startsWith('#produto/')) return telaProduto(Number(h.split('/')[1]));
     if (h === '#clientes') return telaClientes();
     if (h.startsWith('#cliente/')) return telaCliente(Number(h.split('/')[1]));
@@ -318,6 +321,7 @@ async function telaHoje() {
     bloco('🟡 Para hoje', deHoje, 'hj', 'HOJE') +
     bloco('Próximos 3 dias', prox, 'pr', '');
 
+  if (window.cardsChegadas) cardsChegadas($('#corpo'));
   $$('[data-wa]').forEach(b => b.onclick = () => {
     const o = data.find(x => x.id == b.dataset.wa);
     window.open(linkWA(o.telefone, msgToque(o, b.dataset.toque)), '_blank');
