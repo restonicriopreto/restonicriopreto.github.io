@@ -164,7 +164,7 @@ async function novaCompra(forn, vendaItens) {
         <div class="row"><span class="sp">Nota ${esc(C.fornecedor)}</span><b>${brl2(tn)}</b></div>
         ${tl > 0 ? `<div class="row"><span class="sp">LR Móveis (25%)</span><b>${brl2(tl)}</b></div>` : ''}
         <div class="row" style="border-top:1px solid #eceff5;margin-top:8px;padding-top:8px"><b class="sp">Custo real total</b><b>${brl2(tn + tl)}</b></div>
-        <button class="btn" id="cpOk" style="width:100%;margin-top:12px">${FABRICA.includes(C.fornecedor) ? '✔ Registrar e abrir o e-mail do pedido' : '✔ Registrar pedido'}</button>
+        <button class="btn" id="cpOk" style="width:100%;margin-top:12px">✔ Registrar pedido</button>
         <p class="small muted" style="margin-top:8px">Ao registrar: as contas entram em Contas a pagar${tl > 0 ? ' (fornecedor e LR Móveis no mesmo vencimento)' : ''} e o custo real vai para o CMV das vendas.</p>
        </div></div></div></div>`;
     $('[data-x]', m).onclick = m.__fechar;
@@ -196,7 +196,6 @@ async function novaCompra(forn, vendaItens) {
     const { data, error } = await sb.rpc('salvar_compra', { c: { ...C, previsao_chegada: P.de || '', previsao_ate: P.ate || '', status: fab ? 'enviado' : 'confirmado', ref_loja: ref }, itens: itensEnv, parcelas: parc });
     if (error) { $('#cpOk', m).disabled = false; return falhou(error); }
     m.remove(); toast('Pedido registrado ✔');
-    if (fab) emailPedido({ ...C, ref_loja: ref }, itensEnv.map(x => ({ ...x, custo_nota: notaX(x) })));
     location.hash = '#compra/' + data.id;
   };
   desenhar();
@@ -222,7 +221,8 @@ async function telaCompra(id) {
    </div><div class="colR">
     ${FABRICA.includes(c.fornecedor) && c.status === 'enviado' ? `<div class="card" style="border:2px solid #f0b37e"><h3>Aguardando o espelho da fábrica</h3>
       <p class="small">Pedido ${esc(c.ref_loja || '')} enviado ${c.enviado_em ? 'em ' + fmtData(c.enviado_em) : ''}. Quando o espelho chegar por e-mail, suba o PDF: o sistema confere os valores${c.pagamento === 'antecipado' ? ' e cria as contas para pagar' : ''}.</p>
-      <div class="row" style="flex-wrap:wrap"><label class="btn peq">📄 Conferir espelho (PDF)<input type="file" id="cdEsp" accept="application/pdf" style="display:none"></label><button class="btn sec peq" id="cdMail">✉️ Abrir o e-mail de novo</button></div></div>` : ''}
+      <div class="row" style="flex-wrap:wrap"><a class="btn peq wa" href="${esc(urlEmailPedido(c, its))}" target="_blank" rel="noopener">1) ✉️ Abrir e-mail do pedido (Gmail da loja)</a><label class="btn peq">2) 📄 Conferir espelho (PDF)<input type="file" id="cdEsp" accept="application/pdf" style="display:none"></label></div>
+      <p class="small muted" style="margin-top:6px">O e-mail abre numa aba nova com tudo preenchido: confira que o remetente é restonic.riopreto@gmail.com e clique em Enviar.</p></div>` : ''}
     ${c.status === 'confirmado' && c.confirmado_em ? `<p class="small muted">✔ Espelho conferido em ${fmtData(c.confirmado_em)}</p>` : ''}
     <div class="card"><h3>Dados</h3>
      <label class="l">Nº do pedido na fábrica · código verificador</label><div class="row"><input class="in" id="cdNum" value="${esc(c.numero_pedido || '')}" placeholder="quando a fábrica mandar"><input class="in" id="cdVer" value="${esc(c.verificador || '')}" placeholder="Verificador" style="width:110px"></div>
@@ -238,7 +238,6 @@ async function telaCompra(id) {
   const upd = async campos => { const { error } = await sb.from('compras').update(campos).eq('id', c.id); if (error) return falhou(error); toast('Salvo ✔'); };
   $('#cdNum').onchange = e => upd({ numero_pedido: e.target.value || null });
   $('#cdVer').onchange = e => upd({ verificador: e.target.value || null });
-  const em = $('#cdMail'); if (em) em.onclick = () => emailPedido(c, its);
   const ce = $('#cdEsp'); if (ce) ce.onchange = async () => { const f = ce.files[0]; if (!f) return; try { conferirEspelho(c, its, await lerEspelho(f)); } catch (er) { falhou(er); } };
   $('#cdPde').onchange = e => upd({ previsao_chegada: e.target.value || null });
   $('#cdPate').onchange = e => upd({ previsao_ate: e.target.value || null });
@@ -417,12 +416,12 @@ async function fecharMes(fechados) {
 
 // ---------- e-mail do pedido para o representante (sai do Gmail da loja) ----------
 const fmtCod = s => { const d = String(s || '').replace(/\D/g, ''); return d.length === 11 ? `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5, 7)}.${d.slice(7, 9)}-${d.slice(9)}` : (d.length === 9 ? `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5, 7)}.${d.slice(7, 9)}-?? (cor)` : (s || 's/ código')); };
-function emailPedido(c, its) {
+function urlEmailPedido(c, its) {
   const tot = its.reduce((s, x) => s + Number(x.custo_nota || 0) * x.qtd, 0), lr = its.some(x => x.espelho_lr);
   const linhas = its.map(x => `- ${fmtCod(custoDe(x.produto_id, x.medida)?.codigo_fornecedor)} · ${x.descricao} · ${medidaTxt(x.medida) || ''}${x.tecido ? ' · ' + x.tecido : ''} · ${x.qtd} un. · ${brl2(x.custo_nota)}${x.qtd > 1 ? ' cada' : ''}`).join('\n');
   const corpo = `Olá Eliseu, tudo bem?\n\nSegue o pedido nº ${c.ref_loja || ''} da Restonic Rio Preto.\n\nPagamento: ${c.pagamento === 'antecipado' ? 'ANTECIPADO' : 'A PRAZO'}\nPedido 75/25 (com LR): ${lr ? 'SIM' : 'NÃO'}\n\nItens:\n${linhas}\n\nTotal: ${brl2(tot)}${c.obs ? '\n\nObs.: ' + c.obs : ''}\n\nObrigado!\n${S.perfil?.nome || ''}\nRestonic Rio Preto`;
   const para = S.config.email_representante || 'eliseu.sp@orbhes.com.br';
-  window.open(`https://mail.google.com/mail/?authuser=restonic.riopreto@gmail.com&view=cm&fs=1&to=${encodeURIComponent(para)}&su=${encodeURIComponent('Pedido ' + (c.ref_loja || '') + ' – Restonic Rio Preto')}&body=${encodeURIComponent(corpo)}`, '_blank');
+  return `https://mail.google.com/mail/?authuser=restonic.riopreto@gmail.com&view=cm&fs=1&to=${encodeURIComponent(para)}&su=${encodeURIComponent('Pedido ' + (c.ref_loja || '') + ' – Restonic Rio Preto')}&body=${encodeURIComponent(corpo)}`;
 }
 
 // ---------- espelho do pedido da fábrica (PDF) ----------
