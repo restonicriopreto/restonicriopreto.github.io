@@ -152,8 +152,8 @@ function prepProduto(p) {
   const tecs = [...new Set([...(p.tecidos || []).filter(t => precosT[t]), ...Object.keys(precosT)])].filter(t => t !== '' || Object.keys(precosT).length === 1);
   const precos = {};
   tecs.forEach(t => Object.entries(precosT[t] || {}).forEach(([m, x]) => { if (!precos[m]) precos[m] = x; }));
-  // camas e box: nome interno com o fornecedor na frente (orçamento do cliente e nota continuam com o nome normal)
-  const nome_int = p.tipo === 'base' && p.fornecedor && !semEsp(p.nome).startsWith(semEsp(p.fornecedor)) ? `${p.fornecedor} · ${p.nome}` : p.nome;
+  // camas e box: nome interno com o fornecedor depois do nome (orçamento do cliente e nota continuam com o nome normal)
+  const nome_int = p.tipo === 'base' && p.fornecedor && !semEsp(p.nome).includes(semEsp(p.fornecedor)) ? `${p.nome} · ${p.fornecedor}` : p.nome;
   return { ...p, nome_int, precosT, tecs: tecs.filter(t => t !== ''), precos };
 }
 const precoDe = (p, m, t) => (p && ((t && p.precosT[t] && p.precosT[t][m]) || (!p.tecs.length && p.precos[m]))) || null;

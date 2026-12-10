@@ -1,5 +1,8 @@
 // ===== Restonic Rio Preto – Estoque da loja e detalhe da nota de entrada =====
-const FE = { q: '', todos: false, abertos: new Set() };
+const FE = { q: '', todos: false, abertos: new Set(), fechados: new Set() };
+// grupos da lista: colchões, bases/camas Orbhes, bases/camas de terceiros, acessórios
+const GRUPOS_EST = [['colchao', 'Colchões'], ['base_orbhes', 'Bases e camas Orbhes'], ['base_terc', 'Bases e camas de terceiros'], ['acessorio', 'Acessórios'], ['outro', 'Sem cadastro']];
+const grupoEst = id => { const p = produto(id); if (!p) return 'outro'; if (p.tipo === 'base') return /restonic|orbhes/i.test(p.fornecedor || '') ? 'base_orbhes' : 'base_terc'; return p.tipo === 'colchao' ? 'colchao' : 'acessorio'; };
 
 // uma linha por produto; clicando abre as medidas com a quantidade de cada uma
 async function telaEstoque() {
@@ -38,11 +41,13 @@ async function telaEstoque() {
     const resv = r => `<div class="small">${r.qtd} · ${r.u ? 'série ' + ser({ ...r.u, produto_id: r.produto_id }) + ' · ' : ''}<b>vendido</b>, espera entrega · <a href="#venda/${r.venda_id}">venda ${r.vendas?.numero}</a> (${lnkCli(r.vendas?.cliente_id, r.vendas?.cliente_nome)})</div>`;
     const cam = c => { const cp = c.compras || {}; return `<div class="small">${c.qtd} · pedido ${esc(cp.ref_loja || cp.numero_pedido || '')}${cp.previsao_chegada ? ' · chega ' + fmtDataCurta(cp.previsao_chegada) : ''}${c.venda_itens ? ` · reservado <a href="#venda/${c.venda_itens.venda_id}">venda ${c.venda_itens.vendas?.numero}</a> (${lnkCli(c.venda_itens.vendas?.cliente_id, c.venda_itens.vendas?.cliente_nome)})` : ' · livre'}</div>`; };
     $('#eCorpo').innerHTML = l.length ? `<table class="t"><tr><th>Produto</th><th>Tipo</th><th style="text-align:right">Na loja (livre)</th><th style="text-align:right">Vendido, na loja</th><th style="text-align:right">A caminho</th><th></th></tr>
-      ${l.map(x => { const ab = FE.abertos.has(x.id) || !!q; const ms = Object.values(x.med).sort((a, b) => ORDEM_MEDIDAS.indexOf(a.medida) - ORDEM_MEDIDAS.indexOf(b.medida));
-        return `<tr class="lnk" data-p="${x.id}"><td><b>${ab ? '▾' : '▸'} ${esc(nome(x.id))}</b></td><td class="small">${esc(TIPO_TXT[produto(x.id)?.tipo] || '')}</td><td style="text-align:right"><b>${x.saldo}</b></td><td style="text-align:right">${x.res || '–'}</td><td style="text-align:right">${x.caminho || '–'}</td><td>${x.id ? `<a href="#produto/${x.id}" class="small">ficha do produto ›</a>` : ''}</td></tr>
+      ${GRUPOS_EST.map(([g, gt]) => { const lg = l.filter(x => grupoEst(x.id) === g); if (!lg.length) return ''; const fg = FE.fechados.has(g) && !q;
+        const tot = k => lg.reduce((s, x) => s + Math.max(0, x[k] || 0), 0);
+        return `<tr class="lnk" data-g="${g}" style="background:#eef2f9"><td colspan="2"><b>${fg ? '▸' : '▾'} ${gt}</b> <span class="small muted">(${lg.length})</span></td><td style="text-align:right"><b>${tot('saldo')}</b></td><td style="text-align:right">${tot('res') || '–'}</td><td style="text-align:right">${tot('caminho') || '–'}</td><td></td></tr>` + (fg ? '' : lg.map(x => { const ab = FE.abertos.has(x.id) || !!q; const ms = Object.values(x.med).sort((a, b) => ORDEM_MEDIDAS.indexOf(a.medida) - ORDEM_MEDIDAS.indexOf(b.medida));
+        return `<tr class="lnk" data-p="${x.id}"><td style="padding-left:22px"><b>${ab ? '▾' : '▸'} ${esc(nome(x.id))}</b></td><td class="small">${esc(TIPO_TXT[produto(x.id)?.tipo] || '')}</td><td style="text-align:right"><b>${x.saldo}</b></td><td style="text-align:right">${x.res || '–'}</td><td style="text-align:right">${x.caminho || '–'}</td><td>${x.id ? `<a href="#produto/${x.id}" class="small">ficha do produto ›</a>` : ''}</td></tr>
         ${ab ? ms.map(m => `<tr class="sub" style="background:#fafbfd"><td style="padding-left:34px">${esc(medidaTxt(m.medida) || 'único')}${m.tecido ? ' · ' + esc(m.tecido) : ''}</td><td class="small">${m.series.map(ser).join(' · ')}</td>
           <td style="text-align:right"><b style="${m.saldo < 0 ? 'color:#c0392b' : ''}">${m.saldo}</b></td><td colspan="2">${m.res.map(resv).join('')}${m.caminho.map(cam).join('')}${!m.res.length && !m.caminho.length ? '<span class="small muted">–</span>' : ''}</td>
-          <td><button class="btn sec peq" data-h="${x.id}|${esc(m.medida)}|${esc(m.tecido)}">Histórico / acertar</button></td></tr>`).join('') : ''}`; }).join('')}</table>
+          <td><button class="btn sec peq" data-h="${x.id}|${esc(m.medida)}|${esc(m.tecido)}">Histórico / acertar</button></td></tr>`).join('') : ''}`; }).join('')); }).join('')}</table>
       <div class="row" style="margin-top:10px;justify-content:flex-end"><span>Peças na loja: <b>${pecas}</b> livres${pecasRes ? ` + <b>${pecasRes}</b> vendidas esperando entrega` : ''}</span></div>
       <p class="small muted" style="margin-top:6px">Clique no produto para ver as medidas. Para lançar o estoque inicial ou depois de uma contagem, marque "Mostrar todos os produtos" e use <b>Histórico / acertar</b>.</p>` : '<div class="vazio">Nada no estoque ainda. Ele enche com a entrada das notas (Compras → Entrada de nota). Para lançar o estoque que já está na loja, marque "Mostrar todos os produtos".</div>';
     if (showroom.length) { const hoje = hojeISO(); $('#eCorpo').insertAdjacentHTML('beforeend', `<h2 style="margin-top:18px">🛏️ Showroom <span class="muted small">(${showroom.length} peça${showroom.length > 1 ? 's' : ''} exposta${showroom.length > 1 ? 's' : ''}, fora do estoque de venda)</span></h2>
@@ -51,6 +56,7 @@ async function telaEstoque() {
           <td>${of ? (of <= hoje ? '<b style="color:#2e7d32">já pode</b>' : fmtData(of)) : '–'}</td><td><button class="btn sec peq" data-lib="${u.id}">Liberar para venda</button></td></tr>`; }).join('')}</table>`);
       $$('#eCorpo [data-lib]').forEach(b => b.onclick = () => liberarShowroom(Number(b.dataset.lib), telaEstoque)); }
     $$('#eCorpo [data-ab]').forEach(b => b.onclick = async e => { e.stopPropagation(); const d = await confirmarData('Abrir até (data da etiqueta do rolled)', '', ''); if (!d) return; const { error } = await sb.from('unidades').update({ abrir_ate: d }).eq('id', Number(b.dataset.ab)); if (error) return falhou(error); toast('Data salva'); telaEstoque(); });
+    $$('#eCorpo tr[data-g]').forEach(tr => tr.onclick = () => { const g = tr.dataset.g; FE.fechados.has(g) ? FE.fechados.delete(g) : FE.fechados.add(g); render(); });
     $$('#eCorpo tr[data-p]').forEach(tr => tr.onclick = e => { if (e.target.closest('a')) return; const id = Number(tr.dataset.p); FE.abertos.has(id) ? FE.abertos.delete(id) : FE.abertos.add(id); render(); });
     $$('#eCorpo [data-h]').forEach(b => b.onclick = () => { const [pid, m, t] = b.dataset.h.split('|'); const x = P[pid].med[m + (t ? ' · ' + t : '')]; historicoEstoque({ ...x, custo: x.custo || custoDe(Number(pid), m)?.custo_tabela || null }, nome(Number(pid))); });
   };

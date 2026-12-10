@@ -293,16 +293,23 @@ async function categoriasPagar() {
   const { data } = await sb.from('categorias_pagar').select('*').order('ordem').order('subcategoria');
   return (S.catPagar = data || []);
 }
+// fornecedores das contas: cada um com a categoria travada
+async function fornecedoresPagar(forcar) {
+  if (S.fornPagar && !forcar) return S.fornPagar;
+  const { data } = await sb.from('fornecedores_pagar').select('*').order('nome');
+  return (S.fornPagar = data || []);
+}
+const acharForn = nome => (S.fornPagar || []).find(f => semEsp(f.nome) === semEsp(nome || ''));
 const catOpts = (cats, cat, sub) => '<option value="">— escolha —</option>' + cats.map(c => { const v = c.categoria + '|' + c.subcategoria; return `<option value="${esc(v)}" ${c.categoria === cat && (c.subcategoria || '') === (sub || '') ? 'selected' : ''}>${esc(c.categoria)}${c.subcategoria ? ' › ' + esc(c.subcategoria) : ''}</option>`; }).join('');
 
 async function telaPagar() {
   const main = moldura('pagar', `<h1>Contas a pagar</h1>
     <div class="filtros"><div class="chips" id="pF">${[['abrir', 'A pagar'], ['vencidas', 'Vencidas'], ['semana', 'Próximos 7 dias'], ['mes', 'Do mês'], ['pagas', 'Pagas no mês']].map(([k, t]) => `<span class="chip ${FP.f === k ? 'on' : ''}" data-v="${k}">${t}</span>`).join('')}</div>
     <input type="month" class="in" id="pMes" value="${FP.mes}" style="width:auto"><input class="in" id="pQ" placeholder="Buscar fornecedor ou descrição…" value="${esc(FP.q)}" style="max-width:240px">
-    <span class="sp"></span><button class="btn" id="pNova">+ Conta</button><button class="btn sec" id="pFixas">Despesas fixas</button><button class="btn sec" id="pFechar">🔒 Fechar mês</button></div>
+    <span class="sp"></span><button class="btn" id="pNova">+ Conta</button><button class="btn sec" id="pFornec">Fornecedores</button><button class="btn sec" id="pFixas">Despesas fixas</button><button class="btn sec" id="pFechar">🔒 Fechar mês</button></div>
     <div id="pLista"><p class="muted">Carregando…</p></div>`);
   try { await gerarFixas(); } catch (e) { console.warn(e); }
-  const cats = await categoriasPagar();
+  const cats = await categoriasPagar(); await fornecedoresPagar();
   const ini = mesIni(FP.mes), fim = `${FP.mes}-${ultimoDia(FP.mes)}`, hoje = hojeISO();
   let q = sb.from('pagar').select('*').order('vencimento').order('fornecedor').limit(1000);
   if (FP.f === 'abrir' || FP.f === 'vencidas' || FP.f === 'semana') q = q.is('pago_em', null);
@@ -332,6 +339,7 @@ async function telaPagar() {
   $('#pQ').oninput = e => { FP.q = e.target.value; render(); };
   $('#pNova').onclick = () => editarConta(null, cats, fechados);
   $('#pFixas').onclick = () => telaFixas(cats);
+  $('#pFornec').onclick = () => telaFornecedores(cats);
   $('#pFechar').onclick = () => fecharMes(fechados);
   render();
 }
@@ -346,10 +354,10 @@ function editarConta(p, cats, fechados) {
     <div class="row"><h1 style="margin:0">${novo ? 'Nova conta' : 'Conta a pagar'}</h1><span class="sp"></span><button class="x" data-x>×</button></div>
     ${trav ? '<p class="small" style="background:#fdeee3;padding:8px;border-radius:8px">🔒 Mês fechado: só dá para marcar como paga e mudar a conta.</p>' : ''}
     <div class="grid" style="grid-template-columns:1fr 1fr">
-     <div><label class="l">Fornecedor</label><input class="in" data-p="fornecedor" value="${esc(P.fornecedor)}" ${trav ? 'disabled' : ''}></div>
+     <div><label class="l">Fornecedor</label><input class="in" data-p="fornecedor" list="ecFornL" value="${esc(P.fornecedor)}" placeholder="Escolha da lista…" autocomplete="off" ${trav ? 'disabled' : ''}><datalist id="ecFornL">${(S.fornPagar || []).filter(f => f.ativo).map(f => `<option value="${esc(f.nome)}">`).join('')}</datalist></div>
      <div><label class="l">Valor${novo ? ' (de cada parcela)' : ''}</label><input class="in" data-p="valor" value="${P.valor === '' ? '' : Number(P.valor).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}" inputmode="decimal" ${trav ? 'disabled' : ''}></div>
      <div style="grid-column:1/-1"><label class="l">Descrição</label><input class="in" data-p="descricao" value="${esc(P.descricao || '')}" ${trav ? 'disabled' : ''}></div>
-     <div style="grid-column:1/-1"><label class="l">Categoria (obrigatória)</label><select class="in" id="ecCat" ${trav ? 'disabled' : ''}>${catOpts(cats, P.categoria, P.subcategoria)}</select></div>
+     <div style="grid-column:1/-1" id="ecCatBox"></div>
      <div><label class="l">Vencimento${novo ? ' (1ª parcela)' : ''}</label><input type="date" class="in" data-p="vencimento" value="${P.vencimento}" ${trav ? 'disabled' : ''}></div>
      ${novo ? `<div><label class="l">Parcelas (mensais)</label><input class="in" data-p="nParc" value="1" inputmode="numeric"></div>` : `<div><label class="l">Mês da despesa (DRE)</label><input type="month" class="in" data-p="competencia" value="${(P.competencia || '').slice(0, 7)}" ${trav ? 'disabled' : ''}></div>`}
      <div><label class="l">Pago com (conta)</label><input class="in" data-p="conta" value="${esc(P.conta || '')}"></div>
@@ -359,12 +367,23 @@ function editarConta(p, cats, fechados) {
     ${p?.compra_id ? `<p class="small muted" style="margin-top:8px">Conta de um pedido à fábrica: <a href="#compra/${p.compra_id}">abrir pedido</a>.</p>` : ''}
   </div>`;
   $('[data-x]', m).onclick = m.__fechar;
-  $$('[data-p]', m).forEach(i => i.oninput = () => P[i.dataset.p] = i.value);
-  $('#ecCat', m).onchange = e => { const [c, s] = e.target.value.split('|'); P.categoria = c || ''; P.subcategoria = s || ''; };
+  // categoria: vem travada do cadastro do fornecedor; fornecedor novo escolhe uma vez e fica salvo
+  const origForn = p?.fornecedor || '';
+  const catBox = () => {
+    const f = acharForn(P.fornecedor), usar = f && (novo || semEsp(P.fornecedor) !== semEsp(origForn));
+    if (usar) { P.fornecedor = f.nome; P.categoria = f.categoria; P.subcategoria = f.subcategoria || ''; }
+    const b = $('#ecCatBox', m);
+    if (usar || (f && !trav && f.categoria === P.categoria && (f.subcategoria || '') === (P.subcategoria || ''))) b.innerHTML = `<label class="l">Categoria</label><div class="in" style="background:#f4f6fa">${esc(P.categoria)}${P.subcategoria ? ' › ' + esc(P.subcategoria) : ''} <span class="small muted">· do cadastro do fornecedor</span></div>`;
+    else { b.innerHTML = `<label class="l">Categoria (obrigatória)</label><select class="in" id="ecCat" ${trav ? 'disabled' : ''}>${catOpts(cats, P.categoria, P.subcategoria)}</select>${!f && P.fornecedor.trim() && !trav ? '<p class="small" style="color:#b9770e;margin-top:4px">Fornecedor novo: escolha a categoria. Ela fica salva para as próximas contas dele.</p>' : ''}`;
+      $('#ecCat', m).onchange = e => { const [c, s] = e.target.value.split('|'); P.categoria = c || ''; P.subcategoria = s || ''; }; }
+  };
+  $$('[data-p]', m).forEach(i => i.oninput = () => { P[i.dataset.p] = i.value; if (i.dataset.p === 'fornecedor') catBox(); });
+  catBox();
   $('#ecOk', m).onclick = async () => {
     const valor = numBR(P.valor);
     if (!P.fornecedor.trim() || !valor) return toast('Preencha fornecedor e valor', true);
     if (!P.categoria) return toast('Escolha a categoria', true);
+    if (!acharForn(P.fornecedor)) { const { error: ef } = await sb.from('fornecedores_pagar').insert({ nome: P.fornecedor.trim(), categoria: P.categoria, subcategoria: P.subcategoria || '' }); if (ef) return falhou(ef); await fornecedoresPagar(true); }
     const base = { fornecedor: P.fornecedor.trim(), descricao: P.descricao || null, categoria: P.categoria, subcategoria: P.subcategoria || null, valor, conta: P.conta || null, pago_em: P.pago_em || null };
     let error;
     if (novo) {
@@ -409,6 +428,37 @@ async function telaFixas(cats) {
       let r = velhas.length ? await sb.from('despesas_fixas').upsert(velhas) : {}; if (r.error) return falhou(r.error);
       r = novas.length ? await sb.from('despesas_fixas').insert(novas) : {}; if (r.error) return falhou(r.error);
       toast('Despesas fixas salvas ✔'); m.__fechar();
+    };
+  };
+  desenhar();
+}
+
+async function telaFornecedores(cats) {
+  const l = (await fornecedoresPagar(true)).map(f => ({ ...f }));
+  const m = document.createElement('div'); m.className = 'modal'; document.body.appendChild(m);
+  m.__fechar = () => { m.remove(); telaPagar(); };
+  let q = '';
+  const desenhar = () => {
+    const t = semEsp(q), vis = l.map((f, k) => [f, k]).filter(([f]) => !t || semEsp(f.nome + ' ' + f.categoria + ' ' + f.subcategoria).includes(t));
+    m.innerHTML = `<div class="painel" style="max-width:820px;width:100%">
+      <div class="row"><h1 style="margin:0">Fornecedores</h1><span class="sp"></span><button class="x" data-x>×</button></div>
+      <p class="small muted">Cada fornecedor tem a sua categoria. Na conta nova ela vem sozinha. Mudar aqui vale para as próximas contas.</p>
+      <input class="in" id="fnQ" placeholder="Buscar…" value="${esc(q)}" style="margin:6px 0 10px">
+      <table class="t" style="box-shadow:none"><tr><th>Nome</th><th>Categoria</th><th>Ativo</th></tr>${vis.map(([f, k]) => `<tr data-k="${k}"><td><input class="in" data-f="nome" value="${esc(f.nome)}"></td><td><select class="in" data-cat>${catOpts(cats, f.categoria, f.subcategoria)}</select></td><td><input type="checkbox" data-f="ativo" ${f.ativo ? 'checked' : ''}></td></tr>`).join('')}</table>
+      <div class="row" style="margin-top:10px"><button class="btn sec" id="fnAdd">+ Fornecedor</button><span class="sp"></span><button class="btn" id="fnOk">Salvar</button></div></div>`;
+    $('[data-x]', m).onclick = m.__fechar;
+    const fq = $('#fnQ', m); fq.oninput = e => { q = e.target.value; desenhar(); const n = $('#fnQ', m); n.focus(); n.setSelectionRange(q.length, q.length); };
+    $$('tr[data-k]', m).forEach(tr => { const f = l[Number(tr.dataset.k)]; f._mex = f._mex || false;
+      $$('[data-f]', tr).forEach(i => i.onchange = () => { f[i.dataset.f] = i.type === 'checkbox' ? i.checked : i.value; f._mex = true; });
+      $('[data-cat]', tr).onchange = e => { const [c, s] = e.target.value.split('|'); f.categoria = c; f.subcategoria = s || ''; f._mex = true; }; });
+    $('#fnAdd', m).onclick = () => { l.unshift({ nome: '', categoria: '', subcategoria: '', ativo: true, _mex: true }); q = ''; desenhar(); };
+    $('#fnOk', m).onclick = async () => {
+      const mex = l.filter(f => f._mex && (f.nome || '').trim());
+      if (mex.some(f => !f.categoria)) return toast('Todo fornecedor precisa de categoria', true);
+      for (const f of mex) { const row = { nome: f.nome.trim(), categoria: f.categoria, subcategoria: f.subcategoria || '', ativo: f.ativo !== false };
+        const { error } = f.id ? await sb.from('fornecedores_pagar').update(row).eq('id', f.id) : await sb.from('fornecedores_pagar').insert(row);
+        if (error) return falhou(error); }
+      await fornecedoresPagar(true); toast('Fornecedores salvos ✔'); m.__fechar();
     };
   };
   desenhar();

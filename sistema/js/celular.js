@@ -48,7 +48,7 @@ function telaPreco() {
     const ms = ordenar(Object.keys(p.precos)); if (!ms.includes(PR.med)) PR.med = ms[0];
     PR.tec = tecPadrao(p, PR.med, PR.tec);
     const pc = precoDe(p, PR.med, PR.tec) || p.precos[PR.med] || {};
-    const nomeB = b => `${b.fornecedor ? b.fornecedor + ' · ' : ''}${b.nome}`;
+    const nomeB = b => `${b.nome}${b.fornecedor ? ' · ' + b.fornecedor : ''}`;
     const bases = p.tipo === 'colchao' ? S.produtos.filter(b => b.ativo && b.tipo === 'base' && precoDe(b, PR.med, tecPadrao(b, PR.med, ''))).sort((a, b) => nomeB(a).localeCompare(nomeB(b))) : [];
     const bp = PR.base ? produto(PR.base) : null, bpc = bp ? precoDe(bp, PR.med, tecPadrao(bp, PR.med, '')) : null;
     const c = calcLinha({ preco_18x: pc.preco_18x, preco_de: pc.preco_de, qtd: 1 }, bp && bpc ? { base_nome: bp.nome, preco_base_18x: bpc.preco_18x, preco_base_de: bpc.preco_de } : null, false);
