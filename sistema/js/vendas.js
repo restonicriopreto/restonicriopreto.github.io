@@ -372,7 +372,9 @@ async function telaVenda(id) {
      <div class="row"><span class="sp">Total</span><b>${brl(v.valor_total)}</b></div>
      ${v.taxa_pct ? `<div class="row"><span class="sp">Líquido (taxa ${v.taxa_pct}%)</span><b>${brl(v.valor_liquido)}</b></div>` : ''}
      ${(creds || []).map(c => `<div class="row" style="margin-top:6px;padding:6px 8px;border-radius:8px;background:#fff6e5"><span class="sp small">💰 Crédito gerado: <b>${brl(c.valor)}</b> (${esc(c.obs || 'devolução')})</span>${c.usado_venda_id ? `<a class="small" href="#venda/${c.usado_venda_id}">usado</a>` : '<span class="vtag c">disponível</span>'}</div>`).join('')}
-     ${rec.length ? `<h3 style="margin-top:12px">Parcelas a receber</h3>${rec.map(r => `<div class="row" style="margin-bottom:4px"><span class="sp">${r.parcela}ª · ${fmtData(r.vencimento)} · ${brl(r.valor)}</span>${r.recebido_em ? `<span class="vtag v">Recebido ${fmtDataCurta(r.recebido_em)}</span>` : `<button class="btn sec peq" data-rec="${r.id}">Recebi</button>`}</div>`).join('')}` : ''}
+     ${rec.length ? `<h3 style="margin-top:12px">Parcelas a receber</h3>${(() => { const ok = rec.filter(r => r.recebido_em), ab = rec.filter(r => !r.recebido_em), som = l => l.reduce((s, r) => s + Number(r.valor), 0), venc = ab.filter(r => r.vencimento < hojeISO());
+       return `<div class="row small" style="gap:14px;flex-wrap:wrap;margin-bottom:8px;padding:8px;border-radius:8px;background:#f4f6fb"><span>Recebido: <b style="color:var(--verde)">${brl2(som(ok))}</b> (${ok.length} de ${rec.length})</span><span>Falta: <b>${brl2(som(ab))}</b> (${ab.length} parcela${ab.length === 1 ? '' : 's'})</span>${venc.length ? `<span style="color:var(--verm)">Vencido: <b>${brl2(som(venc))}</b></span>` : ''}</div>`; })()}
+       ${rec.map(r => `<div class="row" style="margin-bottom:4px"><span class="sp" style="${!r.recebido_em && r.vencimento < hojeISO() ? 'color:var(--verm)' : ''}">${r.parcela}ª · ${fmtData(r.vencimento)} · ${brl2(r.valor)}</span>${r.recebido_em ? `<span class="vtag v">Recebido ${fmtDataCurta(r.recebido_em)}</span>` : `<button class="btn lnk peq" data-recedit="${r.id}" title="Mudar vencimento ou valor">✏️</button><button class="btn sec peq" data-rec="${r.id}">Recebi</button>`}</div>`).join('')}` : ''}
     </div>
     <div class="card"><h3>Entrega</h3>
      <label class="l">Entrega prevista</label><input type="date" class="in" id="vdPrev" value="${v.entrega_prevista || ''}">
@@ -400,6 +402,11 @@ async function telaVenda(id) {
   const et = $('#vdEntTodos'); if (et) et.onclick = () => { const ids = its.filter(i => !i.entregue_em && (i.origem !== 'pedido' || i.chegou_em)).map(i => i.id); entregar(ids, ids.map(id => esc(nomeIt(id))).join('<br>')); };
   $$('[data-rec]').forEach(b => b.onclick = async () => { const r = rec.find(x => x.id === Number(b.dataset.rec)); const dia = await confirmarData('Parcela recebida', `${r.parcela}ª parcela · ${brl(r.valor)}`); if (!dia) return;
     const { error } = await sb.from('receber').update({ recebido_em: dia, recebido_por: S.perfil?.nome || null }).eq('id', b.dataset.rec); if (error) return falhou(error); toast('Recebimento registrado ✔'); telaVenda(v.id); });
+  $$('[data-recedit]').forEach(b => b.onclick = async () => { const r = rec.find(x => x.id === Number(b.dataset.recedit));
+    const dia = await confirmarData('Novo vencimento', `${r.parcela}ª parcela · ${brl2(r.valor)}`, r.vencimento); if (!dia) return;
+    const vt = prompt('Valor da parcela (deixe como está se não mudou):', String(r.valor).replace('.', ',')); if (vt === null) return;
+    const val = Number(String(vt).replace(/\./g, '').replace(',', '.')); if (!(val > 0)) return toast('Valor inválido', true);
+    const { error } = await sb.from('receber').update({ vencimento: dia, valor: val }).eq('id', r.id); if (error) return falhou(error); toast('Parcela atualizada ✔'); telaVenda(v.id); });
   $('#vdPed').onclick = () => imprimirPedido(v, its.filter(i => !i.devolvido_em));
   $('#vdNf').onclick = () => abrirNotaFiscal(v.id);
   $$('[data-termo]').forEach(b => b.onclick = async () => { const i = its.find(x => x.id === Number(b.dataset.termo)); abrirTermo(dadosRestonic(v, i));
