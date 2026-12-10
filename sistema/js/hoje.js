@@ -1,0 +1,176 @@
+// ===== Restonic Rio Preto – Hoje por grupos (Financeiro, Oportunidades, Pedidos, Pós-venda, Estoque) e Contas a receber =====
+const HJ = { abertos: new Set() };
+(function () { const s = document.createElement('style'); s.textContent = `
+.hg{background:#fff;border-radius:12px;box-shadow:0 1px 3px #0001;margin-bottom:10px;overflow:hidden}
+.hg-h{display:flex;align-items:center;gap:10px;padding:14px 16px;cursor:pointer;font-weight:700;font-size:16px}
+.hg-h .seta{margin-left:auto;color:var(--cinza);font-size:13px}
+.bol{display:inline-block;min-width:24px;padding:2px 8px;border-radius:12px;background:#c9cfdc;color:#fff;font-size:12.5px;font-weight:800;text-align:center}
+.bol.r{background:var(--verm)}.bol.z{background:#e6e9f0;color:var(--cinza)}
+.hg-b{padding:0 12px 12px}
+.hs{border-top:1px solid #eef0f5;padding-top:8px;margin-top:4px}
+.hs-h{display:flex;align-items:center;gap:8px;padding:6px 4px;cursor:pointer;font-weight:600}
+.hs-h .seta{margin-left:auto;color:var(--cinza);font-size:12px}
+.hs-l{padding:4px 0 6px}
+.hs-l .vazio{padding:8px}
+.hs-prox{opacity:.65}` ; document.head.appendChild(s); })();
+
+const bolinha = (n, verm) => `<span class="bol ${n ? (verm ? 'r' : '') : 'z'}">${n}</span>`;
+const linhaT = (tg, cls, tit, sub, botoes) => `<div class="tarefa"><span class="tg ${cls}">${tg}</span><div class="info"><b>${tit}</b><small>${sub}</small></div>${botoes || ''}</div>`;
+
+async function telaHoje() {
+  moldura('hoje', '<h1>Hoje <span id="dt"></span></h1><div id="corpo" class="muted">Carregando…</div>');
+  $('#dt').textContent = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' });
+  const hoje = hojeISO(), em3 = somaDias(hoje, 3), amanha = somaDias(hoje, 1), ontem = somaDias(hoje, -1), d2 = somaDias(hoje, -2);
+  const [ro, rp, rr, rv] = await Promise.all([
+    sb.from('orcamentos').select('*').not('status', 'in', '("Venda Efetuada","Desistência")').order('numero'),
+    sb.from('pagar').select('*').is('pago_em', null).lte('vencimento', em3).order('vencimento').limit(1000),
+    sb.from('receber').select('*, vendas(id, numero, cliente_nome, telefone)').is('recebido_em', null).lte('vencimento', em3).order('vencimento').limit(1000),
+    sb.from('vendas').select('id, numero, cliente_nome, data, entrega_prevista, entregue_em, venda_itens(origem, chegou_em, entregue_em, devolvido_em, descricao)').is('entregue_em', null).limit(1000)]);
+  if (ro.error) return falhou(ro.error);
+  const G = [];  // grupos: { k, t, subs: [{ k, t, n, verm, html, depois, prox }] }
+
+  // ---------- Financeiro ----------
+  const pg = rp.data || [], rc = rr.data || [];
+  const pgHoje = pg.filter(p => p.vencimento <= hoje), pgProx = pg.filter(p => p.vencimento > hoje);
+  const rcHoje = rc.filter(r => r.vencimento <= hoje), rcProx = rc.filter(r => r.vencimento > hoje);
+  const cPg = p => linhaT(p.vencimento < hoje ? 'ATRASADA' : p.vencimento === hoje ? 'HOJE' : fmtDataCurta(p.vencimento), p.vencimento < hoje ? 'atr' : p.vencimento === hoje ? 'hj' : 'pr',
+    `${esc(p.fornecedor)} · ${brl2(p.valor)}`, `${esc(p.descricao || p.categoria || '')} · vence ${fmtData(p.vencimento)}`, `<button class="btn sec peq" data-pg="${p.id}">✔ Paguei</button>`);
+  const cRc = r => linhaT(r.vencimento < hoje ? 'ATRASADA' : r.vencimento === hoje ? 'HOJE' : fmtDataCurta(r.vencimento), r.vencimento < hoje ? 'atr' : r.vencimento === hoje ? 'hj' : 'pr',
+    `${esc(r.vendas?.cliente_nome || '')} · ${brl2(r.valor)}`, `pedido ${r.vendas?.numero || ''} · parcela ${r.parcela} · vence ${fmtData(r.vencimento)}`,
+    `${r.vendas?.telefone ? `<button class="btn wa peq" data-cob="${r.id}">💬 Cobrar</button>` : ''}<button class="btn sec peq" data-rec="${r.id}">✔ Recebi</button><a class="btn lnk peq" href="#venda/${r.venda_id}">Abrir</a>`);
+  G.push({ k: 'fin', t: '💰 Financeiro', subs: [
+    { k: 'pagar', t: 'Contas a pagar', n: pgHoje.length, verm: pgHoje.some(p => p.vencimento < hoje), html: pgHoje.map(cPg).join(''), prox: pgProx.map(cPg).join(''), link: '#pagar' },
+    { k: 'receber', t: 'Contas a receber', n: rcHoje.length, verm: rcHoje.some(r => r.vencimento < hoje), html: rcHoje.map(cRc).join(''), prox: rcProx.map(cRc).join(''), link: '#receber' }] });
+
+  // ---------- Oportunidades ----------
+  const orcs = ro.data || [];
+  const itens = orcs.map(o => ({ o, p: proximoPasso(o) })).filter(x => x.p.tipo !== 'fechado');
+  const atras = itens.filter(x => x.p.quando < hoje && x.p.tipo !== 'adiou' && x.p.tipo !== 'reeng');
+  const deHoje = itens.filter(x => x.p.quando === hoje || ((x.p.tipo === 'adiou' || x.p.tipo === 'reeng') && x.p.quando <= hoje));
+  const viram = orcs.filter(o => o.ultima_visualizacao && (Date.now() - new Date(o.ultima_visualizacao)) < 48 * 3600e3).sort((a, b) => b.ultima_visualizacao.localeCompare(a.ultima_visualizacao));
+  const cOp = (x, tg, txt) => { let h = cartaoTarefa(x.o, x.p, tg, txt);
+    if (x.p.tipo === 'decidir') h = h.replace('<a class="btn lnk peq"', `<button class="btn sec peq" data-adiar="${x.o.id}">📅 Adiar</button><button class="btn sec peq" data-encerrar="${x.o.id}">✖ Encerrar</button><a class="btn lnk peq"`);
+    return h; };
+  const cVi = o => linhaT(`ABRIU ${o.visualizacoes}x`, 'vi', `${esc(o.cliente_nome)} · nº ${o.numero}`,
+    `última vez ${new Date(o.ultima_visualizacao).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · ${brl(o.valor_favorita)} · bom momento pra chamar`, `<a class="btn sec peq" href="#orc/${o.id}">Abrir</a>`);
+  G.push({ k: 'op', t: '🎯 Oportunidades', subs: [
+    { k: 'atras', t: 'Atrasadas', n: atras.length, verm: atras.length > 0, html: atras.map(x => cOp(x, 'atr', 'ATRASADO')).join('') },
+    { k: 'hoje', t: 'Pra hoje', n: deHoje.length, html: deHoje.map(x => cOp(x, 'hj', 'HOJE')).join('') },
+    ...(viram.length ? [{ k: 'viram', t: '👀 Abriram o orçamento (48h)', n: 0, extra: viram.length, html: viram.map(cVi).join('') }] : [])] });
+
+  // ---------- Pedidos ----------
+  let naoComp = []; try { naoComp = await itensNaoComprados(); } catch (e) { }
+  let notas = []; try { notas = await notasACaminho(); } catch (e) { }
+  const sexta = new Date().getDay() === 5 && new Date().getHours() >= 11;
+  const vAbertas = (rv.data || []).map(v => ({ ...v, its: (v.venda_itens || []).filter(i => !i.devolvido_em) })).filter(v => v.its.some(i => !i.entregue_em));
+  const prontas = vAbertas.filter(v => !v.entrega_prevista && v.its.every(i => i.entregue_em || i.origem !== 'pedido' || i.chegou_em));
+  const progr = vAbertas.filter(v => v.entrega_prevista && v.entrega_prevista <= amanha);
+  const chegouEm = v => v.its.map(i => i.chegou_em || v.data).sort().pop();
+  const cNc = i => linhaT((i.vendas?.data || '') <= d2 || sexta ? 'PEDIR' : 'NOVO', (i.vendas?.data || '') <= d2 || sexta ? 'atr' : 'hj', `${esc(i.descricao || '')} ${esc(medidaTxt(i.medida) || '')} × ${i.qtd}`,
+    `venda ${i.vendas?.numero || ''} · ${esc(i.vendas?.cliente_nome || '')} · vendido ${fmtData(i.vendas?.data)}${sexta ? ' · sexta: pagar até 13h para entrar na produção' : ''}`, `<a class="btn sec peq" href="#compras">Pedir</a>`);
+  const cNf = n => { const p = n.itens.filter(i => (i.recebido || 0) < i.qtd); const velha = (n.faturada_em || n.emissao || '') < somaDias(hoje, -10);
+    return linhaT('NF ' + esc(n.numero), velha ? 'atr' : 'pr', `${esc(n.fornecedor)} · faturada ${fmtDataCurta(n.emissao)} · ${brl2(n.valor)}`, p.map(i => `${esc(i.descricao || '')} ${esc(medidaTxt(i.medida) || '')} × ${i.qtd - (i.recebido || 0)}`).join(' · '), `<a class="btn sec peq" href="#chegadas">📷 Chegou</a>`); };
+  const cPr = v => { const ch = chegouEm(v), atr = ch < somaDias(hoje, -3);
+    return linhaT(atr ? 'MARCAR' : 'PRONTA', atr ? 'atr' : 'hj', `${esc(v.cliente_nome)} · pedido ${v.numero}`, `tudo na loja desde ${fmtData(ch)} · combinar a entrega com o cliente`, `<a class="btn sec peq" href="#venda/${v.id}">Abrir</a>`); };
+  const cPg2 = v => linhaT(v.entrega_prevista < hoje ? 'ATRASADA' : v.entrega_prevista === hoje ? 'HOJE' : 'AMANHÃ', v.entrega_prevista < hoje ? 'atr' : 'hj', `${esc(v.cliente_nome)} · pedido ${v.numero}`,
+    `entrega ${fmtData(v.entrega_prevista)} · ${v.its.filter(i => !i.entregue_em).map(i => esc(i.descricao)).join(', ')}`, `<a class="btn sec peq" href="#venda/${v.id}">Abrir</a>`);
+  G.push({ k: 'ped', t: '📦 Pedidos', subs: [
+    { k: 'pedir', t: 'A pedir à fábrica', n: naoComp.length, verm: naoComp.some(i => (i.vendas?.data || '') <= d2) || (sexta && naoComp.length > 0), html: naoComp.map(cNc).join('') },
+    { k: 'cheg', t: 'Chegando da fábrica', n: notas.length, verm: notas.some(n => (n.faturada_em || n.emissao || '') < somaDias(hoje, -10)), html: notas.map(cNf).join(''), depois: el => window.cardsRecebidas && cardsRecebidas(el) },
+    { k: 'prontas', t: 'Prontas, sem data de entrega', n: prontas.length, verm: prontas.some(v => chegouEm(v) < somaDias(hoje, -3)), html: prontas.map(cPr).join('') },
+    { k: 'progr', t: 'Programadas pra partir', n: progr.length, verm: progr.some(v => v.entrega_prevista < hoje), html: progr.map(cPg2).join('') }] });
+
+  // ---------- Pós-venda (usa o mesmo bloco de antes, separado em dois) ----------
+  const tmp = document.createElement('div'); try { if (window.posVendaHoje) await posVendaHoje(tmp); } catch (e) { }
+  const tarefas = [...tmp.querySelectorAll('.tarefa')];
+  const tPar = tarefas.filter(t => t.querySelector('[data-c="parabens_em"]')), tDoc = tarefas.filter(t => t.querySelector('[data-c="docs_em"]'));
+  G.push({ k: 'pos', t: '🎁 Pós-venda', subs: [
+    { k: 'par', t: 'Pedido + parabéns', n: tPar.length, verm: tPar.some(t => t.querySelector('.tg.atr')), nodes: tPar },
+    { k: 'docs', t: 'Notas fiscais, registro e avaliação', n: tDoc.length, verm: tDoc.some(t => t.querySelector('.tg.atr')), nodes: tDoc }] });
+
+  // ---------- Estoque ----------
+  const lim8 = new Date(); lim8.setMonth(lim8.getMonth() - 8); const em60 = somaDias(hoje, 60), em15 = somaDias(hoje, 15);
+  const [rsh, rro] = await Promise.all([
+    sb.from('unidades').select('id, produto_id, medida, serie, chegou_loja').eq('local', 'showroom').is('venda_item_id', null).lte('chegou_loja', lim8.toISOString().slice(0, 10)).order('chegou_loja'),
+    sb.from('unidades').select('id, produto_id, medida, serie, abrir_ate, local').is('venda_item_id', null).not('abrir_ate', 'is', null).lte('abrir_ate', em60).order('abrir_ate')]);
+  const sh = rsh.data || [], rol = rro.data || [];
+  G.push({ k: 'est', t: '🛏️ Estoque', subs: [
+    { k: 'show', t: 'Showroom com 8 meses (pode ir para oferta)', n: sh.length, html: sh.map(u => linhaT('8 MESES', 'pr', `${esc(produto(u.produto_id)?.nome || '?')} ${esc(medidaTxt(u.medida) || '')}`, `na loja desde ${fmtData(u.chegou_loja)}${u.serie ? ' · série ' + esc(u.serie) : ''}`, `<button class="btn sec peq" data-lib="${u.id}">Liberar para venda</button>`)).join('') },
+    { k: 'rolled', t: 'Rolled perto da data de abrir', n: rol.length, verm: rol.some(u => u.abrir_ate <= em15), html: rol.map(u => linhaT(u.abrir_ate < hoje ? 'VENCIDO' : 'ATÉ ' + fmtDataCurta(u.abrir_ate), u.abrir_ate <= em15 ? 'atr' : 'hj', `${esc(produto(u.produto_id)?.nome || '?')} ${esc(medidaTxt(u.medida) || '')}`, `abrir até ${fmtData(u.abrir_ate)}${u.serie ? ' · série ' + esc(u.serie) : ''}${u.local === 'showroom' ? ' · no showroom' : ''} · priorizar na venda ou desenrolar`)).join('') }] });
+
+  // ---------- desenha ----------
+  const corpo = $('#corpo'); corpo.className = ''; corpo.innerHTML = '';
+  G.forEach(g => {
+    const n = g.subs.reduce((s, x) => s + x.n, 0), verm = g.subs.some(x => x.verm && x.n), ab = HJ.abertos.has(g.k);
+    const d = document.createElement('div'); d.className = 'hg';
+    d.innerHTML = `<div class="hg-h">${g.t} ${bolinha(n, verm)}<span class="seta">${ab ? '▾' : '▸'}</span></div><div class="hg-b ${ab ? '' : 'hide'}"></div>`;
+    const b = d.querySelector('.hg-b');
+    g.subs.forEach(s => {
+      const k = g.k + '.' + s.k, abS = HJ.abertos.has(k) || (g.subs.length === 1);
+      const e = document.createElement('div'); e.className = 'hs';
+      e.innerHTML = `<div class="hs-h">${esc(s.t)} ${bolinha(s.extra ?? s.n, s.verm && s.n)}${s.link ? `<a class="small" href="${s.link}" style="margin-left:8px">ver tudo</a>` : ''}<span class="seta">${abS ? '▾' : '▸'}</span></div><div class="hs-l ${abS ? '' : 'hide'}"></div>`;
+      const l = e.querySelector('.hs-l');
+      if (s.nodes) s.nodes.forEach(x => l.appendChild(x)); else l.innerHTML = s.html || '';
+      if (s.prox) l.insertAdjacentHTML('beforeend', `<div class="small muted" style="margin:8px 4px 4px">Próximos 3 dias (não conta na bolinha)</div><div class="hs-prox">${s.prox}</div>`);
+      if (!l.children.length && !(s.html || '').trim()) l.innerHTML = '<div class="vazio">Nada por aqui 👍</div>';
+      if (s.depois) s.depois(l);
+      e.querySelector('.hs-h').onclick = ev => { if (ev.target.closest('a')) return; HJ.abertos.has(k) ? HJ.abertos.delete(k) : HJ.abertos.add(k); l.classList.toggle('hide'); e.querySelector('.hs-h .seta').textContent = l.classList.contains('hide') ? '▸' : '▾'; };
+      b.appendChild(e);
+    });
+    d.querySelector('.hg-h').onclick = () => { HJ.abertos.has(g.k) ? HJ.abertos.delete(g.k) : HJ.abertos.add(g.k); b.classList.toggle('hide'); d.querySelector('.hg-h .seta').textContent = b.classList.contains('hide') ? '▸' : '▾'; };
+    corpo.appendChild(d);
+  });
+
+  // ---------- ações ----------
+  $$('[data-wa]', corpo).forEach(b => b.onclick = () => { const o = orcs.find(x => x.id == b.dataset.wa); window.open(linkWA(o.telefone, msgToque(o, b.dataset.toque)), '_blank'); });
+  $$('[data-feito]', corpo).forEach(b => b.onclick = async () => { const { error } = await sb.from('orcamentos').update({ [b.dataset.campo]: hojeISO() }).eq('id', b.dataset.feito); if (error) return falhou(error); toast('Marcado como feito ✔'); telaHoje(); });
+  $$('[data-adiar]', corpo).forEach(b => b.onclick = async () => { const dia = await confirmarData('Retomar o contato em', '', somaDias(hoje, 30)); if (!dia) return;
+    const { error } = await sb.from('orcamentos').update({ status: 'Adiou', retomar_em: dia }).eq('id', b.dataset.adiar); if (error) return falhou(error); toast('Adiado para ' + fmtData(dia) + ' ✔'); telaHoje(); });
+  $$('[data-encerrar]', corpo).forEach(b => b.onclick = () => { const w = b.parentElement;
+    w.querySelectorAll('button, a').forEach(x => x.classList.add('hide'));
+    w.insertAdjacentHTML('beforeend', `<span class="small">Motivo:</span>${['Concorrência', 'Desistência', 'Sem resposta'].map(s => `<button class="btn sec peq" data-mot="${s}">${s}</button>`).join('')}<button class="btn lnk peq" data-motx>cancelar</button>`);
+    w.querySelectorAll('[data-mot]').forEach(m => m.onclick = async () => { const { error } = await sb.from('orcamentos').update({ status: m.dataset.mot }).eq('id', b.dataset.encerrar); if (error) return falhou(error); toast('Encerrado: ' + m.dataset.mot + ' ✔'); telaHoje(); });
+    w.querySelector('[data-motx]').onclick = () => telaHoje(); });
+  $$('[data-pg]', corpo).forEach(b => b.onclick = async () => { const dia = await confirmarData('Conta paga'); if (!dia) return; const { error } = await sb.from('pagar').update({ pago_em: dia, pago_por: S.perfil?.nome || null }).eq('id', b.dataset.pg); if (error) return falhou(error); toast('Paga ✔'); telaHoje(); });
+  ligarReceber(corpo, rc, telaHoje);
+  $$('[data-lib]', corpo).forEach(b => b.onclick = () => liberarShowroom(Number(b.dataset.lib), telaHoje));
+  if (window.atualizarBadge) try { atualizarBadge(); } catch (e) { }
+}
+
+// botões Recebi / Cobrar (Hoje e tela de Contas a receber)
+function ligarReceber(el, lista, depois) {
+  $$('[data-rec]', el).forEach(b => b.onclick = async () => { const dia = await confirmarData('Parcela recebida'); if (!dia) return;
+    const { error } = await sb.from('receber').update({ recebido_em: dia, recebido_por: S.perfil?.nome || null }).eq('id', b.dataset.rec); if (error) return falhou(error); toast('Recebido ✔'); depois(); });
+  $$('[data-cob]', el).forEach(b => b.onclick = () => { const r = lista.find(x => x.id == b.dataset.cob); if (!r) return;
+    const nome = (r.vendas?.cliente_nome || '').split(' ')[0], atr = r.vencimento < hojeISO();
+    const msg = `Olá ${nome}, tudo bem? Aqui é da Restonic Rio Preto. ${atr ? 'Passando para lembrar' : 'Só um lembrete'} da parcela ${r.parcela} do pedido ${r.vendas?.numero || ''}, no valor de ${brl2(r.valor)}, com vencimento em ${fmtData(r.vencimento)}. Qualquer dúvida estou à disposição. Obrigado!`;
+    window.open(linkWA(r.vendas?.telefone, msg), '_blank'); });
+}
+
+// ---------- tela Contas a receber ----------
+const FR = { f: 'abrir', mes: hojeISO().slice(0, 7) };
+async function telaReceber() {
+  moldura('receber', `<h1>Contas a receber <span>parcelas dos clientes</span></h1>
+    <div class="filtros"><div class="chips" id="rF">${[['abrir', 'A receber'], ['vencidas', 'Vencidas'], ['semana', 'Próximos 7 dias'], ['pagas', 'Recebidas no mês']].map(([k, t]) => `<span class="chip ${FR.f === k ? 'on' : ''}" data-f="${k}">${t}</span>`).join('')}</div>
+    ${FR.f === 'pagas' ? `<input type="month" class="in" id="rMes" value="${FR.mes}" style="width:auto">` : ''}</div><div id="rTot"></div><div id="rLista"><p class="muted">Carregando…</p></div>`);
+  $$('#rF [data-f]').forEach(c => c.onclick = () => { FR.f = c.dataset.f; telaReceber(); });
+  const m = $('#rMes'); if (m) m.onchange = () => { FR.mes = m.value; telaReceber(); };
+  const hoje = hojeISO();
+  let q = sb.from('receber').select('*, vendas(id, numero, cliente_nome, telefone)').order('vencimento').limit(2000);
+  if (FR.f !== 'pagas') q = q.is('recebido_em', null);
+  if (FR.f === 'vencidas') q = q.lt('vencimento', hoje);
+  if (FR.f === 'semana') q = q.lte('vencimento', somaDias(hoje, 7));
+  if (FR.f === 'pagas') q = q.gte('recebido_em', FR.mes + '-01').lte('recebido_em', FR.mes + '-' + ultimoDia(FR.mes));
+  const [{ data, error }, { data: abertos }] = await Promise.all([q, sb.from('receber').select('valor, vencimento').is('recebido_em', null).limit(5000)]);
+  if (error) return falhou(error);
+  const tot = (abertos || []).reduce((s, r) => s + Number(r.valor), 0), venc = (abertos || []).filter(r => r.vencimento < hoje).reduce((s, r) => s + Number(r.valor), 0);
+  $('#rTot').innerHTML = `<div class="row" style="gap:20px;margin:6px 0 12px"><span>Total a receber: <b>${brl2(tot)}</b></span><span>Vencido: <b style="color:${venc ? 'var(--verm)' : 'inherit'}">${brl2(venc)}</b></span></div>`;
+  const l = data || [];
+  $('#rLista').innerHTML = l.length ? `<table class="t"><tr><th>Vencimento</th><th>Cliente</th><th>Pedido</th><th>Parcela</th><th style="text-align:right">Valor</th><th></th></tr>
+    ${l.map(r => `<tr><td>${r.recebido_em ? fmtData(r.vencimento) : r.vencimento < hoje ? `<b style="color:var(--verm)">${fmtData(r.vencimento)}</b>` : fmtData(r.vencimento)}</td><td>${esc(r.vendas?.cliente_nome || '')}</td>
+      <td><a href="#venda/${r.venda_id}">${r.vendas?.numero || ''}</a></td><td>${r.parcela}</td><td style="text-align:right">${brl2(r.valor)}</td>
+      <td style="white-space:nowrap">${r.recebido_em ? `<span class="vtag v">Recebido ${fmtDataCurta(r.recebido_em)}</span>` : `${r.vendas?.telefone ? `<button class="btn wa peq" data-cob="${r.id}">💬 Cobrar</button> ` : ''}<button class="btn sec peq" data-rec="${r.id}">✔ Recebi</button>`}</td></tr>`).join('')}
+    <tr><td colspan="4"><b>Total da lista</b></td><td style="text-align:right"><b>${brl2(l.reduce((s, r) => s + Number(r.valor), 0))}</b></td><td></td></tr></table>`
+    : '<div class="vazio">Nada por aqui 👍</div>';
+  ligarReceber($('#rLista'), l, telaReceber);
+}
