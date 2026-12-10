@@ -431,6 +431,7 @@ async function telaVenda(id) {
     b.disabled = true; b.textContent = '⏳ Buscando…';
     const { data, error } = await sb.functions.invoke('termo', { body: { item: i.id, venda: v.numero, serie: r.s, produto: r.p, derivacao: r.d } });
     if (error || !data?.ok) { if (w) w.close(); toast(data?.erro || 'Não consegui buscar o termo: ' + (error?.message || ''), true); return telaVenda(v.id); }
+    if (data.path) await sb.from('venda_itens').update({ termo_url: data.path, termo_em: new Date().toISOString() }).eq('id', i.id); // garante o botão 📄 Termo
     if (w) w.location = data.url; else window.open(data.url, '_blank'); toast('Termo salvo na venda ✔'); telaVenda(v.id); });
   $$('[data-doc]').forEach(b => b.onclick = () => abrirDoc(b.dataset.doc));
   $$('[data-regdoc]').forEach(b => b.onclick = () => anexarComprovante(v, its.find(x => x.id === Number(b.dataset.regdoc))));
