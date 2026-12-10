@@ -21,8 +21,8 @@ async function telaContagem() {
     const ex = l.filter(c => so(c.codigo) === cod); if (ex.length) return ex;
     return l.filter(c => cod.length >= 9 && (so(c.codigo).slice(2) === cod.slice(2) || so(c.codigo).slice(0, 9) === cod.slice(0, 9))); };
   const medidas = pid => { const p = produto(pid); const ms = Object.keys(p?.precos || {}); return ms.length ? ms.sort((a, b) => ORDEM_MEDIDAS.indexOf(a) - ORDEM_MEDIDAS.indexOf(b)) : ['Único']; };
-  const nomeIt = x => `${produto(x.produto_id)?.nome || '?'}${x.medida && x.medida !== 'Único' ? ' ' + medidaTxt(x.medida) : ''}`;
-  const ativos = S.produtos.filter(p => p.ativo).sort((a, b) => a.nome.localeCompare(b.nome));
+  const nomeIt = x => `${nomeInt(x.produto_id) || '?'}${x.medida && x.medida !== 'Único' ? ' ' + medidaTxt(x.medida) : ''}`;
+  const ativos = S.produtos.filter(p => p.ativo).sort((a, b) => a.nome_int.localeCompare(b.nome_int));
   let msg = '';
 
   const render = () => {
@@ -72,9 +72,9 @@ async function telaContagem() {
   const escolherProduto = base => {
     aviso(`<b>${base ? 'Não reconheci o código da etiqueta' + (base.serie ? ' (série ' + esc(base.serie) + ')' : '') + '. Qual é o produto?' : 'Item sem etiqueta'}</b>
       <input class="in" id="ctBusca" list="ctLista" placeholder="Digite o nome… (ex.: harway, trav ultracel)" style="margin-top:8px">
-      <datalist id="ctLista">${ativos.map(p => `<option value="${esc(p.nome)}">`).join('')}</datalist>
+      <datalist id="ctLista">${ativos.map(p => `<option value="${esc(p.nome_int)}">`).join('')}</datalist>
       <div class="row" style="gap:8px;margin-top:8px"><select class="in" id="ctMed" style="width:auto"></select>${base?.serie ? '' : '<input type="number" min="1" class="in" id="ctQ" value="1" style="width:70px">'}<span class="sp"></span><button class="btn" id="ctOk">Adicionar</button></div>`);
-    const achar = () => ativos.find(p => p.nome === $('#ctBusca').value);
+    const achar = () => ativos.find(p => p.nome_int === $('#ctBusca').value);
     $('#ctBusca').oninput = () => { const p = achar(); $('#ctMed').innerHTML = p ? medidas(p.id).map(m => `<option value="${esc(m)}">${esc(medidaTxt(m) || 'único')}</option>`).join('') : ''; };
     $('#ctOk').onclick = () => { const p = achar(); if (!p) return toast('Escolha o produto na lista', true);
       adicionar({ ...(base || {}), produto_id: p.id, medida: $('#ctMed').value || 'Único', qtd: base?.serie ? 1 : Math.max(1, Number($('#ctQ')?.value) || 1) }); };
@@ -97,9 +97,9 @@ async function telaContagem() {
     const unicos = [...new Map(ach.map(c => [c.produto_id + '|' + (c.medida || 'Único'), c])).values()];
     const base = { serie, foto: url, chegou_loja: null, abrir_ate: lido.abrir_ate || null };
     if (unicos.length === 1) { const c = unicos[0];
-      if (!serie && produto(c.produto_id)?.tipo === 'colchao') { const s = so(prompt(`É ${produto(c.produto_id)?.nome} ${medidaTxt(c.medida) || ''}. Não li o nº de série, digite (só números) ou deixe vazio:`) || ''); base.serie = s || null; }
+      if (!serie && produto(c.produto_id)?.tipo === 'colchao') { const s = so(prompt(`É ${nomeInt(c.produto_id)} ${medidaTxt(c.medida) || ''}. Não li o nº de série, digite (só números) ou deixe vazio:`) || ''); base.serie = s || null; }
       return adicionar({ ...base, produto_id: c.produto_id, medida: c.medida || 'Único', qtd: base.serie ? 1 : Number(c.fator) > 1 ? Number(c.fator) : 1 }); }
-    if (unicos.length > 1) { aviso(`Li o código <b>${esc(lido.codigo || '')}</b>. Qual é?<br>${unicos.map((c, k) => `<button class="btn sec peq" style="margin:4px 4px 0 0" data-ce="${k}">${esc(produto(c.produto_id)?.nome || '?')} ${esc(medidaTxt(c.medida) || '')}</button>`).join('')}`, '#b85b16');
+    if (unicos.length > 1) { aviso(`Li o código <b>${esc(lido.codigo || '')}</b>. Qual é?<br>${unicos.map((c, k) => `<button class="btn sec peq" style="margin:4px 4px 0 0" data-ce="${k}">${esc(nomeInt(c.produto_id) || '?')} ${esc(medidaTxt(c.medida) || '')}</button>`).join('')}`, '#b85b16');
       return $$('[data-ce]').forEach(b => b.onclick = () => { const c = unicos[Number(b.dataset.ce)]; adicionar({ ...base, produto_id: c.produto_id, medida: c.medida || 'Único' }); }); }
     escolherProduto(base);
   };

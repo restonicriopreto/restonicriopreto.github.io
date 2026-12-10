@@ -130,7 +130,7 @@ async function novaCompra(forn, vendaItens) {
   const notaX = x => lrDe(x) ? Math.round(x.custo * 0.75 * 100) / 100 : x.custo;
   const totNota = () => its.reduce((s, x) => s + notaX(x) * x.qtd, 0);
   const totLR = () => its.filter(lrDe).reduce((s, x) => s + (x.custo - notaX(x)) * x.qtd, 0);
-  const prodOpts = S.produtos.filter(p => p.ativo).map(p => `<option value="${esc(p.nome_lista || p.nome)}">`).join('');
+  const prodOpts = S.produtos.filter(p => p.ativo).map(p => `<option value="${esc(rotLista(p))}">`).join('');
 
   const desenhar = () => {
     const ae = document.activeElement; if (ae && m.contains(ae)) ae.blur();
@@ -181,7 +181,7 @@ async function novaCompra(forn, vendaItens) {
         x.custo = Number(x.caixa?.custo || custoDe(x.produto_id, x.medida)?.custo_tabela || x.custo); mexeu = true; desenhar(); };
       $('[data-cn]', el).onchange = e => { x.custo = numBR(e.target.value); mexeu = true; desenhar(); };
       const d = $('[data-del]', el); if (d) d.onclick = () => { its.splice(Number(el.dataset.n), 1); desenhar(); }; });
-    const selProd = () => S.produtos.find(p => (p.nome_lista || p.nome) === $('#cpProd', m).value);
+    const selProd = () => S.produtos.find(p => rotLista(p) === $('#cpProd', m).value);
     $('#cpProd', m).oninput = () => { const p = selProd(); const meds = p ? ORDEM_MEDIDAS.filter(md => custoDe(p.id, md)) : [];
       $('#cpMed', m).innerHTML = meds.map(md => `<option value="${md}">${md}</option>`).join('') || '<option value="Único">Único</option>';
       // produto de tamanho único (travesseiro, almofada...): não precisa escolher medida

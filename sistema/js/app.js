@@ -144,13 +144,17 @@ async function carregarBase(user) {
   S.config = Object.fromEntries((cf.data || []).map(c => [c.chave, c.valor]));
 }
 // preços por tecido: precosT[tecido][medida]; tecs = tecidos/faixas do produto (vazio = preço único)
+const nomeInt = id => produto(id)?.nome_int || produto(id)?.nome || '';
+const rotLista = p => p.tipo === 'base' ? p.nome_int : (p.nome_lista || p.nome);
 function prepProduto(p) {
   const precosT = {};
   (p.produto_precos || []).forEach(x => { const t = x.tecido || ''; (precosT[t] = precosT[t] || {})[x.medida] = x; });
   const tecs = [...new Set([...(p.tecidos || []).filter(t => precosT[t]), ...Object.keys(precosT)])].filter(t => t !== '' || Object.keys(precosT).length === 1);
   const precos = {};
   tecs.forEach(t => Object.entries(precosT[t] || {}).forEach(([m, x]) => { if (!precos[m]) precos[m] = x; }));
-  return { ...p, precosT, tecs: tecs.filter(t => t !== ''), precos };
+  // camas e box: nome interno com o fornecedor na frente (orçamento do cliente e nota continuam com o nome normal)
+  const nome_int = p.tipo === 'base' && p.fornecedor && !semEsp(p.nome).startsWith(semEsp(p.fornecedor)) ? `${p.fornecedor} · ${p.nome}` : p.nome;
+  return { ...p, nome_int, precosT, tecs: tecs.filter(t => t !== ''), precos };
 }
 const precoDe = (p, m, t) => (p && ((t && p.precosT[t] && p.precosT[t][m]) || (!p.tecs.length && p.precos[m]))) || null;
 const tecPadrao = (p, m, t) => (!p || !p.tecs.length) ? '' : (t && p.precosT[t] && (!m || p.precosT[t][m]) ? t : (p.tecs.find(x => !m || p.precosT[x][m]) || p.tecs[0]));

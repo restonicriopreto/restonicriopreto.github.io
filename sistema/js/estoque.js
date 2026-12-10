@@ -9,39 +9,48 @@ async function telaEstoque() {
     <button class="btn sec" id="eCont">📋 Contagem</button><button class="btn sec" id="eNotas">📄 Notas lançadas</button></div>
     <div id="eCorpo"><p class="muted">Carregando…</p></div>`);
   $('#eNotas').onclick = () => listaNotas(); $('#eCont').onclick = () => location.hash = '#contagem';
-  const [rs, rc, ru] = await Promise.all([
+  const [rs, rc, ru, rv] = await Promise.all([
     sb.from('estoque_saldo').select('*'),
     sb.from('compra_itens').select('id, produto_id, descricao, medida, tecido, qtd, venda_item_id, compra_id, compras(ref_loja, numero_pedido, fornecedor, previsao_chegada), venda_itens(venda_id, vendas(numero, cliente_id, cliente_nome))').is('chegou_em', null).limit(2000),
-    sb.from('unidades').select('id, produto_id, medida, tecido, serie, foto_url, local, chegou_loja, abrir_ate').is('venda_item_id', null).limit(5000)]);
+    sb.from('unidades').select('id, produto_id, medida, tecido, serie, foto_url, local, chegou_loja, abrir_ate').is('venda_item_id', null).limit(5000),
+    sb.from('venda_itens').select('id, produto_id, medida, tecido, qtd, serie, venda_id, vendas(numero, cliente_id, cliente_nome)').not('chegou_em', 'is', null).is('entregue_em', null).is('devolvido_em', null).not('produto_id', 'is', null).limit(2000)]);
   if (rs.error) return falhou(rs.error); if (rc.error) return falhou(rc.error); if (ru.error) return falhou(ru.error);
+  // vendidos que já chegaram e esperam entrega: estão na loja, mas reservados
+  const rr = rv.error ? [] : (rv.data || []);
+  const ur = rr.length ? await sb.from('unidades').select('id, venda_item_id, serie, abrir_ate, foto_url').in('venda_item_id', rr.map(v => v.id)) : { data: [] };
+  const uPorVi = {}; (ur.data || []).forEach(u => uPorVi[u.venda_item_id] = u);
   const P = {};
-  const prod = id => P[id] = P[id] || { id, med: {}, saldo: 0, caminho: 0, series: [] };
-  const med = (id, m, t) => { const k = (m || 'Único') + (t ? ' · ' + t : ''); const x = prod(id); return x.med[k] = x.med[k] || { produto_id: id, medida: m || 'Único', tecido: t || '', saldo: 0, custo: null, caminho: [], series: [] }; };
+  const prod = id => P[id] = P[id] || { id, med: {}, saldo: 0, caminho: 0, res: 0, series: [] };
+  const med = (id, m, t) => { const k = (m || 'Único') + (t ? ' · ' + t : ''); const x = prod(id); return x.med[k] = x.med[k] || { produto_id: id, medida: m || 'Único', tecido: t || '', saldo: 0, custo: null, caminho: [], series: [], res: [] }; };
   (rs.data || []).forEach(s => { const l = med(s.produto_id, s.medida, s.tecido); l.saldo = s.saldo; l.custo = s.custo_medio; prod(s.produto_id).saldo += s.saldo; });
   (rc.data || []).forEach(c => { med(c.produto_id, c.medida, c.tecido).caminho.push(c); prod(c.produto_id).caminho += c.qtd; });
+  rr.forEach(v => { med(v.produto_id, v.medida, v.tecido).res.push({ ...v, u: uPorVi[v.id] }); prod(v.produto_id).res += Number(v.qtd) || 1; });
   const showroom = (ru.data || []).filter(u => u.local === 'showroom').sort((a, b) => String(a.chegou_loja).localeCompare(String(b.chegou_loja)));
   (ru.data || []).filter(u => u.local !== 'showroom').forEach(u => { med(u.produto_id, u.medida, u.tecido).series.push(u); prod(u.produto_id).series.push(u); });
   if (FE.todos) S.produtos.filter(p => p.ativo).forEach(p => { const x = prod(p.id); Object.keys(p.precos).forEach(m => med(p.id, m, '')); });
-  const nome = id => produto(id)?.nome || '(produto apagado)';
+  const nome = id => id ? (nomeInt(id) || '(produto apagado)') : '(sem cadastro)';
   const todas = Object.values(P).sort((a, b) => nome(a.id).localeCompare(nome(b.id)));
   const render = () => {
     const q = semEsp(FE.q);
-    const l = todas.filter(x => (FE.todos || x.saldo !== 0 || x.caminho) && (!q || semEsp(nome(x.id) + ' ' + x.series.map(s => s.serie).join(' ')).includes(q)));
-    const pecas = l.reduce((s, x) => s + Math.max(0, x.saldo), 0);
+    const l = todas.filter(x => (FE.todos || x.saldo !== 0 || x.caminho || x.res) && (!q || semEsp(nome(x.id) + ' ' + x.series.map(s => s.serie).join(' ')).includes(q)));
+    const pecas = l.reduce((s, x) => s + Math.max(0, x.saldo), 0), pecasRes = l.reduce((s, x) => s + x.res, 0);
+    const ser = s => (s.foto_url ? `<a href="${esc(s.foto_url)}" target="_blank" rel="noopener" title="Foto da etiqueta">${esc(s.serie || 'sem nº')} 📷</a>` : esc(s.serie || 'sem nº')) + (s.abrir_ate ? ` <span style="${s.abrir_ate <= somaDias(hojeISO(), 60) ? 'color:#c0392b;font-weight:bold' : ''}">(abrir até ${fmtDataCurta(s.abrir_ate)})</span>` : (s.id && window.ehRolled && ehRolled(s.produto_id) ? ` <button class="btn lnk peq" data-ab="${s.id}" title="Rolled sem a data de abrir">📅 abrir até?</button>` : ''));
+    const resv = r => `<div class="small">${r.qtd} · ${r.u ? 'série ' + ser({ ...r.u, produto_id: r.produto_id }) + ' · ' : ''}<b>vendido</b>, espera entrega · <a href="#venda/${r.venda_id}">venda ${r.vendas?.numero}</a> (${lnkCli(r.vendas?.cliente_id, r.vendas?.cliente_nome)})</div>`;
     const cam = c => { const cp = c.compras || {}; return `<div class="small">${c.qtd} · pedido ${esc(cp.ref_loja || cp.numero_pedido || '')}${cp.previsao_chegada ? ' · chega ' + fmtDataCurta(cp.previsao_chegada) : ''}${c.venda_itens ? ` · reservado <a href="#venda/${c.venda_itens.venda_id}">venda ${c.venda_itens.vendas?.numero}</a> (${lnkCli(c.venda_itens.vendas?.cliente_id, c.venda_itens.vendas?.cliente_nome)})` : ' · livre'}</div>`; };
-    $('#eCorpo').innerHTML = l.length ? `<table class="t"><tr><th>Produto</th><th>Tipo</th><th style="text-align:right">Na loja</th><th style="text-align:right">A caminho</th><th></th></tr>
+    $('#eCorpo').innerHTML = l.length ? `<table class="t"><tr><th>Produto</th><th>Tipo</th><th style="text-align:right">Na loja (livre)</th><th style="text-align:right">Vendido, na loja</th><th style="text-align:right">A caminho</th><th></th></tr>
       ${l.map(x => { const ab = FE.abertos.has(x.id) || !!q; const ms = Object.values(x.med).sort((a, b) => ORDEM_MEDIDAS.indexOf(a.medida) - ORDEM_MEDIDAS.indexOf(b.medida));
-        return `<tr class="lnk" data-p="${x.id}"><td><b>${ab ? '▾' : '▸'} ${esc(nome(x.id))}</b></td><td class="small">${esc(TIPO_TXT[produto(x.id)?.tipo] || '')}</td><td style="text-align:right"><b>${x.saldo}</b></td><td style="text-align:right">${x.caminho || '–'}</td><td><a href="#produto/${x.id}" class="small">ficha do produto ›</a></td></tr>
-        ${ab ? ms.map(m => `<tr class="sub" style="background:#fafbfd"><td style="padding-left:34px">${esc(medidaTxt(m.medida) || 'único')}${m.tecido ? ' · ' + esc(m.tecido) : ''}</td><td class="small">${m.series.map(s => (s.foto_url ? `<a href="${esc(s.foto_url)}" target="_blank" rel="noopener" title="Foto da etiqueta">${esc(s.serie || 'sem nº')} 📷</a>` : esc(s.serie || 'sem nº')) + (s.abrir_ate ? ` <span style="${s.abrir_ate <= somaDias(hojeISO(), 60) ? 'color:#c0392b;font-weight:bold' : ''}">(abrir até ${fmtDataCurta(s.abrir_ate)})</span>` : '')).join(' · ')}</td>
-          <td style="text-align:right"><b style="${m.saldo < 0 ? 'color:#c0392b' : ''}">${m.saldo}</b></td><td>${m.caminho.map(cam).join('') || '<span class="small muted">–</span>'}</td>
+        return `<tr class="lnk" data-p="${x.id}"><td><b>${ab ? '▾' : '▸'} ${esc(nome(x.id))}</b></td><td class="small">${esc(TIPO_TXT[produto(x.id)?.tipo] || '')}</td><td style="text-align:right"><b>${x.saldo}</b></td><td style="text-align:right">${x.res || '–'}</td><td style="text-align:right">${x.caminho || '–'}</td><td>${x.id ? `<a href="#produto/${x.id}" class="small">ficha do produto ›</a>` : ''}</td></tr>
+        ${ab ? ms.map(m => `<tr class="sub" style="background:#fafbfd"><td style="padding-left:34px">${esc(medidaTxt(m.medida) || 'único')}${m.tecido ? ' · ' + esc(m.tecido) : ''}</td><td class="small">${m.series.map(ser).join(' · ')}</td>
+          <td style="text-align:right"><b style="${m.saldo < 0 ? 'color:#c0392b' : ''}">${m.saldo}</b></td><td colspan="2">${m.res.map(resv).join('')}${m.caminho.map(cam).join('')}${!m.res.length && !m.caminho.length ? '<span class="small muted">–</span>' : ''}</td>
           <td><button class="btn sec peq" data-h="${x.id}|${esc(m.medida)}|${esc(m.tecido)}">Histórico / acertar</button></td></tr>`).join('') : ''}`; }).join('')}</table>
-      <div class="row" style="margin-top:10px;justify-content:flex-end"><span>Peças na loja: <b>${pecas}</b></span></div>
+      <div class="row" style="margin-top:10px;justify-content:flex-end"><span>Peças na loja: <b>${pecas}</b> livres${pecasRes ? ` + <b>${pecasRes}</b> vendidas esperando entrega` : ''}</span></div>
       <p class="small muted" style="margin-top:6px">Clique no produto para ver as medidas. Para lançar o estoque inicial ou depois de uma contagem, marque "Mostrar todos os produtos" e use <b>Histórico / acertar</b>.</p>` : '<div class="vazio">Nada no estoque ainda. Ele enche com a entrada das notas (Compras → Entrada de nota). Para lançar o estoque que já está na loja, marque "Mostrar todos os produtos".</div>';
     if (showroom.length) { const hoje = hojeISO(); $('#eCorpo').insertAdjacentHTML('beforeend', `<h2 style="margin-top:18px">🛏️ Showroom <span class="muted small">(${showroom.length} peça${showroom.length > 1 ? 's' : ''} exposta${showroom.length > 1 ? 's' : ''}, fora do estoque de venda)</span></h2>
       <table class="t"><tr><th>Peça</th><th>Na loja desde</th><th>Oferta a partir de</th><th></th></tr>${showroom.map(u => { const of = u.chegou_loja ? somaMeses(u.chegou_loja, MESES_SHOWROOM) : null;
         return `<tr><td>${u.foto_url ? `<a href="${esc(u.foto_url)}" target="_blank" rel="noopener">📷</a> ` : ''}<b>${esc(nome(u.produto_id))}</b> ${esc(medidaTxt(u.medida) || '')}${u.serie ? `<br><span class="small">série ${esc(u.serie)}</span>` : ''}${u.abrir_ate ? `<br><span class="small">abrir até ${fmtData(u.abrir_ate)}</span>` : ''}</td><td>${u.chegou_loja ? fmtData(u.chegou_loja) : '–'}</td>
           <td>${of ? (of <= hoje ? '<b style="color:#2e7d32">já pode</b>' : fmtData(of)) : '–'}</td><td><button class="btn sec peq" data-lib="${u.id}">Liberar para venda</button></td></tr>`; }).join('')}</table>`);
       $$('#eCorpo [data-lib]').forEach(b => b.onclick = () => liberarShowroom(Number(b.dataset.lib), telaEstoque)); }
+    $$('#eCorpo [data-ab]').forEach(b => b.onclick = async e => { e.stopPropagation(); const d = await confirmarData('Abrir até (data da etiqueta do rolled)', '', ''); if (!d) return; const { error } = await sb.from('unidades').update({ abrir_ate: d }).eq('id', Number(b.dataset.ab)); if (error) return falhou(error); toast('Data salva'); telaEstoque(); });
     $$('#eCorpo tr[data-p]').forEach(tr => tr.onclick = e => { if (e.target.closest('a')) return; const id = Number(tr.dataset.p); FE.abertos.has(id) ? FE.abertos.delete(id) : FE.abertos.add(id); render(); });
     $$('#eCorpo [data-h]').forEach(b => b.onclick = () => { const [pid, m, t] = b.dataset.h.split('|'); const x = P[pid].med[m + (t ? ' · ' + t : '')]; historicoEstoque({ ...x, custo: x.custo || custoDe(Number(pid), m)?.custo_tabela || null }, nome(Number(pid))); });
   };
@@ -106,7 +115,7 @@ async function telaNota(id) {
       ${X.itens.map(i => `<tr><td class="small">${esc(i.cProd)}</td><td>${esc(i.xProd)}</td><td style="text-align:right">${i.qCom}</td><td style="text-align:right">${brl2(i.vUn)}</td><td style="text-align:right">${brl2(i.vProd)}</td></tr>`).join('')}</table>` : '<p class="muted small">XML não guardado.</p>'}
      ${ci.length ? `<h3 style="margin-top:12px">Para onde foi</h3>${ci.map(i => `<div class="small" style="margin-bottom:3px"><b>${esc(i.descricao)}</b> ${esc(medidaTxt(i.medida) || '')} × ${i.qtd} → ${i.venda_itens ? `<a href="#venda/${i.venda_itens.venda_id}">venda ${i.venda_itens.vendas?.numero} · ${esc(i.venda_itens.vendas?.cliente_nome || '')}</a>` : 'estoque da loja'} · custo ${brl2(i.custo_real)}</div>`).join('')}` : ''}
     </div>
-    ${un.length ? `<div class="card"><h3>Etiquetas (nº de série)</h3>${un.map(u => `<div class="row" style="margin-bottom:5px"><span class="sp">${esc(produto(u.produto_id)?.nome || '')} ${esc(medidaTxt(u.medida) || '')} · <b>${esc(u.serie || 'sem nº')}</b>${u.venda_itens ? ` · <a href="#venda/${u.venda_itens.venda_id}">venda ${u.venda_itens.vendas?.numero}</a>` : ' · na loja'}</span>${u.foto_url ? `<a class="btn sec peq" href="${esc(u.foto_url)}" target="_blank" rel="noopener">📷 Foto</a>` : ''}</div>`).join('')}</div>` : ''}
+    ${un.length ? `<div class="card"><h3>Etiquetas (nº de série)</h3>${un.map(u => `<div class="row" style="margin-bottom:5px"><span class="sp">${esc(nomeInt(u.produto_id) || '')} ${esc(medidaTxt(u.medida) || '')} · <b>${esc(u.serie || 'sem nº')}</b>${u.venda_itens ? ` · <a href="#venda/${u.venda_itens.venda_id}">venda ${u.venda_itens.vendas?.numero}</a>` : ' · na loja'}</span>${u.foto_url ? `<a class="btn sec peq" href="${esc(u.foto_url)}" target="_blank" rel="noopener">📷 Foto</a>` : ''}</div>`).join('')}</div>` : ''}
    </div><div class="colR">
     <div class="card"><h3>Documentos</h3>
      <div class="row" style="flex-wrap:wrap;gap:6px">${n.xml ? '<button class="btn sec peq" id="nXml">⬇ XML da nota</button>' : ''}

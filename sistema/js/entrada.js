@@ -58,7 +58,7 @@ async function conferirNota(N, xml) {
   ligar();
   const m = document.createElement('div'); m.className = 'modal'; document.body.appendChild(m);
   m.__fechar = () => { if (confirm('Sair sem lançar a nota?')) m.remove(); };
-  const prodOpts = S.produtos.filter(p => p.ativo).map(p => `<option value="${esc(p.nome_lista || p.nome)}">`).join('');
+  const prodOpts = S.produtos.filter(p => p.ativo).map(p => `<option value="${esc(rotLista(p))}">`).join('');
   const calc = x => {
     const c = custoDe(x.produto_id, x.medida), qtd = Math.round(x.qCom * x.fator * 1000) / 1000, unit = Math.round(x.vUn / x.fator * 100) / 100;
     const esperado = c ? (c.espelho_lr ? c.custo_tabela * 0.75 : Number(c.custo_tabela)) : null;
@@ -77,7 +77,7 @@ async function conferirNota(N, xml) {
        <table class="t" style="box-shadow:none"><tr><th>Na nota</th><th>Produto no sistema</th><th>Fator</th><th>Entra</th><th style="text-align:right">Nota / un.</th><th style="text-align:right">Tabela</th><th>Vai para</th></tr>
        ${its.map((x, n) => { const k = calc(x); const p = produto(x.produto_id);
          return `<tr data-n="${n}"><td class="small"><b>${esc(x.xProd)}</b><br>${esc(x.cProd)} · ${x.qCom} un. × ${brl2(x.vUn)}</td>
-          <td><input class="in" data-prod list="enLista" value="${esc(p ? (p.nome_lista || p.nome) : '')}" placeholder="Escolha o produto" style="min-width:200px">
+          <td><input class="in" data-prod list="enLista" value="${esc(p ? rotLista(p) : '')}" placeholder="Escolha o produto" style="min-width:200px">
             <select class="in" data-med style="width:auto;margin-top:4px">${['', ...ORDEM_MEDIDAS].map(md => `<option ${md === x.medida ? 'selected' : ''} value="${md}">${md || '— medida —'}</option>`).join('')}</select>${x.conhecido ? '' : '<div class="small" style="color:#b85b16">Código novo: o sistema aprende</div>'}</td>
           <td><select class="in" data-fat style="width:auto">${[[0.5, '÷2 (metades)'], [1, '1'], [2, '×2'], [4, '×4'], [5, '×5'], [6, '×6'], [8, '×8'], [10, '×10'], [12, '×12'], [18, '×18'], [36, '×36']].concat([0.5, 1, 2, 4, 5, 6, 8, 10, 12, 18, 36].includes(x.fator) ? [] : [[x.fator, '×' + x.fator]]).map(([v, t]) => `<option value="${v}" ${v === x.fator ? 'selected' : ''}>${t}</option>`).join('')}</select></td>
           <td><b>${k.qtd}</b></td>
@@ -96,7 +96,7 @@ async function conferirNota(N, xml) {
     $('[data-x]', m).onclick = m.__fechar;
     $('#enPed', m).onchange = e => { compra = pedidos.find(c => c.id === Number(e.target.value)) || null; ligar(); desenhar(); };
     $$('tr[data-n]', m).forEach(tr => { const x = its[Number(tr.dataset.n)];
-      $('[data-prod]', tr).onchange = e => { const p = S.produtos.find(p => (p.nome_lista || p.nome) === e.target.value); x.produto_id = p?.id || null; ligar(); desenhar(); };
+      $('[data-prod]', tr).onchange = e => { const p = S.produtos.find(p => rotLista(p) === e.target.value); x.produto_id = p?.id || null; ligar(); desenhar(); };
       $('[data-med]', tr).onchange = e => { x.medida = e.target.value; ligar(); desenhar(); };
       $('[data-fat]', tr).onchange = e => { x.fator = Number(e.target.value); desenhar(); };
       const ci = $('[data-ci]', tr); if (ci) ci.onchange = e => { x.compra_item_id = Number(e.target.value) || null; desenhar(); }; });
@@ -109,7 +109,7 @@ async function conferirNota(N, xml) {
     if (acima && !confirm(`${acima} item(ns) vieram acima do esperado. Registrar mesmo assim? (Lembre de reclamar com a fábrica.)`)) return;
     $('#enOk', m).disabled = true; $('#enOk', m).textContent = 'Registrando…';
     try {
-      const itens = its.map(x => { const k = calc(x); return { codigo: x.codigo, ncm: x.ncm, produto_id: x.produto_id, medida: x.medida, tecido: x.tecido, fator: x.fator, qtd: k.qtd, nota_unit: k.unit, custo_real: k.lr ? Math.round(k.unit / 0.75 * 100) / 100 : k.unit, espelho_lr: k.lr, compra_item_id: x.compra_item_id, descricao: produto(x.produto_id)?.nome || x.xProd }; });
+      const itens = its.map(x => { const k = calc(x); return { codigo: x.codigo, ncm: x.ncm, produto_id: x.produto_id, medida: x.medida, tecido: x.tecido, fator: x.fator, qtd: k.qtd, nota_unit: k.unit, custo_real: k.lr ? Math.round(k.unit / 0.75 * 100) / 100 : k.unit, espelho_lr: k.lr, compra_item_id: x.compra_item_id, descricao: produto(x.produto_id)?.nome || x.xProd, xprod: x.xProd || '' }; });
       const { error } = await sb.rpc('registrar_faturamento', { n: { chave: N.chave, numero: N.numero, serie: N.serie, fornecedor: N.fornecedor, cnpj: N.cnpj, emissao: N.emissao, valor: N.valor, compra_id: compra?.id || '', xml },
         itens, dups: N.dups, quem: S.perfil?.nome || '' });
       if (error) throw error;
