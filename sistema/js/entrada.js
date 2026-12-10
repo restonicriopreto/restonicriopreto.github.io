@@ -161,7 +161,13 @@ async function telaChegadas() {
   const darEntrada = async (x, serie, foto) => {
     const { data, error } = await sb.rpc('chegada_nota', { nid: x.n.id, idx: x.idx, p_serie: serie || null, p_foto: foto || null, quem: S.perfil?.nome || '' });
     if (error) return falhou(error);
-    msg(`✔ <b>${esc(x.i.descricao || '')} ${esc(medidaTxt(x.i.medida) || '')}</b> chegou${serie ? ' · série ' + esc(serie) : ''}<br><span class="small">${data.venda_item_id ? 'Reservado para a venda do cliente' : 'Entrou no estoque'} · ${data.recebido} de ${data.total}${data.nota_completa ? ' · NF ' + esc(x.n.numero) + ' completa ✔' : ''}</span>`, '#1e8449');
+    const rol = serie && window.ehRolled && ehRolled(x.i.produto_id, x.i.descricao);
+    msg(`✔ <b>${esc(x.i.descricao || '')} ${esc(medidaTxt(x.i.medida) || '')}</b> chegou${serie ? ' · série ' + esc(serie) : ''}<br><span class="small">${data.venda_item_id ? 'Reservado para a venda do cliente' : 'Entrou no estoque'} · ${data.recebido} de ${data.total}${data.nota_completa ? ' · NF ' + esc(x.n.numero) + ' completa ✔' : ''}</span>
+      ${rol ? `<div style="margin-top:8px"><b>É rolled:</b> tire a foto da etiqueta da data (abrir até).<label class="btn" style="display:block;text-align:center;margin-top:6px">📅 Foto da etiqueta da data<input type="file" accept="image/*" capture="environment" id="chAb" style="display:none"></label>
+        <div class="row small" style="gap:6px;margin-top:6px">ou digite: <input type="date" class="in" id="chAbD" style="width:auto"><button class="btn sec peq" id="chAbOk">Salvar</button></div></div>` : ''}`, '#1e8449');
+    if (rol) { const salvar = async d => { const { error } = await sb.from('unidades').update({ abrir_ate: d }).eq('serie', serie); if (error) return falhou(error); msg(`✔ ${esc(x.i.descricao || '')} · série ${esc(serie)} · abrir até <b>${fmtData(d)}</b>`, '#1e8449'); };
+      $('#chAb').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { const d = await lerDataAbrir(f); if (!d) return toast('Não achei a data na foto. Digite ao lado.', true); salvar(d); } catch (er) { falhou(er); } };
+      $('#chAbOk').onclick = () => { const d = $('#chAbD').value; if (!d) return toast('Escolha a data', true); salvar(d); }; }
     render();
   };
   const casa = (cod, l) => { if (!cod) return []; const d = s => String(s || '').replace(/\D/g, '');

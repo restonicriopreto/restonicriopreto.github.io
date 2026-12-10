@@ -4,6 +4,12 @@ const MESES_SHOWROOM = 8;
 const CT_KEY = 'contagem_rascunho';
 const ctLer = () => { try { return JSON.parse(localStorage.getItem(CT_KEY)) || null; } catch (e) { return null; } };
 const ctSalvar = c => { try { localStorage.setItem(CT_KEY, JSON.stringify(c)); } catch (e) { } };
+function ehRolled(pid, desc) { return !!produto(pid)?.rolled || /rolled/i.test(desc || ''); }
+// lê só a data "abrir até" de uma foto (etiqueta separada do rolled)
+async function lerDataAbrir(file) {
+  const ft = await reduzirFoto(file); const r = await sb.functions.invoke('ler-serie', { body: { imagem: ft.b64, mime: 'image/jpeg' } });
+  if (r.error) throw r.error; if (r.data?.erro) throw new Error(r.data.erro); return r.data?.abrir_ate || null;
+}
 const somaMeses = (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setMonth(d.getMonth() + n); return d.toISOString().slice(0, 10); };
 
 async function telaContagem() {
@@ -34,6 +40,7 @@ async function telaContagem() {
           ${x.foto ? `<a href="${esc(x.foto)}" target="_blank" rel="noopener"><img src="${esc(x.foto)}" style="width:44px;height:44px;object-fit:cover;border-radius:6px"></a>` : ''}
           <span class="sp"><b>${esc(nomeIt(x))}</b>${x.serie ? `<br><span class="small">série ${esc(x.serie)}</span>` : ''}</span>
           ${x.serie ? '' : `<input type="number" min="1" class="in" data-q="${k}" value="${x.qtd || 1}" style="width:64px">`}
+          ${ehRolled(x.produto_id) ? `<label class="small">abrir até<br><input type="date" class="in" data-ab="${k}" value="${esc(x.abrir_ate || '')}" style="width:auto"></label><label class="btn sec peq" title="Foto da etiqueta da data">📅📷<input type="file" accept="image/*" capture="environment" data-abf="${k}" style="display:none"></label>` : ''}
           ${sr ? `<label class="small">chegou na loja<br><input type="month" class="in" data-cl="${k}" value="${esc((x.chegou_loja || '').slice(0, 7))}" style="width:auto"></label>` : ''}
           <button class="x" data-rm="${k}" title="Tirar">×</button></div>`).join('') : '<p class="small muted">Nada contado ainda.</p>'}
       </div>
@@ -43,6 +50,10 @@ async function telaContagem() {
     $$('[data-loc]').forEach(b => b.onclick = () => { if (b.dataset.loc === C.local) return; if (C.itens.length && !confirm('Trocar de local? O que já foi contado aqui continua na lista e vai junto com o novo local.')) return; C.local = b.dataset.loc; msg = ''; render(); });
     $$('[data-q]').forEach(i => i.onchange = () => { C.itens[i.dataset.q].qtd = Math.max(1, Number(i.value) || 1); render(); });
     $$('[data-cl]').forEach(i => i.onchange = () => { C.itens[i.dataset.cl].chegou_loja = i.value ? i.value + '-01' : null; render(); });
+    $$('[data-ab]').forEach(i => i.onchange = () => { C.itens[i.dataset.ab].abrir_ate = i.value || null; render(); });
+    $$('[data-abf]').forEach(i => i.onchange = async () => { const f = i.files[0]; if (!f) return; const k = Number(i.dataset.abf); aviso('⏳ Lendo a data…');
+      try { const d = await lerDataAbrir(f); if (!d) return aviso('Não achei a data "abrir até" na foto. Digite no campo da peça.', '#b85b16'); C.itens[k].abrir_ate = d; aviso(`✔ Abrir até <b>${fmtData(d)}</b> · ${esc(nomeIt(C.itens[k]))}`, '#2e7d32'); render(); }
+      catch (er) { aviso('Não consegui ler a foto: ' + esc(er.message || er), '#c0392b'); } });
     $$('[data-rm]').forEach(b => b.onclick = () => { C.itens.splice(Number(b.dataset.rm), 1); render(); });
     $('#ctComp').onchange = e => { C.completa = e.target.checked; ctSalvar(C); };
     $('#ctLimpa').onclick = () => { if (C.itens.length && !confirm('Apagar a lista desta contagem (nada foi gravado ainda)?')) return; C.itens = []; msg = ''; render(); };
@@ -55,7 +66,7 @@ async function telaContagem() {
     if (x.serie && C.itens.some(i => i.serie === x.serie)) return aviso(`⚠️ A série <b>${esc(x.serie)}</b> já foi contada.`, '#b85b16');
     const igual = !x.serie && !x.foto && C.itens.find(i => !i.serie && i.produto_id === x.produto_id && i.medida === x.medida);
     if (igual) igual.qtd = (Number(igual.qtd) || 1) + (Number(x.qtd) || 1); else C.itens.unshift({ qtd: 1, ...x });
-    aviso(`✔ <b>${esc(nomeIt(x))}</b>${x.serie ? ' · série ' + esc(x.serie) : ''} contado`, '#2e7d32'); render();
+    aviso(`✔ <b>${esc(nomeIt(x))}</b>${x.serie ? ' · série ' + esc(x.serie) : ''} contado${ehRolled(x.produto_id) && !x.abrir_ate ? '<br><b>É rolled:</b> agora tire a foto da etiqueta da data (abrir até) com o mesmo botão 📷, ou digite na peça.' : ''}`, '#2e7d32'); render();
   };
   // escolher produto/medida à mão (sem etiqueta ou quando a etiqueta não bate com nada)
   const escolherProduto = base => {
@@ -79,9 +90,12 @@ async function telaContagem() {
     let url = null;
     try { const path = `etiquetas/contagem-${Date.now()}-${lido.serie || 'sem'}.jpg`; const { error } = await sb.storage.from('fotos').upload(path, ft.blob, { upsert: true, contentType: 'image/jpeg' });
       if (!error) url = sb.storage.from('fotos').getPublicUrl(path).data.publicUrl; } catch (er) { }
+    if (lido.abrir_ate && !so(lido.codigo) && !so(lido.serie)) { const alvo = C.itens.find(i => ehRolled(i.produto_id) && !i.abrir_ate);
+      if (!alvo) return aviso(`Li a data <b>${fmtData(lido.abrir_ate)}</b>, mas não tem colchão rolled sem data na lista. Fotografe primeiro a etiqueta do colchão.`, '#b85b16');
+      alvo.abrir_ate = lido.abrir_ate; aviso(`✔ Abrir até <b>${fmtData(lido.abrir_ate)}</b> · ${esc(nomeIt(alvo))}`, '#2e7d32'); return render(); }
     const serie = so(lido.serie) || null, ach = casaCod(lido.codigo);
     const unicos = [...new Map(ach.map(c => [c.produto_id + '|' + (c.medida || 'Único'), c])).values()];
-    const base = { serie, foto: url, chegou_loja: null };
+    const base = { serie, foto: url, chegou_loja: null, abrir_ate: lido.abrir_ate || null };
     if (unicos.length === 1) { const c = unicos[0];
       if (!serie && produto(c.produto_id)?.tipo === 'colchao') { const s = so(prompt(`É ${produto(c.produto_id)?.nome} ${medidaTxt(c.medida) || ''}. Não li o nº de série, digite (só números) ou deixe vazio:`) || ''); base.serie = s || null; }
       return adicionar({ ...base, produto_id: c.produto_id, medida: c.medida || 'Único', qtd: base.serie ? 1 : Number(c.fator) > 1 ? Number(c.fator) : 1 }); }
@@ -93,7 +107,7 @@ async function telaContagem() {
     const sr = C.local === 'showroom', tot = C.itens.reduce((s, x) => s + (Number(x.qtd) || 1), 0);
     if (!confirm(`Gravar a contagem do ${sr ? 'SHOWROOM' : 'DEPÓSITO'}: ${tot} peça(s)?${C.completa ? `\n\nComo você marcou que contou tudo, o que estava no sistema e não foi contado sai do ${sr ? 'showroom' : 'estoque'}.` : ''}`)) return;
     const b = $('#ctGrava'); b.disabled = true; b.textContent = 'Gravando…';
-    const { data, error } = await sb.rpc('gravar_contagem', { p_local: C.local, p_itens: C.itens.map(x => ({ produto_id: x.produto_id, medida: x.medida || 'Único', qtd: Number(x.qtd) || 1, serie: x.serie || null, foto: x.foto || null, chegou_loja: x.chegou_loja || null })), p_completa: C.completa, quem: S.perfil?.nome || '' });
+    const { data, error } = await sb.rpc('gravar_contagem', { p_local: C.local, p_itens: C.itens.map(x => ({ produto_id: x.produto_id, medida: x.medida || 'Único', qtd: Number(x.qtd) || 1, serie: x.serie || null, foto: x.foto || null, chegou_loja: x.chegou_loja || null, abrir_ate: x.abrir_ate || null })), p_completa: C.completa, quem: S.perfil?.nome || '' });
     if (error) { b.disabled = false; b.textContent = '✔ Gravar contagem'; return falhou(error); }
     try { localStorage.removeItem(CT_KEY); } catch (e) { }
     toast(`Contagem gravada ✔ ${data.unidades} peça(s) com etiqueta${sr ? '' : ` · ${data.ajustes} acerto(s) no estoque`}`); location.hash = '#estoque';
@@ -104,6 +118,12 @@ async function telaContagem() {
 // ---------- Hoje: peças do showroom que já podem ir para oferta ----------
 async function cardsShowroom(el) {
   if (!el) return;
+  const lim2 = new Date(); lim2.setDate(lim2.getDate() + 60);
+  const { data: rol } = await sb.from('unidades').select('id, produto_id, medida, serie, abrir_ate, local').is('venda_item_id', null).not('abrir_ate', 'is', null).lte('abrir_ate', lim2.toISOString().slice(0, 10)).order('abrir_ate');
+  if (rol?.length) { const h2 = document.createElement('div'); const hoje = hojeISO();
+    h2.innerHTML = `<h2>📦 Rolled perto da data de abrir <span class="muted small">(${rol.length})</span></h2>` + rol.map(u => `<div class="tarefa"><span class="tg ${u.abrir_ate < hoje ? 'atr' : 'hj'}">${u.abrir_ate < hoje ? 'VENCIDO' : 'ATÉ ' + fmtDataCurta(u.abrir_ate)}</span>
+      <div class="info"><b>${esc(produto(u.produto_id)?.nome || '?')} ${esc(medidaTxt(u.medida) || '')}</b><small>abrir até ${fmtData(u.abrir_ate)}${u.serie ? ' · série ' + esc(u.serie) : ''}${u.local === 'showroom' ? ' · no showroom' : ''} · priorizar na venda ou desenrolar</small></div></div>`).join('');
+    el.appendChild(h2); }
   const lim = new Date(); lim.setMonth(lim.getMonth() - MESES_SHOWROOM);
   const { data } = await sb.from('unidades').select('id, produto_id, medida, serie, chegou_loja').eq('local', 'showroom').is('venda_item_id', null).lte('chegou_loja', lim.toISOString().slice(0, 10)).order('chegou_loja');
   if (!data?.length) return;
