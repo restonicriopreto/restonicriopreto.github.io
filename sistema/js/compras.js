@@ -10,10 +10,14 @@ async function carregarCustos(forcar) {
   if (S.custos && !forcar) return S.custos;
   const { data, error } = await sb.from('produto_custos').select('*');
   if (error) throw error;
-  S.custos = {}; (data || []).forEach(c => S.custos[c.produto_id + '|' + c.medida] = c);
+  S.custos = {}; (data || []).forEach(c => S.custos[c.produto_id + '|' + c.medida + (c.tecido ? '|' + c.tecido : '')] = c);
   return S.custos;
 }
-const custoDe = (pid, med) => (S.custos || {})[pid + '|' + med] || null;
+// custo por medida e, quando o fornecedor cobra por tecido/faixa (Sergio, Bonan, Noa), por tecido
+const custoDe = (pid, med, tec) => (tec && (S.custos || {})[pid + '|' + med + '|' + tec]) || (S.custos || {})[pid + '|' + med] || null;
+// tecido do item vendido: o campo tecido ou, nas vendas antigas, o tecido escrito na observação (ex.: "Suede Caramelo 48")
+const tecidoItem = i => { const p = produto(i.produto_id), tx = semEsp((i.tecido || '') + ' ' + (i.obs || ''));
+  return (p?.tecs || []).find(t => t && semEsp(t) === semEsp(i.tecido || '')) || (p?.tecs || []).filter(t => t && t.length > 2).find(t => tx.includes(semEsp(t))) || i.tecido || ''; };
 // caixas de compra (travesseiros, pillow tops): a fábrica vende por caixa; qtd = peças na caixa
 const caixasDe = (pid, med) => (produto(pid)?.caixas || []).filter(c => !c.medida || c.medida === med).sort((a, b) => a.qtd - b.qtd);
 const txtCaixa = i => i.caixa ? `${i.qtd / i.caixa.qtd} cx de ${i.caixa.qtd}` : '';
@@ -67,7 +71,7 @@ async function abaComprar() {
       nomes.map(f => { const l = grupos[f], oc = FCP.ocultos.has(f); return `<div class="card" data-forn="${esc(f)}" style="padding:10px 14px">
       <div class="row"><h3 style="margin:0;cursor:pointer" class="sp" data-tg="${esc(f)}">${oc ? '▸' : '▾'} ${esc(f)} <span class="muted small">· ${l.length} ${l.length > 1 ? 'itens' : 'item'}${l.some(i => (i.data_pedido || i.vendas?.data || hoje) <= hoje) ? ' · ⚠️' : ''}</span></h3>${oc ? '' : '<button class="btn peq" data-fazer>Fazer pedido com os marcados</button>'}</div>
       ${oc ? '' : `<table class="t compacto" style="box-shadow:none;margin-top:6px">
-      ${l.map(i => { const c = custoDe(i.produto_id, i.medida); return `<tr><td style="width:24px"><input type="checkbox" data-it="${i.id}" checked></td>
+      ${l.map(i => { const c = custoDe(i.produto_id, i.medida, tecidoItem(i)); return `<tr><td style="width:24px"><input type="checkbox" data-it="${i.id}" checked></td>
         <td><b>${esc(i.descricao)}</b>${i.qtd > 1 ? ' × ' + i.qtd : ''} <span class="small muted">${esc(medidaTxt(i.medida) || '')}${i.tecido ? ' · ' + esc(i.tecido) : ''}${i.obs ? ' · ' + esc(i.obs) : ''}</span></td>
         <td class="small"><a href="#venda/${i.vendas?.id}">nº ${i.vendas?.numero}</a> · ${esc(i.vendas?.cliente_nome || '')}</td><td>${pedir(i)} <input type="date" class="in" data-dped="${i.id}" value="${i.data_pedido || i.vendas?.data || hoje}" title="Mudar a data para pedir" style="width:auto;padding:2px 6px;font-size:12px"></td>
         <td style="text-align:right">${c ? brl2(c.custo_tabela * i.qtd) : '<span class="vtag a">sem custo</span>'}</td></tr>`; }).join('')}</table>`}</div>`; }).join('');
@@ -120,7 +124,7 @@ async function novaCompra(forn, vendaItens) {
   await carregarCustos();
   const fornecedores = [...new Set([...FABRICA, ...Object.values(S.custos).map(c => c.faturador)])].sort();
   const C = { fornecedor: forn || 'Orbhes', numero_pedido: '', verificador: '', lr_split: true, data: hojeISO(), pagamento: pagtoPadrao(forn || 'Orbhes'), obs: '' };
-  const its = vendaItens.map(i => { const c = custoDe(i.produto_id, i.medida); return { venda_item_id: i.id, venda: i.vendas, produto_id: i.produto_id, descricao: i.descricao, medida: i.medida, tecido: i.tecido || '', qtd: i.qtd, caixa: null, custo: c ? Number(c.custo_tabela) : 0, espelho_lr: !!c?.espelho_lr }; });
+  const its = vendaItens.map(i => { const c = custoDe(i.produto_id, i.medida, tecidoItem(i)); return { venda_item_id: i.id, venda: i.vendas, produto_id: i.produto_id, descricao: i.descricao, medida: i.medida, tecido: i.tecido || '', qtd: i.qtd, caixa: null, custo: c ? Number(c.custo_tabela) : 0, espelho_lr: !!c?.espelho_lr }; });
   let parc = [];
   const prev = () => FABRICA.includes(C.fornecedor) ? previsaoFabrica(C.data) : { de: '', ate: '' };
   let P = prev();
