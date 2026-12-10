@@ -395,6 +395,7 @@ async function telaVenda(id) {
      <div class="docs"><button class="btn sec peq" id="vdPed">🧾 Pedido</button>${v.nota_modo === 'sem' && !v.nf_numero ? `<span class="vtag c" title="Escolhido depois da entrega: só documento">📄 Sem nota <button class="x" id="vdSemOff" title="Desfazer">×</button></span>` : `<button class="btn sec peq" id="vdNf">📄 ${v.nf_numero ? 'NF ' + esc(v.nf_numero) : 'Nota fiscal'}</button>`}</div>
      ${its.filter(i => i.tipo === 'colchao' && !i.devolvido_em).map(i => { const r = dadosRestonic(v, i);
        return `<div style="margin-top:8px;padding-top:8px;border-top:1px solid #eceff5"><b class="small">${esc(i.descricao)} ${esc(medidaTxt(i.medida) || '')}</b><div class="small muted">${r.ok ? `série ${esc(r.s)} · código ${esc(r.p)}-${esc(r.d)}` : esc(r.falta)}</div>
+        ${!r.s ? `<label class="btn sec peq" style="cursor:pointer;margin-top:4px" title="Foto da etiqueta do colchão (ou digite a série)">📷 Pôr a série<input type="file" accept="image/*" hidden data-serie="${i.id}"></label> <button class="btn lnk peq" data-seriedig="${i.id}">digitar</button>` : ''}
         <div class="row" style="margin-top:4px;gap:6px">${i.termo_url ? `<button class="btn sec peq" data-doc="${esc(i.termo_url)}">📄 Termo</button>` : `<button class="btn sec peq" data-termo="${i.id}" ${r.ok ? '' : 'disabled'}>🛡️ ${i.termo_em ? 'Salvar termo' : 'Tirar termo'}</button>`}
          ${i.registro_em ? `<span class="vtag v">✅ Registrado ${fmtDataCurta(i.registro_em)}</span>${i.registro_url ? `<button class="btn lnk peq" data-doc="${esc(i.registro_url)}">📎 comprovante</button>` : `<button class="btn lnk peq" data-regdoc="${i.id}">📎 anexar comprovante</button>`}` : `<button class="btn sec peq" data-reg="${i.id}" ${r.ok ? '' : 'disabled'}>✅ Registrar</button>`}</div></div>`; }).join('')}
     </div>
@@ -434,6 +435,15 @@ async function telaVenda(id) {
     if (data.path) await sb.from('venda_itens').update({ termo_url: data.path, termo_em: new Date().toISOString() }).eq('id', i.id); // garante o botão 📄 Termo
     if (w) w.location = data.url; else window.open(data.url, '_blank'); toast('Termo salvo na venda ✔'); telaVenda(v.id); });
   $$('[data-doc]').forEach(b => b.onclick = () => abrirDoc(b.dataset.doc));
+  // série de colchão entregue antes do sistema (ou sem entrada de nota): foto da etiqueta ou digitada
+  const gravarSerie = async (id, lida) => { const s = (prompt(lida ? 'Confira o nº de série lido na etiqueta:' : 'Digite o nº de série (só números):', lida || '') || '').replace(/\D/g, '');
+    if (!s) return; const { error } = await sb.from('venda_itens').update({ serie: s }).eq('id', id); if (error) return falhou(error); toast('Série salva ✔'); telaVenda(v.id); };
+  $$('[data-seriedig]').forEach(b => b.onclick = () => gravarSerie(Number(b.dataset.seriedig), ''));
+  $$('[data-serie]').forEach(inp => inp.onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    toast('Lendo a etiqueta…'); let lido = {};
+    try { const ft = await reduzirFoto(f); const r = await sb.functions.invoke('ler-serie', { body: { imagem: ft.b64, mime: 'image/jpeg' } }); if (r.error) throw r.error; lido = r.data || {}; if (lido.erro) throw new Error(lido.erro); }
+    catch (er) { toast('Não consegui ler a foto. Digite a série.', true); }
+    gravarSerie(Number(inp.dataset.serie), String(lido.serie || '').replace(/\D/g, '')); });
   $$('[data-regdoc]').forEach(b => b.onclick = () => anexarComprovante(v, its.find(x => x.id === Number(b.dataset.regdoc))));
   $$('[data-reg]').forEach(b => b.onclick = () => registrarColchao(v, its.find(x => x.id === Number(b.dataset.reg))));
   $('#vdDesf').onclick = () => desfazerVenda(v, its);
