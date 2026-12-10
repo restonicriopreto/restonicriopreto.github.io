@@ -91,17 +91,23 @@ function situacaoCompra(c) {
   if (c.status === 'enviado') return 'espelho';
   return 'chegar';
 }
+// para onde vai o que foi comprado: venda (nº e cliente) ou estoque da loja
+const destinoCompra = c => { const ds = new Map(); (c.compra_itens || []).forEach(i => { const vi = i.venda_itens; const k = vi ? 'v' + vi.venda_id : 'est';
+  if (!ds.has(k)) ds.set(k, vi ? `<a href="#venda/${vi.venda_id}" class="lnkx">Venda ${vi.vendas?.numero || ''}</a> · ${esc((vi.vendas?.cliente_nome || '').split(' ')[0])}${vi.triangulada ? ' 🚚' : ''}` : 'Estoque'); });
+  return [...ds.values()].join('<br>'); };
 async function abaPedidos() {
-  const { data, error } = await sb.from('compras').select('*, compra_itens(descricao, qtd, custo_nota, chegou_em)').order('data', { ascending: false }).order('id', { ascending: false }).limit(1000);
+  const { data, error } = await sb.from('compras').select('*, compra_itens(descricao, qtd, custo_nota, chegou_em, venda_itens(venda_id, triangulada, vendas(numero, cliente_nome)))').order('data', { ascending: false }).order('id', { ascending: false }).limit(1000);
   if (error) return falhou(error);
   const tag = { chegar: '<span class="vtag a">A chegar</span>', parcial: '<span class="vtag c">Chegou parte</span>', recebido: '<span class="vtag v">Recebido</span>', pedir: '<span class="vtag a">A pedir</span>', espelho: '<span class="vtag a">⏳ Aguardando espelho</span>' };
   const render = () => {
     const l = (data || []).filter(c => FCP.f === 'todos' || (FCP.f === 'chegar' ? situacaoCompra(c) !== 'recebido' : situacaoCompra(c) === 'recebido'));
-    $('#cLista').innerHTML = l.length ? `<table class="t"><tr><th>Data</th><th>Fornecedor</th><th>Nº pedido</th><th>Itens</th><th style="text-align:right">Total da nota</th><th>Previsão</th><th>Situação</th></tr>
+    $('#cLista').innerHTML = l.length ? `<table class="t"><tr><th>Data</th><th>Fornecedor</th><th>Nº pedido</th><th>Itens</th><th>Destino</th><th style="text-align:right">Total da nota</th><th>Previsão</th><th>Situação</th></tr>
       ${l.map(c => `<tr class="lnk" data-id="${c.id}"><td>${fmtData(c.data)}</td><td><b>${esc(c.fornecedor)}</b></td><td>${c.numero_pedido ? esc(c.numero_pedido) + (c.verificador ? ` <span class="small muted">· ${esc(c.verificador)}</span>` : '') : (FABRICA.includes(c.fornecedor) ? '<span class="vtag a">⚠️ falta nº</span>' : '—')}</td>
         <td class="small">${esc((c.compra_itens || []).map(i => i.descricao + (i.qtd > 1 ? ' ×' + i.qtd : '')).join(' + '))}</td>
+        <td class="small">${destinoCompra(c)}</td>
         <td style="text-align:right">${brl2((c.compra_itens || []).reduce((s, i) => s + Number(i.custo_nota || 0) * i.qtd, 0))}</td>
         <td>${c.previsao_chegada ? fmtDataCurta(c.previsao_chegada) + (c.previsao_ate ? ' a ' + fmtDataCurta(c.previsao_ate) : '') : ''}</td><td>${tag[situacaoCompra(c)]}</td></tr>`).join('')}</table>` : '<div class="vazio">Nenhum pedido aqui.</div>';
+    $$('#cLista .lnkx').forEach(a => a.onclick = e => e.stopPropagation());
     $$('#cLista tr[data-id]').forEach(tr => tr.onclick = () => location.hash = '#compra/' + tr.dataset.id);
   };
   $('#cCorpo').innerHTML = `<div class="chips" id="cF" style="margin-bottom:10px">${[['chegar', 'A chegar'], ['recebido', 'Recebidos'], ['todos', 'Todos']].map(([k, t]) => `<span class="chip ${FCP.f === k ? 'on' : ''}" data-v="${k}">${t}</span>`).join('')}</div><div id="cLista"></div>`;

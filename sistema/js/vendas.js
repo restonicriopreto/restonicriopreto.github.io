@@ -323,14 +323,14 @@ const FV = { f: 'abertas', q: '' };
 function situacao(v) {
   const its = (v.venda_itens || []).filter(i => !i.devolvido_em);
   if (v.entregue_em) return 'entregue';
-  if (its.some(i => i.origem === 'pedido' && !i.chegou_em)) return its.some(i => i.entregue_em) ? 'parcial' : 'chegar';
+  if (its.some(i => i.origem === 'pedido' && !i.chegou_em && !i.triangulada)) return its.some(i => i.entregue_em) ? 'parcial' : 'chegar';
   return its.some(i => i.entregue_em) ? 'parcial' : 'entregar';
 }
 async function telaVendas() {
   const main = moldura('vendas', `<h1>Vendas</h1>
     <div class="filtros"><div class="chips" id="fvf">${[['abertas', 'Em andamento'], ['chegar', 'A chegar'], ['entregar', 'A entregar'], ['entregue', 'Entregues'], ['todas', 'Todas']].map(([k, t]) => `<span class="chip ${FV.f === k ? 'on' : ''}" data-v="${k}">${t}</span>`).join('')}</div>
     <input class="in" id="fvq" placeholder="Buscar cliente, nº, CPF ou telefone…" value="${esc(FV.q)}"></div><div id="lv"><p class="muted">Carregando…</p></div>`);
-  const { data, error } = await sb.from('vendas').select('*, venda_itens(origem, chegou_em, entregue_em, descricao, devolvido_em)').order('numero', { ascending: false }).limit(1000);
+  const { data, error } = await sb.from('vendas').select('*, venda_itens(origem, chegou_em, entregue_em, descricao, devolvido_em, triangulada)').order('numero', { ascending: false }).limit(1000);
   if (error) return falhou(error);
   const render = () => {
     const q = semEsp(FV.q);
@@ -360,7 +360,8 @@ async function telaVenda(id) {
      ${its.map(i => `<tr style="${i.devolvido_em ? 'opacity:.55' : ''}"><td><b>${lnkProd(i.produto_id, i.descricao)}</b><div class="small muted">${esc(medidaTxt(i.medida) || '')}${i.tecido ? ' · ' + esc(i.tecido) : ''}${i.obs ? ' · ' + esc(i.obs) : ''}${i.serie ? ' · série ' + esc(i.serie) : ''}</div></td><td>${i.qtd}</td><td style="text-align:right">${brl(i.valor)}</td>
        <td>${i.origem === 'estoque' ? 'Estoque da loja' : `Pedido em ${fmtData(i.data_pedido)}`}</td>
        <td style="white-space:nowrap">${i.devolvido_em ? `<span class="vtag a" title="${esc(i.devolvido_por || '')}">Devolvido ${fmtDataCurta(i.devolvido_em)}</span>` : i.entregue_em ? `<span class="vtag v" title="${esc(i.entregue_por || '')}">Entregue ${fmtDataCurta(i.entregue_em)}${i.entregue_por ? ' · ' + esc(i.entregue_por.split(' ')[0]) : ''}</span>`
-         : i.origem === 'pedido' && !i.chegou_em ? `<button class="btn sec peq" data-cheg="${i.id}">Chegou</button>`
+         : i.origem === 'pedido' && !i.chegou_em && i.triangulada ? `<span class="vtag c" title="Venda triangulada: a fábrica entrega direto no cliente">🚚 Fábrica entrega <button class="x" data-trioff="${i.id}" title="Desfazer: vai chegar na loja">×</button></span> <button class="btn peq" data-tri="${i.id}">✔ Entregue</button>`
+         : i.origem === 'pedido' && !i.chegou_em ? `<button class="btn sec peq" data-cheg="${i.id}">Chegou</button> <button class="btn lnk peq" data-trion="${i.id}" title="Venda triangulada: a fábrica entrega direto no cliente">🚚 fábrica entrega?</button>`
          : `${i.origem === 'pedido' ? `<span class="vtag c" title="${esc(i.chegou_por || '')}">Chegou ${fmtDataCurta(i.chegou_em)}</span> ` : ''}<button class="btn peq" data-ent="${i.id}">Entregar</button>`}</td></tr>`).join('')}
      </table>
      ${its.filter(i => !i.devolvido_em && !i.entregue_em && (i.origem !== 'pedido' || i.chegou_em)).length > 1 ? '<div class="row" style="margin-top:8px"><span class="sp"></span><button class="btn sec peq" id="vdEntTodos">Entregar todos os que estão na loja</button></div>' : ''}
@@ -396,6 +397,11 @@ async function telaVenda(id) {
   const nomeIt = id => { const i = its.find(x => x.id === Number(id)); return i ? `${i.descricao} ${medidaTxt(i.medida) || ''}` : ''; };
   $$('[data-cheg]').forEach(b => b.onclick = async () => { const dia = await confirmarData('Chegou na loja', esc(nomeIt(b.dataset.cheg))); if (!dia) return;
     const { error } = await sb.from('venda_itens').update({ chegou_em: dia, chegou_por: S.perfil?.nome || null }).eq('id', b.dataset.cheg); if (error) return falhou(error); toast('Chegada registrada ✔'); telaVenda(v.id); });
+  $$('[data-trion],[data-trioff]').forEach(b => b.onclick = async () => { const on = !!b.dataset.trion, id = b.dataset.trion || b.dataset.trioff;
+    if (on && !confirm(`${nomeIt(id)}: a fábrica entrega direto no cliente (venda triangulada)? Ele não passa pela loja nem entra no estoque.`)) return;
+    const { error } = await sb.from('venda_itens').update({ triangulada: on }).eq('id', id); if (error) return falhou(error); telaVenda(v.id); });
+  $$('[data-tri]').forEach(b => b.onclick = async () => { const dia = await confirmarData('A fábrica entregou ao cliente', esc(nomeIt(b.dataset.tri))); if (!dia) return;
+    const { error } = await sb.rpc('entregar_triangulada', { ids: [Number(b.dataset.tri)], dia, quem: S.perfil?.nome || '' }); if (error) return falhou(error); toast('Entrega registrada ✔'); telaVenda(v.id); });
   const entregar = async (ids, txt) => { const dia = await confirmarData('Entregue ao cliente', txt); if (!dia) return;
     const { error } = await sb.rpc('entregar_itens', { ids, dia, quem: S.perfil?.nome || '' }); if (error) return falhou(error); toast('Entrega registrada ✔'); telaVenda(v.id); };
   $$('[data-ent]').forEach(b => b.onclick = () => entregar([Number(b.dataset.ent)], esc(nomeIt(b.dataset.ent))));

@@ -14,7 +14,7 @@ function montarNFe(v, its, o) {
   const items = its.map((i, k) => {
     const p = produto(i.produto_id) || {}, ncm = String(p.ncm || '').replace(/\D/g, '');
     const bruto = k === its.length - 1 ? Math.round((alvo - acum) * 100) / 100 : Math.round(Number(i.valor) * alvo / soma * 100) / 100; acum += bruto;
-    const st = !!p.icms_st, cfop = o.fabrica ? (fora ? '6120' : '5120') : st ? (fora ? '6404' : '5405') : (fora ? '6102' : '5102');
+    const fab = o.fabrica && (i.triangulada || !its.some(x => x.triangulada)), st = !!p.icms_st, cfop = fab ? (fora ? '6120' : '5120') : st ? (fora ? '6404' : '5405') : (fora ? '6102' : '5102');
     const cest = String(p.cest || (/^94042[19]/.test(ncm) ? '2806100' : '')).replace(/\D/g, '');
     return { numero_item: k + 1, codigo_produto: String(i.produto_id || i.id), descricao: `${p.nome_lista || i.descricao || ''} ${medidaTxt(i.medida) || ''}`.trim().toUpperCase().slice(0, 120),
       cfop, unidade_comercial: p.unidade || 'UN', quantidade_comercial: Number(i.qtd), valor_unitario_comercial: Math.round(bruto / Number(i.qtd) * 10000) / 10000, valor_bruto: bruto,
@@ -42,7 +42,8 @@ async function abrirNotaFiscal(vendaId) {
   const its = (v.venda_itens || []).filter(i => !i.devolvido_em).sort((a, b) => a.ordem - b.ordem);
   const atual = (notas || []).find(n => ['autorizado', 'processando_autorizacao'].includes(n.status));
   const m = document.createElement('div'); m.className = 'modal'; document.body.appendChild(m); m.__fechar = () => m.remove();
-  const o = { fabrica: false, amb: atual?.ambiente || nfeAmb(), obs: `PEDIDO DE COMPRA NR. ${v.numero} - PAGTO ${textoPagamento(v).toUpperCase()}` };
+  const o = { fabrica: (v.venda_itens || []).some(i => i.triangulada && !i.devolvido_em), amb: atual?.ambiente || nfeAmb(), obs: `PEDIDO DE COMPRA NR. ${v.numero} - PAGTO ${textoPagamento(v).toUpperCase()}` };
+  if (o.fabrica) o.obs += ' | Mercadoria sera entregue por Orbhes Espumas e Colchoes Ltda, CNPJ: 05.937.946/0001-00, IE: 254.656.420';
   const desenhar = n => {
     const d = montarNFe(v, its, o), faltam = [];
     if (!d.cpf_destinatario && !d.cnpj_destinatario) faltam.push('CPF do cliente'); if (!d.logradouro_destinatario || !d.cep_destinatario || !d.municipio_destinatario) faltam.push('endereço completo do cliente');

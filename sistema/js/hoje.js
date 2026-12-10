@@ -25,7 +25,7 @@ async function telaHoje() {
     sb.from('orcamentos').select('*').not('status', 'in', '("Venda Efetuada","Desistência")').order('numero'),
     sb.from('pagar').select('*').is('pago_em', null).lte('vencimento', em3).order('vencimento').limit(1000),
     sb.from('receber').select('*, vendas(id, numero, cliente_nome, telefone)').is('recebido_em', null).lte('vencimento', em3).order('vencimento').limit(1000),
-    sb.from('vendas').select('id, numero, cliente_nome, data, entrega_prevista, entregue_em, venda_itens(origem, chegou_em, entregue_em, devolvido_em, descricao)').is('entregue_em', null).limit(1000)]);
+    sb.from('vendas').select('id, numero, cliente_nome, data, entrega_prevista, entregue_em, venda_itens(origem, chegou_em, entregue_em, devolvido_em, descricao, triangulada)').is('entregue_em', null).limit(1000)]);
   if (ro.error) return falhou(ro.error);
   const G = [];  // grupos: { k, t, subs: [{ k, t, n, verm, html, depois, prox }] }
 
@@ -63,7 +63,7 @@ async function telaHoje() {
   let notas = []; try { notas = await notasACaminho(); } catch (e) { }
   const sexta = new Date().getDay() === 5 && new Date().getHours() >= 11;
   const vAbertas = (rv.data || []).map(v => ({ ...v, its: (v.venda_itens || []).filter(i => !i.devolvido_em) })).filter(v => v.its.some(i => !i.entregue_em));
-  const prontas = vAbertas.filter(v => !v.entrega_prevista && v.its.every(i => i.entregue_em || i.origem !== 'pedido' || i.chegou_em));
+  const prontas = vAbertas.filter(v => !v.entrega_prevista && v.its.every(i => i.entregue_em || i.origem !== 'pedido' || i.chegou_em || i.triangulada));
   const progr = vAbertas.filter(v => v.entrega_prevista && v.entrega_prevista <= amanha);
   const chegouEm = v => v.its.map(i => i.chegou_em || v.data).sort().pop();
   const cNc = i => linhaT((i.vendas?.data || '') <= d2 || sexta ? 'PEDIR' : 'NOVO', (i.vendas?.data || '') <= d2 || sexta ? 'atr' : 'hj', `${esc(i.descricao || '')} ${esc(medidaTxt(i.medida) || '')} × ${i.qtd}`,
@@ -73,7 +73,7 @@ async function telaHoje() {
   const cPr = v => { const ch = chegouEm(v), atr = ch < somaDias(hoje, -3);
     return linhaT(atr ? 'MARCAR' : 'PRONTA', atr ? 'atr' : 'hj', `${esc(v.cliente_nome)} · pedido ${v.numero}`, `tudo na loja desde ${fmtData(ch)} · combinar a entrega com o cliente`, `<a class="btn sec peq" href="#venda/${v.id}">Abrir</a>`); };
   const cPg2 = v => linhaT(v.entrega_prevista < hoje ? 'ATRASADA' : v.entrega_prevista === hoje ? 'HOJE' : 'AMANHÃ', v.entrega_prevista < hoje ? 'atr' : 'hj', `${esc(v.cliente_nome)} · pedido ${v.numero}`,
-    `entrega ${fmtData(v.entrega_prevista)} · ${v.its.filter(i => !i.entregue_em).map(i => esc(i.descricao)).join(', ')}`, `<a class="btn sec peq" href="#venda/${v.id}">Abrir</a>`);
+    `entrega ${fmtData(v.entrega_prevista)} · ${v.its.filter(i => !i.entregue_em).map(i => esc(i.descricao) + (i.triangulada && !i.chegou_em ? ' (🚚 fábrica entrega)' : '')).join(', ')}`, `<a class="btn sec peq" href="#venda/${v.id}">Abrir</a>`);
   G.push({ k: 'ped', t: '📦 Pedidos', subs: [
     { k: 'pedir', t: 'A pedir à fábrica', n: naoComp.length, verm: naoComp.some(i => (i.vendas?.data || '') <= d2) || (sexta && naoComp.length > 0), html: naoComp.map(cNc).join('') },
     { k: 'cheg', t: 'Chegando da fábrica', n: notas.length, verm: notas.some(n => (n.faturada_em || n.emissao || '') < somaDias(hoje, -10)), html: notas.map(cNf).join(''), depois: el => window.cardsRecebidas && cardsRecebidas(el) },

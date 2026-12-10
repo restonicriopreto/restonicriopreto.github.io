@@ -14,7 +14,7 @@ async function telaEstoque() {
   $('#eNotas').onclick = () => listaNotas(); $('#eCont').onclick = () => location.hash = '#contagem';
   const [rs, rc, ru, rv] = await Promise.all([
     sb.from('estoque_saldo').select('*'),
-    sb.from('compra_itens').select('id, produto_id, descricao, medida, tecido, qtd, venda_item_id, compra_id, compras(ref_loja, numero_pedido, fornecedor, previsao_chegada), venda_itens(venda_id, vendas(numero, cliente_id, cliente_nome))').is('chegou_em', null).limit(2000),
+    sb.from('compra_itens').select('id, produto_id, descricao, medida, tecido, qtd, venda_item_id, compra_id, compras(ref_loja, numero_pedido, fornecedor, previsao_chegada), venda_itens(venda_id, triangulada, vendas(numero, cliente_id, cliente_nome))').is('chegou_em', null).limit(2000),
     sb.from('unidades').select('id, produto_id, medida, tecido, serie, foto_url, local, chegou_loja, abrir_ate').is('venda_item_id', null).limit(5000),
     sb.from('venda_itens').select('id, produto_id, medida, tecido, qtd, serie, venda_id, vendas(numero, cliente_id, cliente_nome)').not('chegou_em', 'is', null).is('entregue_em', null).is('devolvido_em', null).not('produto_id', 'is', null).limit(2000)]);
   if (rs.error) return falhou(rs.error); if (rc.error) return falhou(rc.error); if (ru.error) return falhou(ru.error);
@@ -26,7 +26,7 @@ async function telaEstoque() {
   const prod = id => P[id] = P[id] || { id, med: {}, saldo: 0, caminho: 0, res: 0, series: [] };
   const med = (id, m, t) => { const k = (m || 'Único') + (t ? ' · ' + t : ''); const x = prod(id); return x.med[k] = x.med[k] || { produto_id: id, medida: m || 'Único', tecido: t || '', saldo: 0, custo: null, caminho: [], series: [], res: [] }; };
   (rs.data || []).forEach(s => { const l = med(s.produto_id, s.medida, s.tecido); l.saldo = s.saldo; l.custo = s.custo_medio; prod(s.produto_id).saldo += s.saldo; });
-  (rc.data || []).forEach(c => { med(c.produto_id, c.medida, c.tecido).caminho.push(c); prod(c.produto_id).caminho += c.qtd; });
+  (rc.data || []).filter(c => !c.venda_itens?.triangulada).forEach(c => { med(c.produto_id, c.medida, c.tecido).caminho.push(c); prod(c.produto_id).caminho += c.qtd; });
   rr.forEach(v => { med(v.produto_id, v.medida, v.tecido).res.push({ ...v, u: uPorVi[v.id] }); prod(v.produto_id).res += Number(v.qtd) || 1; });
   const showroom = (ru.data || []).filter(u => u.local === 'showroom').sort((a, b) => String(a.chegou_loja).localeCompare(String(b.chegou_loja)));
   (ru.data || []).filter(u => u.local !== 'showroom').forEach(u => { med(u.produto_id, u.medida, u.tecido).series.push(u); prod(u.produto_id).series.push(u); });
