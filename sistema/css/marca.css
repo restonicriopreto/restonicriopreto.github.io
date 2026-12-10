@@ -1,0 +1,29 @@
+/* ===== Identidade Restonic (manual da marca) =====
+   Cores: azul Restonic PMS 652 #89A2C4 · azul escuro PMS 648 #4E6282 · cinzas Cool Grey 10 #63666A e 8 #888B8D · claro PMS 7541 #DDE4E6
+   Fonte: Gotham no manual -> Montserrat (gratuita, mesmo desenho) */
+@import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap');
+:root{--azul:#4E6282;--azul2:#4E6282;--marca:#89A2C4;--marca-cl:#DDE4E6;--fundo:#F1F4F6;--borda:#DDE4E6;--cinza:#63666A;--texto:#2E3236}
+body{font-family:Montserrat,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;letter-spacing:-.1px}
+h1{font-weight:700;color:var(--azul)}
+
+/* menu lateral: azul escuro da marca, logo oficial em branco */
+.side{background:var(--azul)}
+.logo{font-size:0;height:46px;background:url(../img/logo-branco.png) no-repeat left top/158px auto;position:relative}
+.logo small{font-size:10px;letter-spacing:4.2px;opacity:.85;position:absolute;left:1px;top:31px;font-weight:600}
+.nav a{color:#e3e9f1}
+.nav a:hover{background:#ffffff1f}
+.nav a.on{background:#fff;color:var(--azul)}
+.user button{color:#e3e9f1}
+
+/* destaques no azul Restonic */
+.chip.on,.seg span.on{background:var(--azul);border-color:var(--azul)}
+.in:focus{outline:2px solid #89A2C466;border-color:var(--marca)}
+.btn.sec{border-color:var(--marca)}
+.card h3{color:var(--azul);letter-spacing:1px}
+.t th{color:var(--azul);background:#F6F8FA}
+.dopt:hover,.dopt.hl{background:#EEF2F7}
+.busca .in{border-color:var(--marca)}
+
+/* lua da marca, discreta, no pé do menu */
+.side:after{content:"";position:absolute;right:14px;bottom:70px;width:46px;height:46px;background:url(../img/lua.svg) no-repeat center/contain;opacity:.18;pointer-events:none}
+@media (max-width:700px){.side:after{display:none}}
