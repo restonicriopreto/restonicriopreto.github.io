@@ -1016,7 +1016,7 @@ function editarProduto(p0) {
     if (!reg.nome) return toast('Falta o nome', true);
     if (!reg.fornecedor) return toast('Falta o fornecedor', true);
     lerTabela();
-    reg.tecidos = tecsEd[0] === '' ? null : tecsEd;
+    reg.tecidos = tecsEd[0] === '' ? [] : tecsEd;
     const precos = tecsEd.flatMap(t => meds.map(md => { const v = valsEd[t + '|' + md] || {}; return { medida: md, tecido: t, preco_18x: lerNum(v.a), preco_de: p.tipo === 'colchao' ? lerNum(v.d) : null }; }));
     if (precos.some(x => x.preco_18x != null && isNaN(x.preco_18x))) return toast('Algum preço está inválido', true);
     try {
