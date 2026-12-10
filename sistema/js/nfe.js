@@ -16,7 +16,7 @@ function montarNFe(v, its, o) {
     const bruto = k === its.length - 1 ? Math.round((alvo - acum) * 100) / 100 : Math.round(Number(i.valor) * alvo / soma * 100) / 100; acum += bruto;
     const fab = o.fabrica && (i.triangulada || !its.some(x => x.triangulada)), st = !!p.icms_st, cfop = fab ? (fora ? '6120' : '5120') : st ? (fora ? '6404' : '5405') : (fora ? '6102' : '5102');
     const cest = String(p.cest || (/^94042[19]/.test(ncm) ? '2806100' : '')).replace(/\D/g, '');
-    return { numero_item: k + 1, codigo_produto: String(i.produto_id || i.id), descricao: `${p.nome_lista || i.descricao || ''} ${medidaTxt(i.medida) || ''}`.trim().toUpperCase().slice(0, 120),
+    return { numero_item: k + 1, codigo_produto: String(i.produto_id || i.id), descricao: `${semInterno(p.nome_lista || i.descricao || '')} ${medidaTxt(i.medida) || ''}`.trim().toUpperCase().slice(0, 120),
       cfop, unidade_comercial: p.unidade || 'UN', quantidade_comercial: Number(i.qtd), valor_unitario_comercial: Math.round(bruto / Number(i.qtd) * 10000) / 10000, valor_bruto: bruto,
       unidade_tributavel: p.unidade || 'UN', quantidade_tributavel: Number(i.qtd), valor_unitario_tributavel: Math.round(bruto / Number(i.qtd) * 10000) / 10000,
       codigo_ncm: ncm, ...(cest ? { cest } : {}), icms_origem: Number(p.origem || 0), icms_situacao_tributaria: st ? '500' : '102', pis_situacao_tributaria: '99', cofins_situacao_tributaria: '99' };

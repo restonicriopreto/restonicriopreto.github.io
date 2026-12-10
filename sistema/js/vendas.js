@@ -551,7 +551,7 @@ function pedidoHTML(v, its) {
     <div class="g" style="grid-template-columns:1fr 2fr">${f('Telefone', esc(v.telefone || ''))}${f('E-mail', esc(v.email || ''))}</div>
     <div class="sec">Produtos</div>
     <table><tr><th>Produto</th><th>Medida</th><th class="c">Qtd.</th><th class="r">Valor un.</th><th class="r">Valor total</th></tr>
-     ${its.map(i => `<tr><td><b>${esc(i.descricao)}</b>${i.tecido ? ' · ' + esc(i.tecido) : ''}${i.obs ? '<br><small>' + esc(i.obs) + '</small>' : ''}</td><td>${esc(medidaTxt(i.medida) || '')}</td><td class="c">${i.qtd}</td><td class="r">${brl(Number(i.valor || 0) / (i.qtd || 1))}</td><td class="r">${brl(i.valor)}</td></tr>`).join('')}</table>
+     ${its.map(i => `<tr><td><b>${esc(semInterno(i.descricao))}</b>${i.tecido ? ' · ' + esc(i.tecido) : ''}${semInterno(i.obs) ? '<br><small>' + esc(semInterno(i.obs)) + '</small>' : ''}</td><td>${esc(medidaTxt(i.medida) || '')}</td><td class="c">${i.qtd}</td><td class="r">${brl(Number(i.valor || 0) / (i.qtd || 1))}</td><td class="r">${brl(i.valor)}</td></tr>`).join('')}</table>
     <div class="tot"><div>TOTAL<b>${brl(its.reduce((a, i) => a + Number(i.valor || 0), 0))}</b></div></div>
     <div class="pg"><b style="color:#4E6282">Forma de pagamento:</b> ${pg}</div>${v.obs ? `<div class="pg"><b style="color:#4E6282">Obs.:</b> ${esc(v.obs)}</div>` : ''}
     <div class="sec">Condições da venda</div>

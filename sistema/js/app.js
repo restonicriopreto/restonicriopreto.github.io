@@ -159,6 +159,8 @@ function prepProduto(p) {
 const precoDe = (p, m, t) => (p && ((t && p.precosT[t] && p.precosT[t][m]) || (!p.tecs.length && p.precos[m]))) || null;
 const tecPadrao = (p, m, t) => (!p || !p.tecs.length) ? '' : (t && p.precosT[t] && (!m || p.precosT[t][m]) ? t : (p.tecs.find(x => !m || p.precosT[x][m]) || p.tecs[0]));
 // vídeos do produto: os marcados no cadastro + os que têm o nome da tecnologia na descrição
+// nomes só internos (fornecedor Sergio) não vão para o cliente: pedido e nota
+const semInterno = t => String(t || '').replace(/\bS[EÉ]RGI[OÓ]?\b\s*(—|-|·)?\s*/gi, '').replace(/\s{2,}/g, ' ').trim();
 const semEsp = s => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
 const videosAuto = p => S.videos.filter(v => v.uso === 'tecnologia' && semEsp(v.titulo).length > 3 && semEsp((p.descricao || '') + ' ' + p.nome).includes(semEsp(v.titulo))).map(v => v.id);
 const videosDoProduto = p => [...new Set([...(p.video_ids || []), ...videosAuto(p)])];
@@ -275,7 +277,7 @@ function proximoPasso(o) {
   }
   if (o.status === 'Adiou') {
     if (!o.retomar_em) return { tipo: 'adiou', quando: hoje, txt: '⚠️ Falta data de retomada' };
-    return { tipo: 'adiou', toque: 'toque3', quando: o.retomar_em, txt: 'Retomar contato' };
+    return { tipo: 'adiou', toque: 'adiou', quando: o.retomar_em, txt: 'Retomar contato' };
   }
   const t2 = o.chamar_em || somaDias(o.data, 2);
   const t3 = somaDias(o.toque2_feito || t2, 5);
@@ -288,7 +290,7 @@ function proximoPasso(o) {
   return { tipo: 'decidir', quando: o.toque5_feito, txt: '5º toque feito – decidir' };
 }
 function msgToque(o, toque) {
-  const chave = toque === 'reeng' ? 'msg_reeng' : 'msg_' + toque;
+  const chave = toque === 'adiou' && !S.config.msg_adiou ? 'msg_toque3' : 'msg_' + toque;
   const video = (S.videos.find(v => v.uso === 'toque2') || {}).url || '';
   const nome = o.chamar_de || (o.cliente_nome || '').split(' ')[0];
   return String(S.config[chave] || '').replaceAll('{nome}', nome).replaceAll('{voce}', voce(nome + ' ' + (o.cliente_nome || ''))).replaceAll('{video}', video);
@@ -1107,6 +1109,7 @@ async function telaAjustes() {
     ['msg_toque2', 'Mensagem do 2º toque', 'Use {nome} e {video} (vídeo Rolled)'],
     ['msg_toque3', 'Mensagem do 3º toque', '{nome}'], ['msg_toque4', 'Mensagem do 4º toque', '{nome}'],
     ['msg_toque5', 'Mensagem do 5º toque', '{nome}'], ['msg_reeng', 'Mensagem de reengajamento (concorrência, 120 dias)', '{nome}'],
+    ['msg_adiou', 'Mensagem de quem adiou (vai na data do Retomar em)', '{nome}'],
     ['msg_parabens', 'Mensagem de parabéns (pós-venda)', 'Use {nome}, {numero} (pedido) e {atendente} (quem vendeu)'],
     ['msg_avaliacao', 'Mensagem de avaliação (até 5 dias depois da entrega)', 'Use {link} (link de avaliação do Google)']
   ];
