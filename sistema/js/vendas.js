@@ -63,9 +63,13 @@ async function fecharVenda(o) {
   if (o.cliente_id) { const { data } = await sb.from('clientes').select('*').eq('id', o.cliente_id).maybeSingle(); cli = data || {}; }
   const its = itensDoOrcamento(o);
   const pids = [...new Set(its.map(x => x.produto_id).filter(Boolean))];
-  const [saldos, rcam, rcred] = await Promise.all([saldosEstoque(pids),
+  const [saldos, rcam, rcred, rsr] = await Promise.all([saldosEstoque(pids),
     pids.length ? sb.from('compra_itens').select('id, produto_id, medida, tecido, qtd, compras(ref_loja, numero_pedido, fornecedor, data, previsao_chegada)').is('chegou_em', null).is('venda_item_id', null).in('produto_id', pids) : Promise.resolve({ data: [] }),
-    o.cliente_id ? sb.from('creditos').select('*').eq('cliente_id', o.cliente_id).is('usado_venda_id', null) : Promise.resolve({ data: [] })]);
+    o.cliente_id ? sb.from('creditos').select('*').eq('cliente_id', o.cliente_id).is('usado_venda_id', null) : Promise.resolve({ data: [] }),
+    pids.length ? sb.from('unidades').select('id, produto_id, medida, chegou_loja').eq('local', 'showroom').is('venda_item_id', null).in('produto_id', pids).order('chegou_loja') : Promise.resolve({ data: [] })]);
+  // peças do showroom (expostas) que podem ser vendidas: a mais antiga primeiro
+  const showroom = {}; (rsr.data || []).forEach(u => { const k = u.produto_id + '|' + (u.medida || 'Único'); (showroom[k] = showroom[k] || []).push(u); });
+  const srLivres = x => (showroom[x.produto_id + '|' + (x.medida || 'Único')] || []).filter(u => !its.some(y => y !== x && y.sel && y.origem === 'showroom' && (y.unidade_ids || []).includes(u.id)));
   const caminho = {}; (rcam.data || []).forEach(c => { const k = [c.produto_id, c.medida, c.tecido || ''].join('|'); (caminho[k] = caminho[k] || []).push(c); });
   const creditos = rcred.data || [];
   const V = {
@@ -131,13 +135,15 @@ async function fecharVenda(o) {
             const s = saldos[chave(x)], tem = s ? s.saldo : 0;
             const livres = (caminho[chave(x)] || []).filter(c => !its.some(y => y !== x && y.sel && y.compra_item_id === c.id)), cr = livres.find(c => c.id === x.compra_item_id) || livres[0];
             const refCr = cr ? (cr.compras?.ref_loja || cr.compras?.numero_pedido || '') : '';
+            const sr = srLivres(x);
             return `<div class="vit ${x.sel ? '' : 'off'}" data-n="${n}">
              <div class="row"><input type="checkbox" data-sel ${x.sel ? 'checked' : ''}><div class="sp"><b>${esc(x.descricao)}</b><div class="small muted">${TIPO_TXT[x.tipo] || ''} · ${esc(medidaTxt(x.medida) || 'tamanho único')}${x.tecido ? ' · ' + esc(x.tecido) : ''}</div></div>
               <input class="in" data-qtd value="${x.qtd}" inputmode="numeric" style="width:52px;text-align:center" title="Quantidade">
               <input class="in" data-val value="${num(x.valor)}" inputmode="decimal" style="width:110px;text-align:right;font-weight:700" title="Valor total do item"></div>
              ${x.sel ? `<div class="row" style="margin:8px 0 0 26px;flex-wrap:wrap">
-              <span class="estq ${tem > 0 ? 'ok' : ''}">${tem > 0 ? tem + ' na loja' : '0 na loja'}</span>${livres.length ? `<span class="estq" title="Pedido para o estoque, ainda não chegou">${livres.reduce((a, c) => a + c.qtd, 0)} a caminho</span>` : ''}
-              <div class="seg" data-orig>${tem >= x.qtd ? `<span class="${x.origem === 'estoque' && x.levou ? 'on' : ''}" data-o="levou" title="Sai da loja agora com o cliente">Levou na hora</span><span class="${x.origem === 'estoque' && !x.levou ? 'on' : ''}" data-o="estoque">Entregar do estoque</span>` : ''}${cr && tem < x.qtd ? `<span class="${x.compra_item_id ? 'on' : ''}" data-o="reserva" data-ci="${cr.id}" title="Fica com o item que já foi pedido para o estoque">Reservar do pedido ${esc(refCr)}</span>` : ''}<span class="${x.origem === 'pedido' && !x.compra_item_id ? 'on' : ''}" data-o="pedido">Pedir ao fornecedor</span></div>
+              <span class="estq ${tem > 0 ? 'ok' : ''}">${tem > 0 ? tem + ' na loja' : '0 na loja'}</span>${livres.length ? `<span class="estq" title="Pedido para o estoque, ainda não chegou">${livres.reduce((a, c) => a + c.qtd, 0)} a caminho</span>` : ''}${sr.length ? `<span class="estq ok" title="Peças expostas no showroom">${sr.length} no showroom</span>` : ''}
+              <div class="seg" data-orig>${tem >= x.qtd ? `<span class="${x.origem === 'estoque' && x.levou ? 'on' : ''}" data-o="levou" title="Sai da loja agora com o cliente">Levou na hora</span><span class="${x.origem === 'estoque' && !x.levou ? 'on' : ''}" data-o="estoque">Entregar do estoque</span>` : ''}${cr && tem < x.qtd ? `<span class="${x.compra_item_id ? 'on' : ''}" data-o="reserva" data-ci="${cr.id}" title="Fica com o item que já foi pedido para o estoque">Reservar do pedido ${esc(refCr)}</span>` : ''}${sr.length >= x.qtd ? `<span class="${x.origem === 'showroom' ? 'on' : ''}" data-o="showroom" data-us="${sr.slice(0, x.qtd).map(u => u.id).join(',')}" title="Vende a peça exposta; ela sai do showroom e o pedido sai como peça de showroom">Peça do showroom</span>` : ''}<span class="${x.origem === 'pedido' && !x.compra_item_id ? 'on' : ''}" data-o="pedido">Pedir ao fornecedor</span></div>
+              ${x.origem === 'showroom' ? `<label class="small" style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap"><input type="checkbox" data-srlev ${x.levou ? 'checked' : ''}> levou na hora</label>` : ''}
               ${x.compra_item_id && cr ? `<span class="small muted">Pedido ${esc(refCr)} ${esc(cr.compras?.fornecedor || '')}${cr.compras?.previsao_chegada ? ' · chega ~' + fmtDataCurta(cr.compras.previsao_chegada) : ''}</span>` : ''}
               ${x.origem === 'pedido' && !x.compra_item_id ? `<label class="small muted" style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap">Pedir em <input type="date" class="in" data-dped value="${x.data_pedido || ''}" style="width:auto"></label>` : ''}
               <input class="in" data-obs value="${esc(x.obs || '')}" placeholder="Obs. (cor, pés, detalhe)" style="flex:1;min-width:160px">
@@ -226,9 +232,10 @@ async function fecharVenda(o) {
       $('[data-sel]', el).onchange = e => { x.sel = e.target.checked; mexeu = true; recalc(); desenhar(); };
       $('[data-qtd]', el).onchange = e => { const q = Math.max(1, parseInt(e.target.value) || 1); if (!x.manual) x.valor = arred(x.tabela * q * (V.gaveta && V.forma === 'pix' ? 0.85 : fatorForma(V.forma, V.parcelas, V.debito)), x.tabela); else x.valor = x.valor / x.qtd * q; x.qtd = q; mexeu = true; desenhar(); };
       $('[data-val]', el).onchange = e => { const v = Number(String(e.target.value).replace(/\./g, '').replace(',', '.')); if (!isNaN(v)) { x.valor = v; x.manual = true; } mexeu = true; desenhar(); };
-      $$('[data-o]', el).forEach(s => s.onclick = () => { const o2 = s.dataset.o; x.levou = o2 === 'levou'; x.compra_item_id = null;
+      $$('[data-o]', el).forEach(s => s.onclick = () => { const o2 = s.dataset.o; x.levou = o2 === 'levou'; x.compra_item_id = null; x.unidade_ids = o2 === 'showroom' ? s.dataset.us.split(',').map(Number) : null;
         if (o2 === 'reserva') { const c = (caminho[chave(x)] || []).find(c => c.id === Number(s.dataset.ci)); x.origem = 'pedido'; x.compra_item_id = c.id; x.data_pedido = c.compras?.data || hojeISO(); }
         else x.origem = x.levou ? 'estoque' : o2; mexeu = true; desenhar(); });
+      const sl = $('[data-srlev]', el); if (sl) sl.onchange = e => { x.levou = e.target.checked; mexeu = true; };
       const dp = $('[data-dped]', el); if (dp) dp.onchange = e => { x.data_pedido = e.target.value; mexeu = true; };
       const ob = $('[data-obs]', el); if (ob) ob.oninput = e => { x.obs = e.target.value; mexeu = true; };
     });
@@ -292,6 +299,8 @@ async function fecharVenda(o) {
     }
     const semSaldo = sel.filter(x => x.origem === 'estoque' && !((saldos[chave(x)]?.saldo || 0) >= x.qtd));
     if (semSaldo.length) return toast(`Sem saldo na loja: ${semSaldo.map(x => x.descricao).join(', ')}. Marque "Pedir ao fornecedor".`, true);
+    const semSr = sel.filter(x => x.origem === 'showroom' && (x.unidade_ids || []).length < x.qtd);
+    if (semSr.length) return toast(`Não tem peças suficientes no showroom: ${semSr.map(x => x.descricao).join(', ')}. Escolha a opção de novo.`, true);
     if (sel.some(x => !(Number(x.valor) > 0))) return toast('Tem item com valor zerado', true);
     const tot = total();
     const E = Number(V.entrada) || 0, rest = tot - E;
@@ -300,7 +309,7 @@ async function fecharVenda(o) {
     if (V.multi) { let k = 0; V.pags.filter(p => p.forma === 'a_prazo').forEach(p => { const n = Math.max(1, p.parcelas || 1), vp = Math.round(p.valor / n * 100) / 100;
       for (let i = 1; i <= n; i++) parc.push({ parcela: ++k, vencimento: somaDias(V.data, V.intervalo_dias * i), valor: i < n ? vp : Math.round((p.valor - vp * (n - 1)) * 100) / 100 }); }); }
     else if (V.forma === 'a_prazo') { const n = Math.max(1, V.parcelas || 1), vp = Math.round(rest / n * 100) / 100; for (let i = 1; i <= n; i++) parc.push({ parcela: i, vencimento: somaDias(V.data, V.intervalo_dias * i), valor: i < n ? vp : Math.round((rest - vp * (n - 1)) * 100) / 100 }); }
-    const itens = sel.map((x, n) => ({ ordem: n, produto_id: x.produto_id, descricao: x.descricao, tipo: x.tipo, medida: x.medida, tecido: x.tecido, obs: x.obs, qtd: x.qtd, valor: x.valor, origem: x.origem, data_pedido: x.origem === 'pedido' ? x.data_pedido : null, compra_item_id: x.compra_item_id || null, entregue_em: x.origem === 'estoque' && x.levou ? V.data : null, entregue_por: x.origem === 'estoque' && x.levou ? (S.perfil?.nome || '') : null }));
+    const itens = sel.map((x, n) => ({ ordem: n, produto_id: x.produto_id, descricao: x.descricao, tipo: x.tipo, medida: x.medida, tecido: x.tecido, obs: x.obs, qtd: x.qtd, valor: x.valor, origem: x.origem, data_pedido: x.origem === 'pedido' ? x.data_pedido : null, compra_item_id: x.compra_item_id || null, unidade_ids: x.origem === 'showroom' ? x.unidade_ids : null, entregue_em: x.origem !== 'pedido' && x.levou ? V.data : null, entregue_por: x.origem !== 'pedido' && x.levou ? (S.perfil?.nome || '') : null }));
     $('#vfOk', m).disabled = true;
     const pagamentos = V.multi ? V.pags.map(p => ({ forma: p.forma, parcelas: Number(p.parcelas) || 1, bandeira: p.forma === 'cartao' || p.forma === 'debito' ? p.bandeira : null, valor: Number(p.valor), taxa_pct: taxaDe(p.bandeira, p.forma, p.parcelas), credito_id: p.credito_id || null })) : null;
     const vv = V.multi ? { ...V, forma: 'varios', parcelas: 1, entrada: 0, entrada_forma: '', bandeira: '', taxa_pct: tot ? Math.round((tot - liq) / tot * 10000) / 100 : 0, pagamentos } : { ...V, bandeira: V.forma === 'cartao' ? V.bandeira + (V.debito ? ' débito' : '') : '' };
@@ -358,7 +367,7 @@ async function telaVenda(id) {
     <div class="card"><h3>Itens</h3>
      <table class="t" style="box-shadow:none"><tr><th>Item</th><th>Qtd</th><th style="text-align:right">Valor</th><th>Origem</th><th></th></tr>
      ${its.map(i => `<tr style="${i.devolvido_em ? 'opacity:.55' : ''}"><td><b>${lnkProd(i.produto_id, i.descricao)}</b><div class="small muted">${esc(medidaTxt(i.medida) || '')}${i.tecido ? ' · ' + esc(i.tecido) : ''}${i.obs ? ' · ' + esc(i.obs) : ''}${i.serie ? ' · série ' + esc(i.serie) : ''}</div></td><td>${i.qtd}</td><td style="text-align:right">${brl(i.valor)}</td>
-       <td>${i.origem === 'estoque' ? 'Estoque da loja' : `Pedido em ${fmtData(i.data_pedido)}`}</td>
+       <td>${i.origem === 'estoque' ? 'Estoque da loja' : i.origem === 'showroom' ? 'Peça do showroom' : `Pedido em ${fmtData(i.data_pedido)}`}</td>
        <td style="white-space:nowrap">${i.devolvido_em ? `<span class="vtag a" title="${esc(i.devolvido_por || '')}">Devolvido ${fmtDataCurta(i.devolvido_em)}</span>` : i.entregue_em ? `<span class="vtag v" title="${esc(i.entregue_por || '')}">Entregue ${fmtDataCurta(i.entregue_em)}${i.entregue_por ? ' · ' + esc(i.entregue_por.split(' ')[0]) : ''}</span>`
          : i.origem === 'pedido' && !i.chegou_em && i.triangulada ? `<span class="vtag c" title="Venda triangulada: a fábrica entrega direto no cliente">🚚 Fábrica entrega <button class="x" data-trioff="${i.id}" title="Desfazer: vai chegar na loja">×</button></span> <button class="btn peq" data-tri="${i.id}">✔ Entregue</button>`
          : i.origem === 'pedido' && !i.chegou_em ? `<button class="btn sec peq" data-cheg="${i.id}">Chegou</button> <button class="btn lnk peq" data-trion="${i.id}" title="Venda triangulada: a fábrica entrega direto no cliente">🚚 fábrica entrega?</button>`
@@ -551,7 +560,7 @@ function pedidoHTML(v, its) {
     <div class="g" style="grid-template-columns:1fr 2fr">${f('Telefone', esc(v.telefone || ''))}${f('E-mail', esc(v.email || ''))}</div>
     <div class="sec">Produtos</div>
     <table><tr><th>Produto</th><th>Medida</th><th class="c">Qtd.</th><th class="r">Valor un.</th><th class="r">Valor total</th></tr>
-     ${its.map(i => `<tr><td><b>${esc(semInterno(i.descricao))}</b>${i.tecido ? ' · ' + esc(i.tecido) : ''}${semInterno(i.obs) ? '<br><small>' + esc(semInterno(i.obs)) + '</small>' : ''}</td><td>${esc(medidaTxt(i.medida) || '')}</td><td class="c">${i.qtd}</td><td class="r">${brl(Number(i.valor || 0) / (i.qtd || 1))}</td><td class="r">${brl(i.valor)}</td></tr>`).join('')}</table>
+     ${its.map(i => `<tr><td><b>${esc(semInterno(i.descricao))}</b>${i.origem === 'showroom' ? ' (peça de showroom)' : ''}${i.tecido ? ' · ' + esc(i.tecido) : ''}${semInterno(i.obs) ? '<br><small>' + esc(semInterno(i.obs)) + '</small>' : ''}</td><td>${esc(medidaTxt(i.medida) || '')}</td><td class="c">${i.qtd}</td><td class="r">${brl(Number(i.valor || 0) / (i.qtd || 1))}</td><td class="r">${brl(i.valor)}</td></tr>`).join('')}</table>
     <div class="tot"><div>TOTAL<b>${brl(its.reduce((a, i) => a + Number(i.valor || 0), 0))}</b></div></div>
     <div class="pg"><b style="color:#4E6282">Forma de pagamento:</b> ${pg}</div>${v.obs ? `<div class="pg"><b style="color:#4E6282">Obs.:</b> ${esc(v.obs)}</div>` : ''}
     <div class="sec">Condições da venda</div>
