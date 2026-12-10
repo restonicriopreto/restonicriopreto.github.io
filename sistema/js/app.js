@@ -886,9 +886,9 @@ async function telaOportunidades() {
 let FC = { tipo: 'colchao', q: '', falta: false };
 async function telaCatalogo() {
   await recarregarProdutos();
-  moldura('cat', `<h1>Catálogo <span>${S.produtos.length} produtos</span></h1>
+  moldura('cat', `<h1>Catálogo <span>${S.produtos.filter(p => p.ativo).length} produtos</span></h1>
     <div class="filtros">
-      <div class="chips" id="ftp">${[['colchao', 'Colchões'], ['base', 'Bases e camas'], ['acessorio', 'Acessórios']].map(([v, t]) => `<span class="chip ${FC.tipo === v ? 'on' : ''}" data-v="${v}">${t}</span>`).join('')}</div>
+      <div class="chips" id="ftp">${[['colchao', 'Colchões'], ['base', 'Bases e camas'], ['acessorio', 'Acessórios'], ['inativo', `Inativos (${S.produtos.filter(p => !p.ativo).length})`]].map(([v, t]) => `<span class="chip ${FC.tipo === v ? 'on' : ''}" data-v="${v}">${t}</span>`).join('')}</div>
       <span class="chip ${FC.falta ? 'on' : ''}" id="fFalta" style="cursor:pointer">⚠️ Só os que faltam foto/descrição</span>
       <input class="in" id="fcq" placeholder="Buscar…" value="${esc(FC.q)}">
       <span class="sp"></span>
@@ -897,7 +897,7 @@ async function telaCatalogo() {
     </div><div id="cat"></div>`);
   const render = () => {
     const q = FC.q.toLowerCase();
-    const lst = S.produtos.filter(p => p.tipo === FC.tipo && (!FC.falta || (p.ativo && falta(p).length)) && (!q || (p.nome + ' ' + p.grupo).toLowerCase().includes(q)));
+    const lst = S.produtos.filter(p => (FC.tipo === 'inativo' ? !p.ativo : p.ativo && p.tipo === FC.tipo) && (!FC.falta || (p.ativo && falta(p).length)) && (!q || (p.nome + ' ' + p.grupo).toLowerCase().includes(q)));
     const chaveG = p => (p.fornecedor || 'Sem fornecedor') + ' · ' + (p.grupo || 'Outros');
     const grupos = [...new Set(lst.map(chaveG))];
     $('#cat').innerHTML = grupos.map(g => `<h2>${esc(g)}</h2><div class="catgrid">${lst.filter(p => chaveG(p) === g).map(p => `
@@ -910,7 +910,7 @@ async function telaCatalogo() {
   $('#fcq').oninput = e => { FC.q = e.target.value; render(); };
   $('#fFalta').onclick = () => { FC.falta = !FC.falta; $('#fFalta').classList.toggle('on', FC.falta); render(); };
   $('#bImpFotos').onchange = e => importarFotos([...e.target.files]);
-  $('#bNovoP').onclick = () => editarProduto({ id: null, tipo: FC.tipo, nome: '', grupo: '', fornecedor: '', fotos: [], video_ids: [], ativo: true, precos: {}, precosT: {}, tecs: [] });
+  $('#bNovoP').onclick = () => editarProduto({ id: null, tipo: FC.tipo === 'inativo' ? 'colchao' : FC.tipo, nome: '', grupo: '', fornecedor: '', fotos: [], video_ids: [], ativo: true, precos: {}, precosT: {}, tecs: [] });
   render();
 }
 async function recarregarProdutos() {
