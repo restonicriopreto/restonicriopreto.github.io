@@ -171,7 +171,7 @@ const gemea = p => { const n = (p?.nome_lista || '').toUpperCase(); if (!n) retu
   const alvo = n.endsWith(USB_LED) ? n.slice(0, -USB_LED.length) : n + USB_LED;
   return S.produtos.find(x => x.id !== p.id && (x.nome_lista || '').toUpperCase() === alvo) || null; };
 // o que falta no cadastro do produto (foto / descrição)
-const falta = p => [!(p.fotos || []).length && 'foto', !p.descricao && 'descrição'].filter(Boolean);
+const falta = p => p.simples ? [] : [!(p.fotos || []).length && 'foto', !p.descricao && 'descrição'].filter(Boolean);
 const contaFaltando = () => S.produtos.filter(p => p.ativo && p.tipo !== 'acessorio' && falta(p).length).length;
 
 // ================= ESTRUTURA =================
@@ -947,7 +947,7 @@ function editarProduto(p0) {
     <label class="l" style="margin-top:12px">Preços 18x${p.tipo === 'colchao' ? ' e "De"' : ''} por medida</label>
     <div id="pPrecos" style="overflow-x:auto"></div>
     <p class="small muted" style="margin-top:4px">Deixe em branco a medida que não existe.</p>
-    <div class="row" style="margin-top:12px"><div class="tog ${p.ativo ? 'on' : ''}" id="pAtivo"><div class="sw"></div> Ativo (aparece na busca do orçamento)</div></div>
+    <div class="row" style="margin-top:12px"><div class="tog ${p.ativo ? 'on' : ''}" id="pAtivo"><div class="sw"></div> Ativo (aparece na busca do orçamento)</div><div class="tog ${p.simples ? 'on' : ''}" id="pSimples" style="margin-left:18px"><div class="sw"></div> Item simples (não precisa de foto nem descrição)</div></div>
     <div class="row" style="margin-top:18px"><button class="btn sp" id="pSalvar">Salvar produto</button><button class="btn sec" id="pCanc">Cancelar</button></div>
   </div>`;
   document.body.appendChild(m);
@@ -959,6 +959,7 @@ function editarProduto(p0) {
   m.__fechar = fechar;
   $('#fechar', m).onclick = fechar; $('#pCanc', m).onclick = fechar;
   $('#pAtivo', m).onclick = () => { p.ativo = !p.ativo; $('#pAtivo', m).classList.toggle('on', p.ativo); };
+  $('#pSimples', m).onclick = () => { p.simples = !p.simples; $('#pSimples', m).classList.toggle('on', p.simples); };
   // tabela de preços (medida × tecido)
   const lerNum = v => { v = String(v ?? '').trim(); if (!v) return null; return Number(v.replace(/R\$|\s|\./g, '').replace(',', '.')); };
   let tecsEd = p.tecs.length ? [...p.tecs] : [''];
@@ -1010,7 +1011,7 @@ function editarProduto(p0) {
     const reg = {
       tipo: p.tipo, nome: $('#pNome', m).value.trim(), grupo: $('#pGrupo', m).value.trim(), fornecedor: $('#pForn', m).value.trim(),
       conforto: $('#pConf', m)?.value.trim() || null, suporte_peso: $('#pSup', m)?.value.trim() || null, altura: $('#pAlt', m)?.value.trim() || null,
-      descricao: $('#pDesc', m).value.trim() || null, fotos: p.fotos, video_ids: p.video_ids, ativo: p.ativo,
+      descricao: $('#pDesc', m).value.trim() || null, fotos: p.fotos, video_ids: p.video_ids, ativo: p.ativo, simples: !!p.simples,
       fotos_med: Object.fromEntries(Object.entries(p.fotos_med).filter(([u]) => p.fotos.includes(u)))
     };
     if (!reg.nome) return toast('Falta o nome', true);
