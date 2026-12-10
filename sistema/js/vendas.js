@@ -383,7 +383,7 @@ async function telaVenda(id) {
      ${v.obs ? `<p class="small" style="margin-top:8px">${esc(v.obs)}</p>` : ''}
     </div>
     <div class="card"><h3>Documentos</h3>
-     <div class="docs"><button class="btn sec peq" id="vdPed">🧾 Pedido</button><button class="btn sec peq" id="vdNf">📄 ${v.nf_numero ? 'NF ' + esc(v.nf_numero) : 'Nota fiscal'}</button></div>
+     <div class="docs"><button class="btn sec peq" id="vdPed">🧾 Pedido</button>${v.nota_modo === 'sem' && !v.nf_numero ? `<span class="vtag c" title="Escolhido depois da entrega: só documento">📄 Sem nota <button class="x" id="vdSemOff" title="Desfazer">×</button></span>` : `<button class="btn sec peq" id="vdNf">📄 ${v.nf_numero ? 'NF ' + esc(v.nf_numero) : 'Nota fiscal'}</button>`}</div>
      ${its.filter(i => i.tipo === 'colchao' && !i.devolvido_em).map(i => { const r = dadosRestonic(v, i);
        return `<div style="margin-top:8px;padding-top:8px;border-top:1px solid #eceff5"><b class="small">${esc(i.descricao)} ${esc(medidaTxt(i.medida) || '')}</b><div class="small muted">${r.ok ? `série ${esc(r.s)} · código ${esc(r.p)}-${esc(r.d)}` : esc(r.falta)}</div>
         <div class="row" style="margin-top:4px;gap:6px">${i.termo_em ? `<span class="vtag v">🛡️ Termo ✔</span><button class="btn lnk peq" data-termo="${i.id}">abrir de novo</button>` : `<button class="btn sec peq" data-termo="${i.id}" ${r.ok ? '' : 'disabled'}>🛡️ Tirar termo</button>`}
@@ -414,7 +414,8 @@ async function telaVenda(id) {
     const val = Number(String(vt).replace(/\./g, '').replace(',', '.')); if (!(val > 0)) return toast('Valor inválido', true);
     const { error } = await sb.from('receber').update({ vencimento: dia, valor: val }).eq('id', r.id); if (error) return falhou(error); toast('Parcela atualizada ✔'); telaVenda(v.id); });
   $('#vdPed').onclick = () => imprimirPedido(v, its.filter(i => !i.devolvido_em));
-  $('#vdNf').onclick = () => abrirNotaFiscal(v.id);
+  const bNf = $('#vdNf'); if (bNf) bNf.onclick = () => abrirNotaFiscal(v.id);
+  const bSo = $('#vdSemOff'); if (bSo) bSo.onclick = async () => { const { error } = await sb.from('vendas').update({ nota_modo: null }).eq('id', v.id); if (error) return falhou(error); telaVenda(v.id); };
   $$('[data-termo]').forEach(b => b.onclick = async () => { const i = its.find(x => x.id === Number(b.dataset.termo)); abrirTermo(dadosRestonic(v, i));
     if (!i.termo_em) { const { error } = await sb.from('venda_itens').update({ termo_em: new Date().toISOString() }).eq('id', i.id); if (error) return falhou(error); telaVenda(v.id); } });
   $$('[data-reg]').forEach(b => b.onclick = () => registrarColchao(v, its.find(x => x.id === Number(b.dataset.reg))));
@@ -536,10 +537,14 @@ async function posVendaHoje(corpo) {
       <div class="info"><b>${esc(v.cliente_nome)} · pedido ${v.numero}</b><small>${temColchao(v) ? 'Colchão' : 'Acessório'} · vendido em ${fmtData(v.data)}${v.vendedor ? ' por ' + esc(v.vendedor) : ''} · vai com o PDF do pedido</small></div>
       <button class="btn wa peq" data-pvwa="${v.id}" data-m="msg_parabens" title="Baixa o PDF do pedido e abre o WhatsApp com o parabéns">🎁 Parabéns + pedido</button>
       <button class="btn sec peq" data-pvok="${v.id}" data-c="parabens_em">✔ Feito</button><a class="btn lnk peq" href="#venda/${v.id}">Abrir</a></div>`).join('') +
-    docs.map(({ v, prazo }) => `<div class="tarefa"><span class="tg ${prazo < hoje ? 'atr' : 'hj'}">${prazo < hoje ? 'ATRASADO' : 'ATÉ ' + fmtDataCurta(prazo)}</span>
-      <div class="info"><b>Nota${temColchao(v) ? ', registro' : ''} e avaliação · ${esc(v.cliente_nome)} · pedido ${v.numero}</b><small>entregue em ${fmtData(v.entregue_em)} · emitir a nota${temColchao(v) ? ', registrar o colchão e tirar o termo na Restonic' : ''} e pedir a avaliação até ${fmtData(prazo)}</small></div>
-      <button class="btn wa peq" data-pvwa="${v.id}" data-m="msg_avaliacao">⭐ Avaliação</button>
-      <button class="btn sec peq" data-pvok="${v.id}" data-c="docs_em">✔ Feito</button><a class="btn lnk peq" href="#venda/${v.id}">Abrir</a></div>`).join('');
+    docs.map(({ v, prazo }) => { const col = temColchao(v), tg = `<span class="tg ${prazo < hoje ? 'atr' : 'hj'}">${prazo < hoje ? 'ATRASADO' : 'ATÉ ' + fmtDataCurta(prazo)}</span>`, quem = `${esc(v.cliente_nome)} · pedido ${v.numero}`;
+      // depois da entrega: escolher nota fiscal ou só documento
+      if (!v.nota_modo && !v.nf_numero) return `<div class="tarefa">${tg}<div class="info"><b>Nota ou só documento? · ${quem}</b><small>entregue em ${fmtData(v.entregue_em)} · escolha se vai emitir nota fiscal</small></div><span data-c="docs_em" hidden></span>
+        <button class="btn sec peq" data-pvnota="${v.id}">🧾 Nota</button><button class="btn sec peq" data-pvsem="${v.id}">📄 Só documento</button><a class="btn lnk peq" href="#venda/${v.id}">Abrir</a></div>`;
+      const sem = v.nota_modo === 'sem';
+      return `<div class="tarefa">${tg}<div class="info"><b>${sem ? (col ? 'Registro, termo e avaliação' : 'Avaliação') + ' (sem nota)' : `Nota${col ? ', registro' : ''} e avaliação`} · ${quem}</b><small>entregue em ${fmtData(v.entregue_em)} · ${sem ? '' : 'emitir a nota' + (col ? ', ' : ' e ')}${col ? 'registrar o colchão e tirar o termo na Restonic e ' : ''}pedir a avaliação até ${fmtData(prazo)}</small></div>
+      <button class="btn wa peq" data-pvwa="${v.id}" data-m="msg_avaliacao">⭐ Avaliação</button>${sem ? '' : `<button class="btn sec peq" data-pvnf="${v.id}">🧾 Nota</button>`}
+      <button class="btn sec peq" data-pvok="${v.id}" data-c="docs_em">✔ Feito</button><a class="btn lnk peq" href="#venda/${v.id}">Abrir</a></div>`; }).join('');
   corpo.prepend(el);
   const venda = id => data.find(v => v.id === Number(id));
   $$('[data-pvwa]', el).forEach(b => b.onclick = async () => { const v = venda(b.dataset.pvwa);
@@ -548,6 +553,10 @@ async function posVendaHoje(corpo) {
     abrirAba(linkWA(v.telefone, msgPos(b.dataset.m, v)), '💬 Abrir o WhatsApp do cliente');
     if (b.dataset.m === 'msg_parabens') setTimeout(async () => { if (!confirm('Enviou o parabéns com o PDF do pedido?\n\nOK marca como feito.')) return;
       const { error } = await sb.from('vendas').update({ parabens_em: hojeISO() }).eq('id', v.id); if (error) return falhou(error); toast('Parabéns feito ✔'); telaHoje(); }, 800); });
+  $$('[data-pvnota],[data-pvnf]', el).forEach(b => b.onclick = async () => { const id = Number(b.dataset.pvnota || b.dataset.pvnf);
+    if (b.dataset.pvnota) { const { error } = await sb.from('vendas').update({ nota_modo: 'nota' }).eq('id', id); if (error) return falhou(error); telaHoje(); }
+    abrirNotaFiscal(id); });
+  $$('[data-pvsem]', el).forEach(b => b.onclick = async () => { const { error } = await sb.from('vendas').update({ nota_modo: 'sem' }).eq('id', b.dataset.pvsem); if (error) return falhou(error); toast('Venda sem nota ✔'); telaHoje(); });
   $$('[data-pvok]', el).forEach(b => b.onclick = async () => {
     const { error } = await sb.from('vendas').update({ [b.dataset.c]: hojeISO() }).eq('id', b.dataset.pvok);
     if (error) return falhou(error); toast('Marcado como feito ✔'); telaHoje(); });
