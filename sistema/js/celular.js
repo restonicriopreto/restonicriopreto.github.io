@@ -49,12 +49,22 @@ function telaPreco() {
     PR.tec = tecPadrao(p, PR.med, PR.tec);
     const pc = precoDe(p, PR.med, PR.tec) || p.precos[PR.med] || {};
     const nomeB = b => `${b.nome}${b.fornecedor ? ' · ' + b.fornecedor : ''}`;
-    const bases = p.tipo === 'colchao' ? S.produtos.filter(b => b.ativo && b.tipo === 'base' && precoDe(b, PR.med, tecPadrao(b, PR.med, ''))).sort((a, b) => nomeB(a).localeCompare(nomeB(b))) : [];
-    const bp = PR.base ? produto(PR.base) : null, bpc = bp ? precoDe(bp, PR.med, tecPadrao(bp, PR.med, '')) : null;
+    // ordem das bases: Sergio (box, depois baú) · Restonic (box tradicional, cama designer/invertido, sistema de descanso) · Bonan · Noa · resto em ordem alfabética
+    const ordemBase = b => { const f = semEsp(b.fornecedor || ''), n = semEsp(b.nome);
+      if (f.includes('sergio')) return n.startsWith('box') ? 0 : 1;
+      if (f.includes('restonic') || f.includes('orbhes')) return n.startsWith('boxtradicional') ? 10 : /invertido|designer/.test(n) ? 11 : n.startsWith('sistemadedescanso') ? 12 : 13;
+      if (f.includes('bonan')) return 20;
+      if (f.includes('noa')) return 30;
+      return 40; };
+    // tecido da base no preço rápido: Sergio linho, Bonan faixa A, Noa faixa 300 (se não tiver, o padrão do cadastro)
+    const tecBase = b => { const f = semEsp(b.fornecedor || ''), q = f.includes('sergio') ? 'Linho' : f.includes('bonan') ? 'A' : f.includes('noa') ? '300' : '';
+      return tecPadrao(b, PR.med, q); };
+    const bases = p.tipo === 'colchao' ? S.produtos.filter(b => b.ativo && b.tipo === 'base' && precoDe(b, PR.med, tecBase(b))).sort((a, b) => ordemBase(a) - ordemBase(b) || a.nome.localeCompare(b.nome)) : [];
+    const bp = PR.base ? produto(PR.base) : null, bpc = bp ? precoDe(bp, PR.med, tecBase(bp)) : null;
     const c = calcLinha({ preco_18x: pc.preco_18x, preco_de: pc.preco_de, qtd: 1 }, bp && bpc ? { base_nome: bp.nome, preco_base_18x: bpc.preco_18x, preco_base_de: bpc.preco_de } : null, false);
     const f18 = c.faixas.find(x => x.k === '18x');
     $('#prC').innerHTML = `<div class="pr-card">
-      <div class="row"><b style="font-size:18px" class="sp">${esc(p.nome)}${bp ? ' + ' + esc(nomeB(bp)) : ''}</b><button class="btn lnk peq" id="prVolta">trocar</button></div>
+      <div class="row"><b style="font-size:18px" class="sp">${esc(p.nome)}${bp ? ' + ' + esc(nomeB(bp)) + (tecBase(bp) ? ` <span class="small muted">(${esc(/^\d+$|^[A-Z]\+?$/.test(tecBase(bp)) ? 'faixa ' + tecBase(bp) : tecBase(bp))})</span>` : '') : ''}</b><button class="btn lnk peq" id="prVolta">trocar</button></div>
       ${ms.length > 1 ? `<div class="pr-chips">${ms.map(m => `<span class="${m === PR.med ? 'on' : ''}" data-m="${esc(m)}">${esc(m)}${MEDIDAS[m] ? ' <small>' + MEDIDAS[m] + '</small>' : ''}</span>`).join('')}</div>` : ''}
       ${p.tecs.length > 1 ? `<div class="pr-chips">${p.tecs.filter(t => p.precosT[t]?.[PR.med]).map(t => `<span class="${t === PR.tec ? 'on' : ''}" data-t="${esc(t)}">${esc(t)}</span>`).join('')}</div>` : ''}
       ${c.de ? `<div class="pr-de">De ${brl(c.de)}</div>` : ''}
