@@ -1022,10 +1022,11 @@ function editarProduto(p0) {
     if (precos.some(x => x.preco_18x != null && isNaN(x.preco_18x))) return toast('Algum preço está inválido', true);
     try {
       let id = p.id;
-      if (id) { const { error } = await sb.from('produtos').update(reg).eq('id', id); if (error) throw error; }
-      // camas com e sem USB/LED: a foto vale para as duas (a descrição continua separada)
-      const gm = id && gemea(p0); if (gm) { const { error } = await sb.from('produtos').update({ fotos: reg.fotos, fotos_med: reg.fotos_med }).eq('id', gm.id); if (error) throw error; }
-      else { const { data, error } = await sb.from('produtos').insert({ ...reg, ordem: 9999 }).select('id').single(); if (error) throw error; id = data.id; }
+      if (id) {
+        const { error } = await sb.from('produtos').update(reg).eq('id', id); if (error) throw error;
+        // camas com e sem USB/LED: a foto vale para as duas (a descrição continua separada)
+        const gm = gemea(p0); if (gm) { const { error: eg } = await sb.from('produtos').update({ fotos: reg.fotos, fotos_med: reg.fotos_med }).eq('id', gm.id); if (eg) throw eg; }
+      } else { const { data, error } = await sb.from('produtos').insert({ ...reg, ordem: 9999 }).select('id').single(); if (error) throw error; id = data.id; }
       const { error: ed } = await sb.from('produto_precos').delete().eq('produto_id', id); if (ed) throw ed;
       const ins = precos.filter(x => x.preco_18x != null).map(x => ({ ...x, produto_id: id }));
       if (ins.length) { const { error } = await sb.from('produto_precos').insert(ins); if (error) throw error; }
