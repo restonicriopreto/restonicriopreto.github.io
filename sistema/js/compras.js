@@ -279,12 +279,15 @@ async function gerarFixas() {
   const { data: fech } = await sb.from('meses_fechados').select('mes');
   const fechados = (fech || []).map(f => f.mes);
   const m1 = hojeISO().slice(0, 7), meses = [m1, proxMes(m1)].filter(ym => !fechados.includes(mesIni(ym)));
-  const { data: ja } = await sb.from('pagar').select('despesa_fixa_id, competencia').not('despesa_fixa_id', 'is', null).in('competencia', meses.map(mesIni));
-  const tem = new Set((ja || []).map(p => p.despesa_fixa_id + '|' + p.competencia));
+  if (!meses.length) return;
+  // já lançada = mesma despesa fixa com vencimento no mês (imposto tem competência no mês anterior)
+  const { data: ja } = await sb.from('pagar').select('despesa_fixa_id, vencimento').not('despesa_fixa_id', 'is', null).gte('vencimento', mesIni(meses[0])).lte('vencimento', `${meses[meses.length - 1]}-${ultimoDia(meses[meses.length - 1])}`);
+  const tem = new Set((ja || []).map(p => p.despesa_fixa_id + '|' + String(p.vencimento).slice(0, 7)));
+  const mesAnt = ym => { const [y, m] = ym.split('-').map(Number); return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`; };
   const novos = [];
-  meses.forEach(ym => fx.forEach(f => { if (tem.has(f.id + '|' + mesIni(ym))) return;
+  meses.forEach(ym => fx.forEach(f => { if (tem.has(f.id + '|' + ym)) return;
     novos.push({ despesa_fixa_id: f.id, fornecedor: f.fornecedor, descricao: f.descricao, categoria: f.categoria, subcategoria: f.subcategoria, valor: f.valor, conta: f.conta,
-      vencimento: `${ym}-${String(Math.min(f.dia, ultimoDia(ym))).padStart(2, '0')}`, competencia: mesIni(ym) }); }));
+      vencimento: `${ym}-${String(Math.min(f.dia, ultimoDia(ym))).padStart(2, '0')}`, competencia: mesIni(f.categoria === 'Impostos' ? mesAnt(ym) : ym) }); }));
   if (novos.length) await sb.from('pagar').insert(novos);
 }
 
