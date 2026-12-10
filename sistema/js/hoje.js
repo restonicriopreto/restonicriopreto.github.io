@@ -167,9 +167,10 @@ async function telaReceber() {
   $('#rTot').innerHTML = `<div class="row" style="gap:20px;margin:6px 0 12px"><span>Total a receber: <b>${brl2(tot)}</b></span><span>Vencido: <b style="color:${venc ? 'var(--verm)' : 'inherit'}">${brl2(venc)}</b></span></div>`;
   const l = data || [];
   $('#rLista').innerHTML = l.length ? `<table class="t"><tr><th>Vencimento</th><th>Cliente</th><th>Pedido</th><th>Parcela</th><th style="text-align:right">Valor</th><th></th></tr>
-    ${l.map(r => `<tr><td>${r.recebido_em ? fmtData(r.vencimento) : r.vencimento < hoje ? `<b style="color:var(--verm)">${fmtData(r.vencimento)}</b>` : fmtData(r.vencimento)}</td><td>${esc(r.vendas?.cliente_nome || '')}</td>
+    ${l.map(r => { const atr = !r.recebido_em && r.vencimento < hoje, dias = atr ? Math.round((new Date(hoje) - new Date(r.vencimento)) / 864e5) : 0;
+      return `<tr style="${atr ? 'background:#fdecec' : !r.recebido_em && r.vencimento === hoje ? 'background:#fff6e0' : ''}"><td>${atr ? `<span class="tg atr" style="margin-right:6px">ATRASADA ${dias}d</span><b style="color:var(--verm)">${fmtData(r.vencimento)}</b>` : !r.recebido_em && r.vencimento === hoje ? `<span class="tg hj" style="margin-right:6px">HOJE</span>${fmtData(r.vencimento)}` : fmtData(r.vencimento)}</td><td>${esc(r.vendas?.cliente_nome || '')}</td>
       <td><a href="#venda/${r.venda_id}">${r.vendas?.numero || ''}</a></td><td>${r.parcela}</td><td style="text-align:right">${brl2(r.valor)}</td>
-      <td style="white-space:nowrap">${r.recebido_em ? `<span class="vtag v">Recebido ${fmtDataCurta(r.recebido_em)}</span>` : `${r.vendas?.telefone ? `<button class="btn wa peq" data-cob="${r.id}">💬 Cobrar</button> ` : ''}<button class="btn sec peq" data-rec="${r.id}">✔ Recebi</button>`}</td></tr>`).join('')}
+      <td style="white-space:nowrap">${r.recebido_em ? `<span class="vtag v">Recebido ${fmtDataCurta(r.recebido_em)}</span>` : `${r.vendas?.telefone ? `<button class="btn wa peq" data-cob="${r.id}">💬 Cobrar</button> ` : ''}<button class="btn sec peq" data-rec="${r.id}">✔ Recebi</button>`}</td></tr>`; }).join('')}
     <tr><td colspan="4"><b>Total da lista</b></td><td style="text-align:right"><b>${brl2(l.reduce((s, r) => s + Number(r.valor), 0))}</b></td><td></td></tr></table>`
     : '<div class="vazio">Nada por aqui 👍</div>';
   ligarReceber($('#rLista'), l, telaReceber);
