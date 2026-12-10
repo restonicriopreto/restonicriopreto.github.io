@@ -1,0 +1,121 @@
+// ===== Restonic Rio Preto – Contagem de estoque (celular) e showroom =====
+// Depósito = o que pode ser vendido. Showroom = peças expostas; com 8 meses de loja podem ir para oferta ("Liberar para venda").
+const MESES_SHOWROOM = 8;
+const CT_KEY = 'contagem_rascunho';
+const ctLer = () => { try { return JSON.parse(localStorage.getItem(CT_KEY)) || null; } catch (e) { return null; } };
+const ctSalvar = c => { try { localStorage.setItem(CT_KEY, JSON.stringify(c)); } catch (e) { } };
+const somaMeses = (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setMonth(d.getMonth() + n); return d.toISOString().slice(0, 10); };
+
+async function telaContagem() {
+  const C = ctLer() || { local: 'deposito', completa: true, itens: [] };
+  const main = moldura('estoque', `<h1>Contagem <span>do estoque</span></h1><div id="ctCorpo"><p class="muted">Carregando…</p></div>`);
+  const { data: cods } = await sb.from('codigos_fornecedor').select('codigo, produto_id, medida, fator').limit(5000);
+  const so = s => String(s || '').replace(/\D/g, '');
+  const casaCod = cod => { cod = so(cod); if (!cod) return []; const l = cods || [];
+    const ex = l.filter(c => so(c.codigo) === cod); if (ex.length) return ex;
+    return l.filter(c => cod.length >= 9 && (so(c.codigo).slice(2) === cod.slice(2) || so(c.codigo).slice(0, 9) === cod.slice(0, 9))); };
+  const medidas = pid => { const p = produto(pid); const ms = Object.keys(p?.precos || {}); return ms.length ? ms.sort((a, b) => ORDEM_MEDIDAS.indexOf(a) - ORDEM_MEDIDAS.indexOf(b)) : ['Único']; };
+  const nomeIt = x => `${produto(x.produto_id)?.nome || '?'}${x.medida && x.medida !== 'Único' ? ' ' + medidaTxt(x.medida) : ''}`;
+  const ativos = S.produtos.filter(p => p.ativo).sort((a, b) => a.nome.localeCompare(b.nome));
+  let msg = '';
+
+  const render = () => {
+    ctSalvar(C);
+    const sr = C.local === 'showroom', tot = C.itens.reduce((s, x) => s + (Number(x.qtd) || 1), 0);
+    const faltaData = sr && C.itens.some(x => !x.chegou_loja);
+    $('#ctCorpo').innerHTML = `
+      <div class="chips" style="margin-bottom:10px"><span class="chip ${!sr ? 'on' : ''}" data-loc="deposito" style="font-size:16px;padding:8px 16px">📦 Depósito</span><span class="chip ${sr ? 'on' : ''}" data-loc="showroom" style="font-size:16px;padding:8px 16px">🛏️ Showroom</span></div>
+      <p class="small muted" style="margin:0 0 10px">${sr ? 'Peças expostas. Não entram no estoque de venda; com ' + MESES_SHOWROOM + ' meses de loja avisam no Hoje para ir para oferta.' : 'O que está guardado e pode ser vendido.'}</p>
+      <label class="btn" style="display:block;text-align:center;font-size:18px;padding:16px;margin-bottom:8px">📷 Foto da etiqueta<input type="file" accept="image/*" capture="environment" id="ctF" style="display:none"></label>
+      <button class="btn sec" id="ctMan" style="width:100%;margin-bottom:10px">+ Item sem etiqueta</button>
+      <div id="ctMsg">${msg}</div>
+      <div class="card"><h3>Contados aqui: ${tot} ${tot === 1 ? 'peça' : 'peças'}</h3>
+        ${C.itens.length ? C.itens.map((x, k) => `<div class="row" style="border-top:1px solid #eee;padding:8px 0;gap:8px;flex-wrap:wrap">
+          ${x.foto ? `<a href="${esc(x.foto)}" target="_blank" rel="noopener"><img src="${esc(x.foto)}" style="width:44px;height:44px;object-fit:cover;border-radius:6px"></a>` : ''}
+          <span class="sp"><b>${esc(nomeIt(x))}</b>${x.serie ? `<br><span class="small">série ${esc(x.serie)}</span>` : ''}</span>
+          ${x.serie ? '' : `<input type="number" min="1" class="in" data-q="${k}" value="${x.qtd || 1}" style="width:64px">`}
+          ${sr ? `<label class="small">chegou na loja<br><input type="month" class="in" data-cl="${k}" value="${esc((x.chegou_loja || '').slice(0, 7))}" style="width:auto"></label>` : ''}
+          <button class="x" data-rm="${k}" title="Tirar">×</button></div>`).join('') : '<p class="small muted">Nada contado ainda.</p>'}
+      </div>
+      <label class="tog" style="margin:10px 0"><input type="checkbox" id="ctComp" ${C.completa ? 'checked' : ''}> Contei tudo do ${sr ? 'showroom' : 'depósito'} (o que não foi contado sai do sistema)</label>
+      ${faltaData ? '<p class="small" style="color:#c0392b">Falta o mês em que chegou na loja em alguma peça do showroom.</p>' : ''}
+      <div class="row" style="gap:8px"><button class="btn lnk" id="ctLimpa">Recomeçar</button><span class="sp"></span><button class="btn" id="ctGrava" ${!C.itens.length || faltaData ? 'disabled' : ''}>✔ Gravar contagem</button></div>`;
+    $$('[data-loc]').forEach(b => b.onclick = () => { if (b.dataset.loc === C.local) return; if (C.itens.length && !confirm('Trocar de local? O que já foi contado aqui continua na lista e vai junto com o novo local.')) return; C.local = b.dataset.loc; msg = ''; render(); });
+    $$('[data-q]').forEach(i => i.onchange = () => { C.itens[i.dataset.q].qtd = Math.max(1, Number(i.value) || 1); render(); });
+    $$('[data-cl]').forEach(i => i.onchange = () => { C.itens[i.dataset.cl].chegou_loja = i.value ? i.value + '-01' : null; render(); });
+    $$('[data-rm]').forEach(b => b.onclick = () => { C.itens.splice(Number(b.dataset.rm), 1); render(); });
+    $('#ctComp').onchange = e => { C.completa = e.target.checked; ctSalvar(C); };
+    $('#ctLimpa').onclick = () => { if (C.itens.length && !confirm('Apagar a lista desta contagem (nada foi gravado ainda)?')) return; C.itens = []; msg = ''; render(); };
+    $('#ctMan').onclick = () => escolherProduto(null);
+    $('#ctF').onchange = foto;
+    $('#ctGrava').onclick = gravar;
+  };
+  const aviso = (h, cor) => { msg = `<div class="card" style="${cor ? 'border-left:4px solid ' + cor : ''}">${h}</div>`; const el = $('#ctMsg'); if (el) el.innerHTML = msg; };
+  const adicionar = x => {
+    if (x.serie && C.itens.some(i => i.serie === x.serie)) return aviso(`⚠️ A série <b>${esc(x.serie)}</b> já foi contada.`, '#b85b16');
+    const igual = !x.serie && !x.foto && C.itens.find(i => !i.serie && i.produto_id === x.produto_id && i.medida === x.medida);
+    if (igual) igual.qtd = (Number(igual.qtd) || 1) + (Number(x.qtd) || 1); else C.itens.unshift({ qtd: 1, ...x });
+    aviso(`✔ <b>${esc(nomeIt(x))}</b>${x.serie ? ' · série ' + esc(x.serie) : ''} contado`, '#2e7d32'); render();
+  };
+  // escolher produto/medida à mão (sem etiqueta ou quando a etiqueta não bate com nada)
+  const escolherProduto = base => {
+    aviso(`<b>${base ? 'Não reconheci o código da etiqueta' + (base.serie ? ' (série ' + esc(base.serie) + ')' : '') + '. Qual é o produto?' : 'Item sem etiqueta'}</b>
+      <input class="in" id="ctBusca" list="ctLista" placeholder="Digite o nome… (ex.: harway, trav ultracel)" style="margin-top:8px">
+      <datalist id="ctLista">${ativos.map(p => `<option value="${esc(p.nome)}">`).join('')}</datalist>
+      <div class="row" style="gap:8px;margin-top:8px"><select class="in" id="ctMed" style="width:auto"></select>${base?.serie ? '' : '<input type="number" min="1" class="in" id="ctQ" value="1" style="width:70px">'}<span class="sp"></span><button class="btn" id="ctOk">Adicionar</button></div>`);
+    const achar = () => ativos.find(p => p.nome === $('#ctBusca').value);
+    $('#ctBusca').oninput = () => { const p = achar(); $('#ctMed').innerHTML = p ? medidas(p.id).map(m => `<option value="${esc(m)}">${esc(medidaTxt(m) || 'único')}</option>`).join('') : ''; };
+    $('#ctOk').onclick = () => { const p = achar(); if (!p) return toast('Escolha o produto na lista', true);
+      adicionar({ ...(base || {}), produto_id: p.id, medida: $('#ctMed').value || 'Único', qtd: base?.serie ? 1 : Math.max(1, Number($('#ctQ')?.value) || 1) }); };
+    $('#ctBusca').focus();
+  };
+  const foto = async e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    aviso('⏳ Lendo a etiqueta…');
+    let ft, lido;
+    try { ft = await reduzirFoto(f);
+      const r = await sb.functions.invoke('ler-serie', { body: { imagem: ft.b64, mime: 'image/jpeg' } }); if (r.error) throw r.error; lido = r.data || {}; if (lido.erro) throw new Error(lido.erro);
+    } catch (er) { return aviso('Não consegui ler a foto: ' + esc(er.message || er) + '. Tente de novo ou use "Item sem etiqueta".', '#c0392b'); }
+    let url = null;
+    try { const path = `etiquetas/contagem-${Date.now()}-${lido.serie || 'sem'}.jpg`; const { error } = await sb.storage.from('fotos').upload(path, ft.blob, { upsert: true, contentType: 'image/jpeg' });
+      if (!error) url = sb.storage.from('fotos').getPublicUrl(path).data.publicUrl; } catch (er) { }
+    const serie = so(lido.serie) || null, ach = casaCod(lido.codigo);
+    const unicos = [...new Map(ach.map(c => [c.produto_id + '|' + (c.medida || 'Único'), c])).values()];
+    const base = { serie, foto: url, chegou_loja: null };
+    if (unicos.length === 1) { const c = unicos[0];
+      if (!serie && produto(c.produto_id)?.tipo === 'colchao') { const s = so(prompt(`É ${produto(c.produto_id)?.nome} ${medidaTxt(c.medida) || ''}. Não li o nº de série, digite (só números) ou deixe vazio:`) || ''); base.serie = s || null; }
+      return adicionar({ ...base, produto_id: c.produto_id, medida: c.medida || 'Único', qtd: base.serie ? 1 : Number(c.fator) > 1 ? Number(c.fator) : 1 }); }
+    if (unicos.length > 1) { aviso(`Li o código <b>${esc(lido.codigo || '')}</b>. Qual é?<br>${unicos.map((c, k) => `<button class="btn sec peq" style="margin:4px 4px 0 0" data-ce="${k}">${esc(produto(c.produto_id)?.nome || '?')} ${esc(medidaTxt(c.medida) || '')}</button>`).join('')}`, '#b85b16');
+      return $$('[data-ce]').forEach(b => b.onclick = () => { const c = unicos[Number(b.dataset.ce)]; adicionar({ ...base, produto_id: c.produto_id, medida: c.medida || 'Único' }); }); }
+    escolherProduto(base);
+  };
+  const gravar = async () => {
+    const sr = C.local === 'showroom', tot = C.itens.reduce((s, x) => s + (Number(x.qtd) || 1), 0);
+    if (!confirm(`Gravar a contagem do ${sr ? 'SHOWROOM' : 'DEPÓSITO'}: ${tot} peça(s)?${C.completa ? `\n\nComo você marcou que contou tudo, o que estava no sistema e não foi contado sai do ${sr ? 'showroom' : 'estoque'}.` : ''}`)) return;
+    const b = $('#ctGrava'); b.disabled = true; b.textContent = 'Gravando…';
+    const { data, error } = await sb.rpc('gravar_contagem', { p_local: C.local, p_itens: C.itens.map(x => ({ produto_id: x.produto_id, medida: x.medida || 'Único', qtd: Number(x.qtd) || 1, serie: x.serie || null, foto: x.foto || null, chegou_loja: x.chegou_loja || null })), p_completa: C.completa, quem: S.perfil?.nome || '' });
+    if (error) { b.disabled = false; b.textContent = '✔ Gravar contagem'; return falhou(error); }
+    try { localStorage.removeItem(CT_KEY); } catch (e) { }
+    toast(`Contagem gravada ✔ ${data.unidades} peça(s) com etiqueta${sr ? '' : ` · ${data.ajustes} acerto(s) no estoque`}`); location.hash = '#estoque';
+  };
+  render();
+}
+
+// ---------- Hoje: peças do showroom que já podem ir para oferta ----------
+async function cardsShowroom(el) {
+  if (!el) return;
+  const lim = new Date(); lim.setMonth(lim.getMonth() - MESES_SHOWROOM);
+  const { data } = await sb.from('unidades').select('id, produto_id, medida, serie, chegou_loja').eq('local', 'showroom').is('venda_item_id', null).lte('chegou_loja', lim.toISOString().slice(0, 10)).order('chegou_loja');
+  if (!data?.length) return;
+  const h = document.createElement('div');
+  h.innerHTML = `<h2>🛏️ Showroom: já pode entrar em oferta <span class="muted small">(${data.length})</span></h2>` + data.map(u => `<div class="tarefa"><span class="tg pr">${MESES_SHOWROOM} MESES</span>
+    <div class="info"><b>${esc(produto(u.produto_id)?.nome || '?')} ${esc(medidaTxt(u.medida) || '')}</b><small>na loja desde ${fmtData(u.chegou_loja)}${u.serie ? ' · série ' + esc(u.serie) : ''}</small></div>
+    <button class="btn sec peq" data-lib="${u.id}">Liberar para venda</button></div>`).join('');
+  el.appendChild(h);
+  $$('[data-lib]', h).forEach(b => b.onclick = () => liberarShowroom(Number(b.dataset.lib), telaHoje));
+}
+async function liberarShowroom(id, depois) {
+  if (!confirm('Liberar esta peça do showroom para venda? Ela passa a contar no estoque disponível (como oferta de mostruário).')) return;
+  const { error } = await sb.rpc('liberar_showroom', { p_unidade: id, quem: S.perfil?.nome || '' });
+  if (error) return falhou(error); toast('Peça liberada para venda ✔'); depois && depois();
+}

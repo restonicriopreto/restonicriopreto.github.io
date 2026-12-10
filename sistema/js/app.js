@@ -241,6 +241,7 @@ async function rotear() {
     if (h.startsWith('#compra/')) return telaCompra(Number(h.split('/')[1]));
     if (h === '#estoque') return telaEstoque();
     if (h === '#chegadas') return telaChegadas();
+    if (h === '#contagem') return telaContagem();
     if (h.startsWith('#produto/')) return telaProduto(Number(h.split('/')[1]));
     if (h === '#clientes') return telaClientes();
     if (h.startsWith('#cliente/')) return telaCliente(Number(h.split('/')[1]));
@@ -323,6 +324,7 @@ async function telaHoje() {
 
   if (window.cardsChegadas) cardsChegadas($('#corpo'));
   if (window.cardsRecebidas) cardsRecebidas($('#corpo'));
+  if (window.cardsShowroom) cardsShowroom($('#corpo'));
   $$('[data-wa]').forEach(b => b.onclick = () => {
     const o = data.find(x => x.id == b.dataset.wa);
     window.open(linkWA(o.telefone, msgToque(o, b.dataset.toque)), '_blank');

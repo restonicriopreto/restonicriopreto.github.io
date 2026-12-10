@@ -6,20 +6,21 @@ async function telaEstoque() {
   moldura('estoque', `<h1>Estoque <span>o que tem na loja e o que está a caminho</span></h1>
     <div class="filtros"><input class="in" id="eQ" placeholder="Buscar produto ou nº de série…" value="${esc(FE.q)}" style="max-width:300px">
     <label class="tog"><input type="checkbox" id="eT" ${FE.todos ? 'checked' : ''}> Mostrar todos os produtos (para contagem)</label><span class="sp"></span>
-    <button class="btn sec" id="eNotas">📄 Notas lançadas</button></div>
+    <button class="btn sec" id="eCont">📋 Contagem</button><button class="btn sec" id="eNotas">📄 Notas lançadas</button></div>
     <div id="eCorpo"><p class="muted">Carregando…</p></div>`);
-  $('#eNotas').onclick = () => listaNotas();
+  $('#eNotas').onclick = () => listaNotas(); $('#eCont').onclick = () => location.hash = '#contagem';
   const [rs, rc, ru] = await Promise.all([
     sb.from('estoque_saldo').select('*'),
     sb.from('compra_itens').select('id, produto_id, descricao, medida, tecido, qtd, venda_item_id, compra_id, compras(ref_loja, numero_pedido, fornecedor, previsao_chegada), venda_itens(venda_id, vendas(numero, cliente_id, cliente_nome))').is('chegou_em', null).limit(2000),
-    sb.from('unidades').select('id, produto_id, medida, tecido, serie, foto_url').is('venda_item_id', null).limit(5000)]);
+    sb.from('unidades').select('id, produto_id, medida, tecido, serie, foto_url, local, chegou_loja').is('venda_item_id', null).limit(5000)]);
   if (rs.error) return falhou(rs.error); if (rc.error) return falhou(rc.error); if (ru.error) return falhou(ru.error);
   const P = {};
   const prod = id => P[id] = P[id] || { id, med: {}, saldo: 0, caminho: 0, series: [] };
   const med = (id, m, t) => { const k = (m || 'Único') + (t ? ' · ' + t : ''); const x = prod(id); return x.med[k] = x.med[k] || { produto_id: id, medida: m || 'Único', tecido: t || '', saldo: 0, custo: null, caminho: [], series: [] }; };
   (rs.data || []).forEach(s => { const l = med(s.produto_id, s.medida, s.tecido); l.saldo = s.saldo; l.custo = s.custo_medio; prod(s.produto_id).saldo += s.saldo; });
   (rc.data || []).forEach(c => { med(c.produto_id, c.medida, c.tecido).caminho.push(c); prod(c.produto_id).caminho += c.qtd; });
-  (ru.data || []).forEach(u => { med(u.produto_id, u.medida, u.tecido).series.push(u); prod(u.produto_id).series.push(u); });
+  const showroom = (ru.data || []).filter(u => u.local === 'showroom').sort((a, b) => String(a.chegou_loja).localeCompare(String(b.chegou_loja)));
+  (ru.data || []).filter(u => u.local !== 'showroom').forEach(u => { med(u.produto_id, u.medida, u.tecido).series.push(u); prod(u.produto_id).series.push(u); });
   if (FE.todos) S.produtos.filter(p => p.ativo).forEach(p => { const x = prod(p.id); Object.keys(p.precos).forEach(m => med(p.id, m, '')); });
   const nome = id => produto(id)?.nome || '(produto apagado)';
   const todas = Object.values(P).sort((a, b) => nome(a.id).localeCompare(nome(b.id)));
@@ -36,6 +37,11 @@ async function telaEstoque() {
           <td><button class="btn sec peq" data-h="${x.id}|${esc(m.medida)}|${esc(m.tecido)}">Histórico / acertar</button></td></tr>`).join('') : ''}`; }).join('')}</table>
       <div class="row" style="margin-top:10px;justify-content:flex-end"><span>Peças na loja: <b>${pecas}</b></span></div>
       <p class="small muted" style="margin-top:6px">Clique no produto para ver as medidas. Para lançar o estoque inicial ou depois de uma contagem, marque "Mostrar todos os produtos" e use <b>Histórico / acertar</b>.</p>` : '<div class="vazio">Nada no estoque ainda. Ele enche com a entrada das notas (Compras → Entrada de nota). Para lançar o estoque que já está na loja, marque "Mostrar todos os produtos".</div>';
+    if (showroom.length) { const hoje = hojeISO(); $('#eCorpo').insertAdjacentHTML('beforeend', `<h2 style="margin-top:18px">🛏️ Showroom <span class="muted small">(${showroom.length} peça${showroom.length > 1 ? 's' : ''} exposta${showroom.length > 1 ? 's' : ''}, fora do estoque de venda)</span></h2>
+      <table class="t"><tr><th>Peça</th><th>Na loja desde</th><th>Oferta a partir de</th><th></th></tr>${showroom.map(u => { const of = u.chegou_loja ? somaMeses(u.chegou_loja, MESES_SHOWROOM) : null;
+        return `<tr><td>${u.foto_url ? `<a href="${esc(u.foto_url)}" target="_blank" rel="noopener">📷</a> ` : ''}<b>${esc(nome(u.produto_id))}</b> ${esc(medidaTxt(u.medida) || '')}${u.serie ? `<br><span class="small">série ${esc(u.serie)}</span>` : ''}</td><td>${u.chegou_loja ? fmtData(u.chegou_loja) : '–'}</td>
+          <td>${of ? (of <= hoje ? '<b style="color:#2e7d32">já pode</b>' : fmtData(of)) : '–'}</td><td><button class="btn sec peq" data-lib="${u.id}">Liberar para venda</button></td></tr>`; }).join('')}</table>`);
+      $$('#eCorpo [data-lib]').forEach(b => b.onclick = () => liberarShowroom(Number(b.dataset.lib), telaEstoque)); }
     $$('#eCorpo tr[data-p]').forEach(tr => tr.onclick = e => { if (e.target.closest('a')) return; const id = Number(tr.dataset.p); FE.abertos.has(id) ? FE.abertos.delete(id) : FE.abertos.add(id); render(); });
     $$('#eCorpo [data-h]').forEach(b => b.onclick = () => { const [pid, m, t] = b.dataset.h.split('|'); const x = P[pid].med[m + (t ? ' · ' + t : '')]; historicoEstoque({ ...x, custo: x.custo || custoDe(Number(pid), m)?.custo_tabela || null }, nome(Number(pid))); });
   };
