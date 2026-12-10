@@ -386,8 +386,8 @@ async function telaVenda(id) {
      <div class="docs"><button class="btn sec peq" id="vdPed">🧾 Pedido</button>${v.nota_modo === 'sem' && !v.nf_numero ? `<span class="vtag c" title="Escolhido depois da entrega: só documento">📄 Sem nota <button class="x" id="vdSemOff" title="Desfazer">×</button></span>` : `<button class="btn sec peq" id="vdNf">📄 ${v.nf_numero ? 'NF ' + esc(v.nf_numero) : 'Nota fiscal'}</button>`}</div>
      ${its.filter(i => i.tipo === 'colchao' && !i.devolvido_em).map(i => { const r = dadosRestonic(v, i);
        return `<div style="margin-top:8px;padding-top:8px;border-top:1px solid #eceff5"><b class="small">${esc(i.descricao)} ${esc(medidaTxt(i.medida) || '')}</b><div class="small muted">${r.ok ? `série ${esc(r.s)} · código ${esc(r.p)}-${esc(r.d)}` : esc(r.falta)}</div>
-        <div class="row" style="margin-top:4px;gap:6px">${i.termo_em ? `<span class="vtag v">🛡️ Termo ✔</span><button class="btn lnk peq" data-termo="${i.id}">abrir de novo</button>` : `<button class="btn sec peq" data-termo="${i.id}" ${r.ok ? '' : 'disabled'}>🛡️ Tirar termo</button>`}
-         ${i.registro_em ? `<span class="vtag v">✅ Registrado ${fmtDataCurta(i.registro_em)}</span>` : `<button class="btn sec peq" data-reg="${i.id}" ${r.ok ? '' : 'disabled'}>✅ Registrar</button>`}</div></div>`; }).join('')}
+        <div class="row" style="margin-top:4px;gap:6px">${i.termo_url ? `<button class="btn sec peq" data-doc="${esc(i.termo_url)}">📄 Termo</button>` : `<button class="btn sec peq" data-termo="${i.id}" ${r.ok ? '' : 'disabled'}>🛡️ ${i.termo_em ? 'Salvar termo' : 'Tirar termo'}</button>`}
+         ${i.registro_em ? `<span class="vtag v">✅ Registrado ${fmtDataCurta(i.registro_em)}</span>${i.registro_url ? `<button class="btn lnk peq" data-doc="${esc(i.registro_url)}">📎 comprovante</button>` : `<button class="btn lnk peq" data-regdoc="${i.id}">📎 anexar comprovante</button>`}` : `<button class="btn sec peq" data-reg="${i.id}" ${r.ok ? '' : 'disabled'}>✅ Registrar</button>`}</div></div>`; }).join('')}
     </div>
     ${v.parabens_em ? '<button class="btn sec" id="vdWa" style="width:100%">💬 WhatsApp do cliente</button>' : '<button class="btn wa" id="vdPar" style="width:100%">🎁 Parabéns + pedido (WhatsApp)</button><p class="small muted" style="margin-top:4px">Baixa o PDF do pedido e abre o WhatsApp com a mensagem de parabéns: é só anexar o PDF e enviar.</p>'}
     <button class="btn lnk" id="vdDesf" style="width:100%;margin-top:8px;color:#c0392b">↩️ Desfazer ou devolver</button>
@@ -416,8 +416,15 @@ async function telaVenda(id) {
   $('#vdPed').onclick = () => imprimirPedido(v, its.filter(i => !i.devolvido_em));
   const bNf = $('#vdNf'); if (bNf) bNf.onclick = () => abrirNotaFiscal(v.id);
   const bSo = $('#vdSemOff'); if (bSo) bSo.onclick = async () => { const { error } = await sb.from('vendas').update({ nota_modo: null }).eq('id', v.id); if (error) return falhou(error); telaVenda(v.id); };
-  $$('[data-termo]').forEach(b => b.onclick = async () => { const i = its.find(x => x.id === Number(b.dataset.termo)); abrirTermo(dadosRestonic(v, i));
-    if (!i.termo_em) { const { error } = await sb.from('venda_itens').update({ termo_em: new Date().toISOString() }).eq('id', i.id); if (error) return falhou(error); telaVenda(v.id); } });
+  // termo: o sistema busca o PDF na Restonic e guarda na venda
+  $$('[data-termo]').forEach(b => b.onclick = async () => { const i = its.find(x => x.id === Number(b.dataset.termo)), r = dadosRestonic(v, i);
+    const w = window.open('', '_blank'); if (w) w.document.write('<p style="font-family:sans-serif;padding:20px">Buscando o termo na Restonic…</p>');
+    b.disabled = true; b.textContent = '⏳ Buscando…';
+    const { data, error } = await sb.functions.invoke('termo', { body: { item: i.id, venda: v.numero, serie: r.s, produto: r.p, derivacao: r.d } });
+    if (error || !data?.ok) { if (w) w.close(); toast(data?.erro || 'Não consegui buscar o termo: ' + (error?.message || ''), true); return telaVenda(v.id); }
+    if (w) w.location = data.url; else window.open(data.url, '_blank'); toast('Termo salvo na venda ✔'); telaVenda(v.id); });
+  $$('[data-doc]').forEach(b => b.onclick = () => abrirDoc(b.dataset.doc));
+  $$('[data-regdoc]').forEach(b => b.onclick = () => anexarComprovante(v, its.find(x => x.id === Number(b.dataset.regdoc))));
   $$('[data-reg]').forEach(b => b.onclick = () => registrarColchao(v, its.find(x => x.id === Number(b.dataset.reg))));
   $('#vdDesf').onclick = () => desfazerVenda(v, its);
   const bw = $('#vdWa'); if (bw) bw.onclick = () => abrirAba(linkWA(v.telefone, ''), '💬 Abrir o WhatsApp');
@@ -480,17 +487,41 @@ function textoPagamento(v) {
   const restoV = Number(v.valor_total) - Number(v.entrada || 0);
   return (Number(v.entrada) ? `Entrada ${brl(v.entrada)} (${v.entrada_forma === 'dinheiro' ? 'dinheiro' : 'PIX'}) + restante ${brl(restoV)} ` : '') + { pix: 'no PIX', dinheiro: 'em dinheiro', cartao: /débito/.test(v.bandeira || '') ? 'no cartão de débito' : v.parcelas > 1 ? `no cartão em ${v.parcelas}x de ${brl(Math.floor(restoV / v.parcelas))}` : 'no cartão à vista', a_prazo: `a prazo em ${v.parcelas}x` }[v.forma];
 }
-const CSS_PEDIDO = `.pdoc{font-family:Arial,sans-serif;font-size:13px;color:#111;background:#fff}.pdoc h1{margin:0;font-size:26px;letter-spacing:1px}
-    .pdoc .top{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #111;padding-bottom:8px}
-    .pdoc .box{border:2px solid #111;border-radius:8px;padding:6px 14px;text-align:center}.pdoc .box b{font-size:20px}
-    .pdoc table{width:100%;border-collapse:collapse;margin-top:10px}.pdoc td,.pdoc th{border:1px solid #999;padding:5px 7px;text-align:left}.pdoc th{background:#eee}
-    .pdoc .g{display:grid;grid-template-columns:repeat(3,1fr);gap:4px 14px;margin-top:10px}.pdoc .g div{border-bottom:1px solid #ccc;padding:3px 0}.pdoc .g small{color:#666;display:block;font-size:10px}
-    .pdoc .tot{text-align:right;font-size:16px;font-weight:bold;margin-top:8px}.pdoc .cond{font-size:11px;margin-top:16px}
-    .pdoc .ass{display:flex;justify-content:space-between;margin-top:50px}.pdoc .ass div{width:45%;border-top:1px solid #111;text-align:center;padding-top:4px;font-size:11px}`;
+const CSS_PEDIDO = `.pdoc{font-family:Montserrat,Arial,sans-serif;font-size:12px;color:#2E3236;background:#fff;position:relative}
+    .pdoc .hd{display:flex;align-items:stretch;gap:14px}
+    .pdoc .marca{flex:1;background:#89A2C4;border-radius:12px;padding:16px 18px;color:#fff;display:flex;flex-direction:column;justify-content:center}
+    .pdoc .marca img{width:230px;display:block}
+    .pdoc .marca .sub{letter-spacing:5px;font-size:11px;font-weight:600;margin-top:6px}
+    .pdoc .marca .ct{margin-top:10px;font-size:11.5px;line-height:1.5}
+    .pdoc .marca .ct b{font-size:15px}
+    .pdoc .emp{width:250px;display:flex;flex-direction:column;justify-content:space-between;text-align:right;font-size:10.5px;color:#63666A}
+    .pdoc .emp b{color:#4E6282;font-size:13px}
+    .pdoc .num{border:2px solid #4E6282;border-radius:12px;padding:8px 12px;text-align:center;margin-top:8px}
+    .pdoc .num .t{color:#4E6282;font-weight:700;letter-spacing:3px;font-size:12px}
+    .pdoc .num .n{color:#4E6282;font-weight:800;font-size:24px;letter-spacing:1px}
+    .pdoc .num small{display:block;color:#888B8D;font-size:9px}
+    .pdoc .sec{margin-top:14px;color:#4E6282;font-weight:700;font-size:10.5px;letter-spacing:2px;text-transform:uppercase;border-bottom:2px solid #89A2C4;padding-bottom:3px}
+    .pdoc .g{display:grid;gap:0 12px;margin-top:2px}
+    .pdoc .g div{border-bottom:1px solid #DDE4E6;padding:5px 0 4px;min-height:30px}
+    .pdoc .g small{color:#888B8D;display:block;font-size:9px;text-transform:uppercase;letter-spacing:.6px}
+    .pdoc table{width:100%;border-collapse:collapse;margin-top:6px}
+    .pdoc th{background:#4E6282;color:#fff;font-weight:600;font-size:10.5px;padding:6px 8px;text-align:left}
+    .pdoc th:first-child{border-radius:8px 0 0 0}.pdoc th:last-child{border-radius:0 8px 0 0}
+    .pdoc td{border-bottom:1px solid #DDE4E6;padding:7px 8px;vertical-align:top}
+    .pdoc td small{color:#63666A}
+    .pdoc .r{text-align:right;white-space:nowrap}.pdoc .c{text-align:center}
+    .pdoc .tot{display:flex;justify-content:flex-end;margin-top:8px}
+    .pdoc .tot div{background:#DDE4E6;border-radius:10px;padding:8px 16px;font-size:12px;color:#4E6282}
+    .pdoc .tot b{font-size:17px;margin-left:10px}
+    .pdoc .pg{margin-top:6px;font-size:12px}
+    .pdoc .cond{font-size:9.5px;color:#63666A;margin-top:14px;line-height:1.5;display:grid;grid-template-columns:1fr 1fr;gap:4px 16px}
+    .pdoc .ass{display:flex;justify-content:space-between;margin-top:42px}
+    .pdoc .ass div{width:44%;border-top:1px solid #4E6282;text-align:center;padding-top:4px;font-size:10px;color:#63666A}
+    .pdoc .rod{margin-top:16px;text-align:center;color:#89A2C4;font-size:9.5px;letter-spacing:3px}`;
 function imprimirPedido(v, its) {
   const w = window.open('', '_blank');
   if (!w) return toast('O navegador bloqueou a janela do pedido: libere as janelas deste site', true);
-  w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Pedido ${v.numero}</title><style>body{margin:24px}${CSS_PEDIDO}
+  w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Pedido ${v.numero}</title><link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&display=swap" rel="stylesheet"><style>body{margin:24px}${CSS_PEDIDO}
     @media print{body{margin:10mm}}</style></head><body>${pedidoHTML(v, its)}
     <script>window.onload=()=>window.print()<\/script></body></html>`);
   w.document.close();
@@ -504,20 +535,29 @@ async function pdfPedido(v, its) {
   finally { el.remove(); }
 }
 function pedidoHTML(v, its) {
-  const pg = textoPagamento(v);
+  const pg = textoPagamento(v), img = new URL('img/logo-branco.png', location.href).href;
+  const f = (r, x, s) => `<div${s ? ` style="grid-column:span ${s}"` : ''}><small>${r}</small>${x || ''}</div>`;
   return `<div class="pdoc">
-    <div class="top"><div><h1>RESTONIC</h1><div>AMERICAN MATTRESS · Rio Preto</div><div>TEL: (17) 3222-7270 · @restonic.riopreto</div></div>
-     <div style="text-align:right"><b>Casa Concept Colchões Ltda.</b><br>CNPJ 47.190.232/0001-13 · I.E. 124.371.000.110<br><div class="box" style="margin-top:6px">PEDIDO <b>${v.numero}</b></div></div></div>
-    <div class="g"><div><small>Data da venda</small>${fmtData(v.data)}</div><div><small>Entrega prevista</small>${fmtData(v.entrega_prevista)}</div><div><small>Vendedor</small>${esc(v.vendedor || '')}</div>
-     <div style="grid-column:span 2"><small>Nome</small>${esc(v.cliente_nome)}</div><div><small>CPF</small>${esc(v.cpf || '')}</div>
-     <div style="grid-column:span 2"><small>Endereço</small>${esc([v.endereco, v.numero_end, v.complemento].filter(Boolean).join(', '))}</div><div><small>CEP</small>${esc(v.cep || '')}</div>
-     <div><small>Bairro</small>${esc(v.bairro || '')}</div><div><small>Cidade/UF</small>${esc([v.cidade, v.uf].filter(Boolean).join('/'))}</div><div><small>Referência</small>${esc(v.referencia || '')}</div>
-     <div><small>Telefone</small>${esc(v.telefone || '')}</div><div style="grid-column:span 2"><small>E-mail</small>${esc(v.email || '')}</div></div>
-    <table><tr><th>Produto</th><th>Medida</th><th>Qtd.</th><th style="text-align:right">Valor</th></tr>
-     ${its.map(i => `<tr><td>${esc(i.descricao)}${i.tecido ? ' · ' + esc(i.tecido) : ''}${i.obs ? '<br><small>' + esc(i.obs) + '</small>' : ''}</td><td>${esc(medidaTxt(i.medida) || '')}</td><td>${i.qtd}</td><td style="text-align:right">${brl(i.valor)}</td></tr>`).join('')}</table>
-    <div class="tot">TOTAL ${brl(its.reduce((a, i) => a + Number(i.valor || 0), 0))}</div><div><b>Forma de pagamento:</b> ${pg}</div>${v.obs ? `<div style="margin-top:6px"><b>Obs.:</b> ${esc(v.obs)}</div>` : ''}
-    <div class="cond"><b>Condições da venda:</b> 1- Declaro a concordância com as informações e condições da venda no Manual de Instruções que segue dentro dos produtos. 2- Para ter total aproveitamento dos produtos seguir as normas constantes. 3- Os produtos adquiridos foram livremente escolhidos pela minha pessoa.</div>
-    <div class="ass"><div>Data: ${fmtData(v.data)}</div><div>Assinatura do comprador</div></div></div>`;
+    <div class="hd"><div class="marca"><img src="${img}" alt="RESTONIC"><div class="sub">RIO PRETO</div>
+      <div class="ct"><b>(17) 3222-7270</b> · WhatsApp<br>@restonic.riopreto · São José do Rio Preto - SP</div></div>
+     <div class="emp"><div><b>Casa Concept Colchões Ltda.</b><br>CNPJ 47.190.232/0001-13<br>I.E. 124.371.000.110</div>
+      <div class="num"><div class="t">PEDIDO</div><div class="n">${String(v.numero).padStart(5, '0')}</div><small>1ª via cliente · 2ª via loja</small></div></div></div>
+    <div class="sec">Cliente</div>
+    <div class="g" style="grid-template-columns:1fr 1fr 1fr">${f('Data da venda', fmtData(v.data))}${f('Data da entrega', v.entrega_prevista ? fmtData(v.entrega_prevista) : '')}${f('Vendedor', esc(v.vendedor || ''))}</div>
+    <div class="g" style="grid-template-columns:2fr 1fr">${f('Nome', esc(v.cliente_nome))}${f('CPF', esc(v.cpf || ''))}</div>
+    <div class="g" style="grid-template-columns:3fr .7fr 1fr">${f('Endereço', esc([v.endereco, v.complemento].filter(Boolean).join(' · ')))}${f('Nº', esc(v.numero_end || ''))}${f('CEP', esc(v.cep || ''))}</div>
+    <div class="g" style="grid-template-columns:1.4fr 1.4fr .5fr">${f('Bairro', esc(v.bairro || ''))}${f('Cidade', esc(v.cidade || ''))}${f('UF', esc(v.uf || ''))}</div>
+    <div class="g" style="grid-template-columns:1fr">${f('Referência', esc(v.referencia || ''))}</div>
+    <div class="g" style="grid-template-columns:1fr 2fr">${f('Telefone', esc(v.telefone || ''))}${f('E-mail', esc(v.email || ''))}</div>
+    <div class="sec">Produtos</div>
+    <table><tr><th>Produto</th><th>Medida</th><th class="c">Qtd.</th><th class="r">Valor un.</th><th class="r">Valor total</th></tr>
+     ${its.map(i => `<tr><td><b>${esc(i.descricao)}</b>${i.tecido ? ' · ' + esc(i.tecido) : ''}${i.obs ? '<br><small>' + esc(i.obs) + '</small>' : ''}</td><td>${esc(medidaTxt(i.medida) || '')}</td><td class="c">${i.qtd}</td><td class="r">${brl(Number(i.valor || 0) / (i.qtd || 1))}</td><td class="r">${brl(i.valor)}</td></tr>`).join('')}</table>
+    <div class="tot"><div>TOTAL<b>${brl(its.reduce((a, i) => a + Number(i.valor || 0), 0))}</b></div></div>
+    <div class="pg"><b style="color:#4E6282">Forma de pagamento:</b> ${pg}</div>${v.obs ? `<div class="pg"><b style="color:#4E6282">Obs.:</b> ${esc(v.obs)}</div>` : ''}
+    <div class="sec">Condições da venda</div>
+    <div class="cond"><div>1- Declaro a concordância com as informações e condições da venda no Manual de Instruções que segue dentro dos produtos.</div><div>2- Para ter total aproveitamento dos produtos, seguir as normas constantes.<br>3- Os produtos adquiridos foram livremente escolhidos pela minha pessoa.</div></div>
+    <div class="ass"><div>Data: ${fmtData(v.data)}</div><div>Assinatura do comprador</div></div>
+    <div class="rod">DREAM BIG</div></div>`;
 }
 
 // ---------- pós-venda (aparece em Hoje) ----------
@@ -570,6 +610,35 @@ function dadosRestonic(v, i) {
   return { ok: !falta, falta, s, p: cod.slice(0, 9), d: cod.slice(9), n: v.cliente_nome || '', t: v.telefone || '', e: S.config.email_loja || 'restonic.riopreto@gmail.com',
     c: v.cidade || '', u: v.uf || '', dt: fmtData(v.data) };
 }
+// documentos guardados (termo, comprovante do registro): abre com link temporário
+async function abrirDoc(path) {
+  const w = window.open('', '_blank');
+  const { data, error } = await sb.storage.from('documentos').createSignedUrl(path, 3600);
+  if (error) { if (w) w.close(); return falhou(error); }
+  if (w) w.location = data.signedUrl; else window.open(data.signedUrl, '_blank');
+}
+// comprovante do registro: o e-mail de confirmação da Restonic (print ou PDF), colado com Ctrl+V ou escolhido
+function anexarComprovante(v, i) {
+  const m = document.createElement('div'); m.className = 'modal'; document.body.appendChild(m);
+  const sair = () => { document.removeEventListener('paste', colar); m.remove(); telaVenda(v.id); }; m.__fechar = sair;
+  m.innerHTML = `<div class="painel" style="max-width:520px;width:100%">
+    <div class="row"><h1 style="margin:0">Comprovante do registro</h1><span class="sp"></span><button class="x" data-x>×</button></div>
+    <p class="small">${esc(i.descricao)} ${esc(medidaTxt(i.medida) || '')} · pedido ${v.numero}</p>
+    <p class="small" style="margin-top:8px">Abra o e-mail de confirmação da Restonic e:</p>
+    <ul class="small" style="margin:6px 0 0 18px;line-height:1.7"><li><b>No computador:</b> tire um print (Windows + Shift + S) e aperte <b>Ctrl + V</b> aqui.</li><li><b>No celular:</b> tire um print e toque em <b>Escolher arquivo</b>.</li><li>Também aceita PDF.</li></ul>
+    <label class="btn sec" style="margin-top:12px;display:inline-block">📎 Escolher arquivo<input type="file" accept="image/*,application/pdf" id="cpArq" style="display:none"></label>
+    <p class="small muted" id="cpMsg" style="margin-top:8px"></p>
+    <div class="row" style="margin-top:12px"><span class="sp"></span><button class="btn sec" data-x>Depois</button></div></div>`;
+  $$('[data-x]', m).forEach(b => b.onclick = sair);
+  const enviar = async f => { if (!f) return; $('#cpMsg', m).textContent = 'Salvando…';
+    const ext = f.type === 'application/pdf' ? 'pdf' : (f.type.split('/')[1] || 'png'), path = `registros/pedido-${v.numero}-item-${i.id}.${ext}`;
+    const up = await sb.storage.from('documentos').upload(path, f, { upsert: true, contentType: f.type || 'image/png' }); if (up.error) return falhou(up.error);
+    const { error } = await sb.from('venda_itens').update({ registro_url: path }).eq('id', i.id); if (error) return falhou(error);
+    toast('Comprovante salvo ✔'); sair(); };
+  $('#cpArq', m).onchange = e => enviar(e.target.files[0]);
+  function colar(e) { const it = [...(e.clipboardData?.items || [])].find(x => x.kind === 'file'); if (it) { e.preventDefault(); enviar(it.getAsFile()); } }
+  document.addEventListener('paste', colar);
+}
 function abrirTermo(r) {
   // o formulário da Restonic não tem CAPTCHA: o sistema envia e o termo abre numa aba nova
   const f = document.createElement('form'); f.method = 'post'; f.action = 'https://restonic.com.br/senior/index.php'; f.target = '_blank';
@@ -589,5 +658,5 @@ function registrarColchao(v, i) {
     <div class="row" style="margin-top:12px;flex-wrap:wrap;gap:8px"><a class="btn" href="${esc(url)}" target="_blank" rel="noopener">Abrir o site da Restonic</a><button class="btn sec" id="rgOk">✔ Já enviei</button></div>
     <p class="small muted" style="margin-top:14px">Só na primeira vez, em cada computador: arraste este botão para a barra de favoritos → <a class="btn sec peq" href="${esc(FAV_RESTONIC)}" onclick="event.preventDefault();toast('Arraste para a barra de favoritos (não clique aqui)')">⭐ Preencher Restonic</a></p></div>`;
   $('[data-x]', m).onclick = m.__fechar;
-  $('#rgOk', m).onclick = async () => { const { error } = await sb.from('venda_itens').update({ registro_em: new Date().toISOString() }).eq('id', i.id); if (error) return falhou(error); m.remove(); toast('Registro anotado ✔'); telaVenda(v.id); };
+  $('#rgOk', m).onclick = async () => { const { error } = await sb.from('venda_itens').update({ registro_em: new Date().toISOString() }).eq('id', i.id); if (error) return falhou(error); m.remove(); toast('Registro anotado ✔'); anexarComprovante(v, i); };
 }
