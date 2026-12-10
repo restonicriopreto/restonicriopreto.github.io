@@ -861,7 +861,7 @@ async function telaOportunidades() {
   const norm = s => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   const render = () => {
     const q = norm(F.q);
-    const lst = data.filter(o => (F.st === 'todas' || (F.st === 'abertas' ? !FECHADOS.includes(o.status) : o.status === F.st)) &&
+    const lst = data.filter(o => (F.st === 'todas' || (F.st === 'abertas' ? !FECHADOS.includes(o.status) && !(o.status === 'Concorrência' && (o.reeng_feito || somaDias(o.data, 120) > hojeISO())) : o.status === F.st)) &&
       (!q || norm([o.numero, o.cliente_nome, o.cidade, o.telefone, o.comentarios, ...(o.orcamento_opcoes || []).map(x => x.produto_nome)].join(' ')).includes(q)));
     const tot = lst.reduce((s, o) => s + Number(o.valor_favorita || 0), 0);
     $('#lista').className = '';
