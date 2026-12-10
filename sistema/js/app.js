@@ -981,10 +981,15 @@ function editarProduto(p0) {
   };
   $$('[data-pv]', m).forEach(c => c.onchange = () => { const v = Number(c.dataset.pv); p.video_ids = c.checked ? [...new Set([...p.video_ids, v])] : p.video_ids.filter(x => x !== v); });
 
+  // foto de uma medida só (ex.: baú solteiro x queen): o cliente vê a foto da medida orçada
+  p.fotos_med = p.fotos_med || {};
+  const medsFoto = () => { const ks = Object.keys(p.precos || {}); return meds.filter(md => ks.includes(md)); };
   const desenharFotos = () => {
-    $('#pFotos', m).innerHTML = p.fotos.map((u, i) => `<div class="f"><img src="${esc(u)}" title="Clique para ver inteira" onclick="window.open(this.src)">${i === 0 ? '<span class="cap">CAPA</span>' : `<button data-cap="${i}" style="right:auto;left:3px">capa</button>`}<button data-rm="${i}">✕</button></div>`).join('') +
+    const mf = medsFoto();
+    $('#pFotos', m).innerHTML = p.fotos.map((u, i) => `<div class="f"><img src="${esc(u)}" title="Clique para ver inteira" onclick="window.open(this.src)">${i === 0 ? '<span class="cap">CAPA</span>' : `<button data-cap="${i}" style="right:auto;left:3px">capa</button>`}<button data-rm="${i}">✕</button>${mf.length > 1 ? `<select data-fm="${i}" title="Medida que esta foto mostra" style="position:absolute;left:3px;right:3px;bottom:3px;font-size:11px;padding:1px;border-radius:4px;border:1px solid #ccc;background:#fff"><option value="">Todas as medidas</option>${mf.map(md => `<option ${p.fotos_med[u] === md ? 'selected' : ''}>${esc(md)}</option>`).join('')}</select>` : ''}</div>`).join('') +
       `<label class="up">+ Adicionar<br>fotos<input type="file" accept="image/*" multiple hidden id="pUp"></label>`;
-    $$('[data-rm]', m).forEach(b => b.onclick = () => { p.fotos.splice(Number(b.dataset.rm), 1); desenharFotos(); });
+    $$('[data-rm]', m).forEach(b => b.onclick = () => { delete p.fotos_med[p.fotos[Number(b.dataset.rm)]]; p.fotos.splice(Number(b.dataset.rm), 1); desenharFotos(); });
+    $$('[data-fm]', m).forEach(sl => sl.onchange = () => { const u = p.fotos[Number(sl.dataset.fm)]; if (sl.value) p.fotos_med[u] = sl.value; else delete p.fotos_med[u]; });
     $$('[data-cap]', m).forEach(b => b.onclick = () => { const i = Number(b.dataset.cap); p.fotos.unshift(p.fotos.splice(i, 1)[0]); desenharFotos(); });
     $('#pUp', m).onchange = async e => {
       for (const f of e.target.files) {
@@ -1005,7 +1010,8 @@ function editarProduto(p0) {
     const reg = {
       tipo: p.tipo, nome: $('#pNome', m).value.trim(), grupo: $('#pGrupo', m).value.trim(), fornecedor: $('#pForn', m).value.trim(),
       conforto: $('#pConf', m)?.value.trim() || null, suporte_peso: $('#pSup', m)?.value.trim() || null, altura: $('#pAlt', m)?.value.trim() || null,
-      descricao: $('#pDesc', m).value.trim() || null, fotos: p.fotos, video_ids: p.video_ids, ativo: p.ativo
+      descricao: $('#pDesc', m).value.trim() || null, fotos: p.fotos, video_ids: p.video_ids, ativo: p.ativo,
+      fotos_med: Object.fromEntries(Object.entries(p.fotos_med).filter(([u]) => p.fotos.includes(u)))
     };
     if (!reg.nome) return toast('Falta o nome', true);
     if (!reg.fornecedor) return toast('Falta o fornecedor', true);
@@ -1017,7 +1023,7 @@ function editarProduto(p0) {
       let id = p.id;
       if (id) { const { error } = await sb.from('produtos').update(reg).eq('id', id); if (error) throw error; }
       // camas com e sem USB/LED: a foto vale para as duas (a descrição continua separada)
-      const gm = id && gemea(p0); if (gm) { const { error } = await sb.from('produtos').update({ fotos: reg.fotos }).eq('id', gm.id); if (error) throw error; }
+      const gm = id && gemea(p0); if (gm) { const { error } = await sb.from('produtos').update({ fotos: reg.fotos, fotos_med: reg.fotos_med }).eq('id', gm.id); if (error) throw error; }
       else { const { data, error } = await sb.from('produtos').insert({ ...reg, ordem: 9999 }).select('id').single(); if (error) throw error; id = data.id; }
       const { error: ed } = await sb.from('produto_precos').delete().eq('produto_id', id); if (ed) throw ed;
       const ins = precos.filter(x => x.preco_18x != null).map(x => ({ ...x, produto_id: id }));
