@@ -242,6 +242,7 @@ async function rotear() {
     if (h === '#estoque') return telaEstoque();
     if (h === '#chegadas') return telaChegadas();
     if (h === '#contagem') return telaContagem();
+    if (h === '#preco') return telaPreco();
     if (h.startsWith('#produto/')) return telaProduto(Number(h.split('/')[1]));
     if (h === '#clientes') return telaClientes();
     if (h.startsWith('#cliente/')) return telaCliente(Number(h.split('/')[1]));
