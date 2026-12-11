@@ -42,9 +42,9 @@ async function telaRelatorios() {
   if ($('#rDe')) { $('#rDe').onchange = e => { FREL.de = e.target.value; telaRelatorios(); }; $('#rAte').onchange = e => { FREL.ate = e.target.value; telaRelatorios(); }; }
 
   // o gráfico fica sempre nos 12 meses até hoje quando o mês vem de um clique nele
-  const ini12 = relMes(FREL.per === 'mesx' ? hojeISO() : ate, -11), desde = [pde, ini12, de].sort()[0];
+  const fim12 = FREL.per === 'mesx' ? hojeISO() : ate, ini12 = relMes(fim12, -11), desde = [pde, ini12, de].sort()[0];
   const [rv, ro, rc, ra, rq] = await Promise.all([
-    sb.from('vendas').select('id, numero, data, valor_total, forma, arquiteto_id, venda_itens(produto_id, tipo, descricao, medida, qtd, valor, custo_unit, devolvido_em)').gte('data', desde).lte('data', ate).limit(5000),
+    sb.from('vendas').select('id, numero, data, valor_total, forma, arquiteto_id, venda_itens(produto_id, tipo, descricao, medida, qtd, valor, custo_unit, devolvido_em)').gte('data', desde).lte('data', fim12 > ate ? fim12 : ate).limit(5000),
     sb.from('orcamentos').select('id, data, status').gte('data', de).lte('data', ate).limit(5000),
     sb.from('compras').select('id, fornecedor, data, numero_pedido, compra_itens(qtd, custo_nota, custo_real, chegou_em, venda_item_id)').gte('data', pde < de ? pde : de).lte('data', ate).limit(5000),
     sb.from('compra_itens').select('qtd, custo_nota, custo_real, descricao, compras!inner(fornecedor, data, numero_pedido)').is('chegou_em', null).limit(5000),
