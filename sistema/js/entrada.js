@@ -1,5 +1,7 @@
 // ===== Restonic Rio Preto – Entrada de nota do fornecedor (XML) =====
 const CNPJ_FORN = { '05937946000100': 'Orbhes', '36091849000165': 'Ultraflex' };
+// Orbhes e Ultraflex são a mesma fábrica Restonic: pedido lançado numa pode vir faturado pela outra
+const GRUPO_RESTONIC = ['Orbhes', 'Ultraflex'];
 
 function lerXmlNota(txt) {
   const doc = new DOMParser().parseFromString(txt, 'text/xml');
@@ -42,7 +44,7 @@ async function conferirNota(N, xml) {
   await carregarCustos();
   const [{ data: cods }, { data: abertas }] = await Promise.all([
     sb.from('codigos_fornecedor').select('*'),
-    sb.from('compras').select('*, compra_itens(*, venda_itens(venda_id, vendas(numero, cliente_nome)))').eq('fornecedor', N.fornecedor).order('data', { ascending: false }).limit(60)]);
+    sb.from('compras').select('*, compra_itens(*, venda_itens(venda_id, vendas(numero, cliente_nome)))').in('fornecedor', GRUPO_RESTONIC.includes(N.fornecedor) ? GRUPO_RESTONIC : [N.fornecedor]).order('data', { ascending: false }).limit(60)]);
   const mapa = {}; (cods || []).forEach(c => mapa[c.codigo] = c);
   const pedidos = (abertas || []).filter(c => (c.compra_itens || []).some(i => !i.chegou_em));
   const xPeds = [...new Set(N.itens.map(i => i.xPed).filter(Boolean))];
