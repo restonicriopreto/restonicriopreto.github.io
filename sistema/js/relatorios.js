@@ -1,6 +1,6 @@
 // ===== Restonic Rio Preto – Relatórios de vendas e compras (parte comercial; lucro e contas ficam no DRE) =====
-const FREL = { per: 'mes', de: '', ate: '' };
-const REL_PER = [['mes', 'Este mês'], ['mesant', 'Mês passado'], ['ano', 'Este ano'], ['12m', 'Últimos 12 meses'], ['livre', 'Escolher datas']];
+const FREL = { per: 'mes', de: '', ate: '', mes: '' };
+const REL_PER = [['mes', 'Este mês'], ['ano', 'Este ano'], ['12m', 'Últimos 12 meses'], ['livre', 'Escolher datas']];
 const REL_FORMA = { cartao: 'Cartão', pix: 'Pix', a_prazo: 'A prazo', dinheiro: 'Dinheiro', varios: 'Vários' };
 
 const relMes = (iso, n) => { const d = new Date(iso.slice(0, 7) + '-01T12:00:00'); d.setMonth(d.getMonth() + n); return d.toISOString().slice(0, 10); };
@@ -11,14 +11,15 @@ const relSomaDias = (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setDa
 function relPeriodo() {
   const h = hojeISO();
   if (FREL.per === 'mes') return [h.slice(0, 8) + '01', h];
-  if (FREL.per === 'mesant') { const i = relMes(h, -1); return [i, relFimMes(i)]; }
+  // mês clicado no gráfico
+  if (FREL.per === 'mesx' && FREL.mes) { const i = FREL.mes + '-01', f = relFimMes(i); return [i, f > h ? h : f]; }
   if (FREL.per === 'ano') return [h.slice(0, 4) + '-01-01', h];
   if (FREL.per === '12m') return [relMes(h, -11), h];
   return [FREL.de || h.slice(0, 8) + '01', FREL.ate || h];
 }
 // período anterior de mesmo tamanho (mês contra mês, ano contra o mesmo trecho do ano passado)
 function relAnterior(de, ate) {
-  if (FREL.per === 'mes' || FREL.per === 'mesant') { const i = relMes(de, -1); return [i, FREL.per === 'mes' ? relSomaDias(i, relDias(de, ate)) : relFimMes(i)]; }
+  if (FREL.per === 'mes' || FREL.per === 'mesx') { const i = relMes(de, -1); return [i, ate === relFimMes(de) ? relFimMes(i) : relSomaDias(i, relDias(de, ate))]; }
   if (FREL.per === 'ano') return [String(Number(de.slice(0, 4)) - 1) + de.slice(4), String(Number(ate.slice(0, 4)) - 1) + ate.slice(4)];
   const n = relDias(de, ate) + 1; return [relSomaDias(de, -n), relSomaDias(de, -1)];
 }
@@ -40,7 +41,8 @@ async function telaRelatorios() {
   $$('#rPer .chip').forEach(c => c.onclick = () => { FREL.per = c.dataset.v; if (FREL.per === 'livre') { FREL.de = de; FREL.ate = ate; } telaRelatorios(); });
   if ($('#rDe')) { $('#rDe').onchange = e => { FREL.de = e.target.value; telaRelatorios(); }; $('#rAte').onchange = e => { FREL.ate = e.target.value; telaRelatorios(); }; }
 
-  const ini12 = relMes(ate, -11), desde = [pde, ini12, de].sort()[0];
+  // o gráfico fica sempre nos 12 meses até hoje quando o mês vem de um clique nele
+  const ini12 = relMes(FREL.per === 'mesx' ? hojeISO() : ate, -11), desde = [pde, ini12, de].sort()[0];
   const [rv, ro, rc, ra, rq] = await Promise.all([
     sb.from('vendas').select('id, numero, data, valor_total, forma, arquiteto_id, venda_itens(produto_id, tipo, descricao, medida, qtd, valor, custo_unit, devolvido_em)').gte('data', desde).lte('data', ate).limit(5000),
     sb.from('orcamentos').select('id, data, status').gte('data', de).lte('data', ate).limit(5000),
@@ -71,7 +73,7 @@ async function telaRelatorios() {
   const porMes = meses.map(m => { const l = V.filter(v => v.data.slice(0, 7) === m); return [m, l.reduce((s, v) => s + Number(v.valor_total || 0), 0), l.length]; });
   const nomeMes = m => ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'][Number(m.slice(5)) - 1] + '/' + m.slice(2, 4);
   const mxM = Math.max(1, ...porMes.map(x => x[1]));
-  const grafMes = `<div style="display:flex;align-items:flex-end;gap:6px;height:170px;margin-top:8px">${porMes.map(([m, v, n]) => `<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%" title="${nomeMes(m)}: ${brl(v)} em ${n} vendas">
+  const grafMes = `<div style="display:flex;align-items:flex-end;gap:6px;height:170px;margin-top:8px">${porMes.map(([m, v, n]) => `<div data-mes="${m}" style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;cursor:pointer" title="${nomeMes(m)}: ${brl(v)} em ${n} vendas · clique para ver este mês">
       <span style="font-size:10px;color:#63666A;white-space:nowrap">${v ? (v / 1000).toFixed(0) + 'k' : ''}</span>
       <div style="width:100%;height:${v / mxM * 130}px;min-height:${v ? 2 : 0}px;background:${m >= de.slice(0, 7) && m <= ate.slice(0, 7) ? 'var(--azul,#4E6282)' : 'var(--marca,#89A2C4)'};border-radius:4px 4px 0 0"></div>
       <span style="font-size:10px;color:#63666A;margin-top:3px">${nomeMes(m)}</span></div>`).join('')}</div>`;
@@ -132,7 +134,7 @@ async function telaRelatorios() {
       ${kpi('Ticket médio', brl(R.tk), delta(R.tk, A.tk), 'antes: ' + brl(A.tk))}
       ${kpi('Margem bruta', brl(R.mg), delta(R.mg, A.mg), R.mgp.toFixed(0) + '% sobre o vendido' + (R.semC ? ` · ⚠️ ${R.semC} ${R.semC > 1 ? 'itens' : 'item'} sem custo` : ''))}
     </div>
-    <div style="${grid}">${bloco('mes', 'Mês a mês (12 meses)', grafMes, 'Em azul escuro, os meses do período escolhido.')}</div>
+    <div style="${grid}">${bloco('mes', 'Mês a mês (12 meses)', grafMes, 'Clique numa coluna para ver os números daquele mês. Em azul escuro, o período escolhido.')}</div>
     <div style="${grid}">
       ${bloco('colch', 'Colchões mais vendidos', barras(lin(colch.slice(0, 10)), brl))}
       ${bloco('bases', 'Bases e camas por fornecedor', barras(lin(bases), brl))}
@@ -155,5 +157,6 @@ async function telaRelatorios() {
       ${bloco('chegar', 'A chegar por fornecedor', barras(acl.map(([t, v, q]) => [t, v, q + ' un.']), brl), 'Tudo o que já foi pedido e ainda não chegou, de qualquer data.')}
     </div>`;
   const nomeArq = { mes: 'Vendas mês a mês', colch: 'Colchões mais vendidos', bases: 'Bases por fornecedor', aces: 'Acessórios mais vendidos', med: 'Colchões por medida', forma: 'Forma de pagamento', arq: 'Arquitetos', funil: 'Orçamentos e vendas', cforn: 'Compras por fornecedor', cdest: 'Compras por destino', prazo: 'Prazo de entrega', chegar: 'A chegar' };
+  $$('[data-mes]').forEach(b => b.onclick = () => { const m = b.dataset.mes; if (m === hojeISO().slice(0, 7)) FREL.per = 'mes'; else { FREL.per = 'mesx'; FREL.mes = m; } telaRelatorios(); });
   $$('[data-csv]').forEach(b => b.onclick = () => relBaixar(`${nomeArq[b.dataset.csv]} ${de} a ${ate}`, CSV[b.dataset.csv]));
 }
