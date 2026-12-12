@@ -45,7 +45,7 @@ async function telaContagem() {
           ${x.foto ? `<a href="${esc(x.foto)}" target="_blank" rel="noopener"><img src="${esc(x.foto)}" style="width:44px;height:44px;object-fit:cover;border-radius:6px"></a>` : ''}
           <span class="sp"><b>${esc(nomeIt(x))}</b>${x.serie ? `<br><span class="small">série ${esc(x.serie)}</span>` : ''}${x.caixa_serie ? `<br><span class="small">caixa · série ${esc(x.caixa_serie)}</span>` : ''}</span>
           ${x.serie ? '' : `<input type="number" min="1" class="in" data-q="${k}" value="${x.qtd || 1}" style="width:64px">`}
-          ${ehRolled(x.produto_id) ? `<label class="small">abrir até<br><input type="date" class="in" data-ab="${k}" value="${esc(x.abrir_ate || '')}" style="width:auto"></label><label class="btn sec peq" title="Foto da etiqueta da data">📅📷<input type="file" accept="image/*" capture="environment" data-abf="${k}" style="display:none"></label>` : ''}
+          ${ehRolled(x.produto_id) || x.rolled ? `<label class="small">abrir até<br><input type="date" class="in" data-ab="${k}" value="${esc(x.abrir_ate || '')}" style="width:auto"></label><label class="btn sec peq" title="Foto da etiqueta da data">📅📷<input type="file" accept="image/*" capture="environment" data-abf="${k}" style="display:none"></label>` : ''}
           ${sr ? `<label class="small">oferta a partir de<br><input type="date" class="in" data-of="${k}" value="${esc(ofertaDe(x))}" style="width:auto"></label>` : ''}
           <button class="x" data-rm="${k}" title="Tirar">×</button></div>`).join('') : '<p class="small muted">Nada contado ainda.</p>'}
       </div>
@@ -74,7 +74,7 @@ async function telaContagem() {
     if (igual) igual.qtd = (Number(igual.qtd) || 1) + (Number(x.qtd) || 1); else C.itens.unshift({ qtd: 1, ...x });
     aviso(`✔ <b>${esc(nomeIt(x))}</b>${x.serie ? ' · série ' + esc(x.serie) : ''}${Number(x.qtd) > 1 ? ` · <b>${Number(x.qtd)} unidades</b>` : ''} contado`, '#2e7d32'); render();
     // rolled sem a data lida na foto: pede o "abrir até" na hora, sem precisar voltar depois
-    if (ehRolled(x.produto_id) && !x.abrir_ate) pedirAbrir(igual || C.itens[0]);
+    if ((ehRolled(x.produto_id) || x.rolled) && !x.abrir_ate) pedirAbrir(igual || C.itens[0]);
   };
   const pedirAbrir = alvo => {
     const m = document.createElement('div'); m.className = 'modal'; document.body.appendChild(m);
@@ -107,12 +107,13 @@ async function telaContagem() {
     let url = null;
     try { const path = `etiquetas/contagem-${Date.now()}-${lido.serie || 'sem'}.jpg`; const { error } = await sb.storage.from('fotos').upload(path, ft.blob, { upsert: true, contentType: 'image/jpeg' });
       if (!error) url = sb.storage.from('fotos').getPublicUrl(path).data.publicUrl; } catch (er) { }
-    if (lido.abrir_ate && !so(lido.codigo) && !so(lido.serie)) { const alvo = C.itens.find(i => ehRolled(i.produto_id) && !i.abrir_ate);
+    if (lido.abrir_ate && !so(lido.codigo) && !so(lido.serie)) { const alvo = C.itens.find(i => (ehRolled(i.produto_id) || i.rolled) && !i.abrir_ate);
       if (!alvo) return aviso(`Li a data <b>${fmtData(lido.abrir_ate)}</b>, mas não tem colchão rolled sem data na lista. Fotografe primeiro a etiqueta do colchão.`, '#b85b16');
       alvo.abrir_ate = lido.abrir_ate; aviso(`✔ Abrir até <b>${fmtData(lido.abrir_ate)}</b> · ${esc(nomeIt(alvo))}`, '#2e7d32'); return render(); }
     const serie = so(lido.serie) || null, ach = casaCod(lido.codigo);
     const unicos = [...new Map(ach.map(c => [c.produto_id + '|' + (c.medida || 'Único'), c])).values()];
-    const base = { serie, foto: url, chegou_loja: null, abrir_ate: lido.abrir_ate || null };
+    // rolled: vem escrito na etiqueta ("COLCHAO ROLLED"); o cadastro também pode marcar
+    const base = { serie, foto: url, chegou_loja: null, abrir_ate: lido.abrir_ate || null, rolled: !!lido.rolled };
     // caixa (pillow top com 2, travesseiros com 5 ou 12): a série é da caixa, não de uma peça; conta a quantidade que vem nela
     const comCaixa = (b, c) => { const fat = Number(c.fator) > 1 ? Number(c.fator) : 1, it = { ...b, produto_id: c.produto_id, medida: c.medida || 'Único' };
       return fat > 1 ? { ...it, serie: null, caixa_serie: b.serie, qtd: fat } : { ...it, qtd: 1 }; };
