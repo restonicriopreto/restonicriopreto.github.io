@@ -42,3 +42,11 @@
 @media (min-width:701px){table.t{overflow:visible}.t th{position:sticky;top:0;z-index:3}.t tr:first-child th:first-child{border-top-left-radius:12px}.t tr:first-child th:last-child{border-top-right-radius:12px}}
 /* menu lateral: rola quando a tela é baixa, para Ajustes e Sair não sumirem */
 @media (min-width:701px){.side{overflow-y:auto;padding-bottom:36px}.nav{margin-top:16px;gap:1px}.nav a{padding:8px 12px}}
+
+/* menu do celular: alinhado à esquerda e logo com o tamanho certo (antes ficava centralizado e o logo sumia) */
+@media (max-width:700px){
+  .app.menu-aberto .side{align-items:stretch}
+  .app.menu-aberto .side .logo{width:158px;height:46px;align-self:flex-start;margin-top:4px}
+  .app.menu-aberto .side .nav{width:100%;align-items:stretch}
+  .app.menu-aberto .side .nav a{justify-content:flex-start;text-align:left}
+}
