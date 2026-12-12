@@ -91,11 +91,11 @@ async function telaHoje() {
   // ---------- Estoque ----------
   const lim8 = new Date(); lim8.setMonth(lim8.getMonth() - 8); const em60 = somaDias(hoje, 60), em15 = somaDias(hoje, 15);
   const [rsh, rro] = await Promise.all([
-    sb.from('unidades').select('id, produto_id, medida, serie, chegou_loja').eq('local', 'showroom').is('venda_item_id', null).lte('chegou_loja', lim8.toISOString().slice(0, 10)).order('chegou_loja'),
+    sb.from('unidades').select('id, produto_id, medida, serie, chegou_loja, oferta_em').eq('local', 'showroom').is('venda_item_id', null).lte('oferta_em', hoje).order('oferta_em'),
     sb.from('unidades').select('id, produto_id, medida, serie, abrir_ate, local').is('venda_item_id', null).not('abrir_ate', 'is', null).lte('abrir_ate', em60).order('abrir_ate')]);
   const sh = rsh.data || [], rol = rro.data || [];
   G.push({ k: 'est', t: '🛏️ Estoque', subs: [
-    { k: 'show', t: 'Showroom com 8 meses (pode ir para oferta)', n: sh.length, html: sh.map(u => linhaT('8 MESES', 'pr', `${esc(nomeInt(u.produto_id) || '?')} ${esc(medidaTxt(u.medida) || '')}`, `na loja desde ${fmtData(u.chegou_loja)}${u.serie ? ' · série ' + esc(u.serie) : ''}`, `<button class="btn sec peq" data-lib="${u.id}">Liberar para venda</button>`)).join('') },
+    { k: 'show', t: 'Showroom: já pode ir para oferta', n: sh.length, html: sh.map(u => linhaT('OFERTA', 'pr', `${esc(nomeInt(u.produto_id) || '?')} ${esc(medidaTxt(u.medida) || '')}`, `pode ir para oferta desde ${fmtData(u.oferta_em)}${u.serie ? ' · série ' + esc(u.serie) : ''}`, `<button class="btn sec peq" data-lib="${u.id}">Liberar para venda</button>`)).join('') },
     { k: 'rolled', t: 'Rolled perto da data de abrir', n: rol.length, verm: rol.some(u => u.abrir_ate <= em15), html: rol.map(u => linhaT(u.abrir_ate < hoje ? 'VENCIDO' : 'ATÉ ' + fmtDataCurta(u.abrir_ate), u.abrir_ate <= em15 ? 'atr' : 'hj', `${esc(nomeInt(u.produto_id) || '?')} ${esc(medidaTxt(u.medida) || '')}`, `abrir até ${fmtData(u.abrir_ate)}${u.serie ? ' · série ' + esc(u.serie) : ''}${u.local === 'showroom' ? ' · no showroom' : ''} · priorizar na venda ou desenrolar`)).join('') }] });
 
   // ---------- desenha ----------
