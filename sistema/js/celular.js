@@ -9,8 +9,8 @@ const BBAR = [['hoje', '#hoje', '🏠', 'Hoje'], ['preco', '#preco', '💲', 'Pr
     const nov = app.querySelector('.nav a[href="#novo"]');
     if (nov && !app.querySelector('.nav a[href="#preco"]')) nov.insertAdjacentHTML('afterend', `<a href="#preco" class="${ativo === 'preco' ? 'on' : ''}">💲 Preço rápido</a>`);
     app.insertAdjacentHTML('beforeend', `<nav class="bbar">${BBAR.map(([k, h, ic, t]) => `<a href="${h}" class="${ativo === k ? 'on' : ''}"><i>${ic}</i>${t}</a>`).join('')}<a href="#" id="bbMais"><i>☰</i>Mais</a></nav>`);
-    $('#bbMais').onclick = e => { e.preventDefault(); app.classList.add('menu-aberto'); app.insertAdjacentHTML('beforeend', '<button class="menu-fechar" id="mnF">✕ Fechar</button>');
-      $('#mnF').onclick = () => { app.classList.remove('menu-aberto'); $('#mnF').remove(); }; };
+    $('#bbMais').onclick = e => { e.preventDefault(); app.classList.add('menu-aberto'); app.insertAdjacentHTML('beforeend', '<button class="menu-fechar" id="mnF">✕ Fechar</button>'); window.__voltarAbriu && window.__voltarAbriu();
+      $('#mnF').onclick = () => { app.classList.remove('menu-aberto'); $('#mnF').remove(); window.__voltarFechou && window.__voltarFechou(); }; };
     app.querySelectorAll('.side .nav a').forEach(a => a.addEventListener('click', () => app.classList.remove('menu-aberto')));
     return r;
   };
@@ -80,3 +80,35 @@ function telaPreco() {
   busca.oninput = () => { PR.q = busca.value; PR.id = null; lista(); };
   PR.id ? mostrar() : lista();
 }
+
+// ---------- botão voltar do celular: fecha janela/menu, volta de tela; na tela Hoje, toque duas vezes para sair ----------
+(function () {
+  if (!/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)) return;
+  let extra = 0, ignorar = 0, saida = 0, fechandoPorVoltar = false;
+  const marcar = () => history.pushState({ app: 1 }, '', location.href);
+  const abriu = () => { marcar(); extra++; };
+  const fechouSozinho = () => { if (extra > 0) { extra--; ignorar++; history.back(); } };
+  window.__voltarAbriu = abriu; window.__voltarFechou = fechouSozinho;
+  history.replaceState({ raiz: 1 }, '', location.href); marcar();
+  // janelas (modais) abertas e fechadas: cada uma vira um passo do voltar
+  new MutationObserver(ms => ms.forEach(m => {
+    m.addedNodes.forEach(n => { if (n.classList && n.classList.contains('modal')) abriu(); });
+    m.removedNodes.forEach(n => { if (n.classList && n.classList.contains('modal')) { if (fechandoPorVoltar) fechandoPorVoltar = false; else fechouSozinho(); } });
+  })).observe(document.body, { childList: true });
+  // telas novas: marca o passo para o voltar saber onde está
+  window.addEventListener('hashchange', () => { if (!(history.state && history.state.raiz)) history.replaceState({ app: 1 }, '', location.href); });
+  window.addEventListener('popstate', e => {
+    if (ignorar) { ignorar--; return; }
+    const app = document.querySelector('.app');
+    if (extra > 0) { extra--;
+      const modais = $$('.modal');
+      if (modais.length) { const md = modais[modais.length - 1]; fechandoPorVoltar = true; md.__fechar ? md.__fechar() : md.remove(); return; }
+      if (app && app.classList.contains('menu-aberto')) { app.classList.remove('menu-aberto'); $('#mnF')?.remove(); }
+      return; }
+    if (!(e.state && e.state.raiz)) return; // voltou para a tela anterior: o próprio sistema troca a tela
+    // chegou no começo: vai para Hoje; já em Hoje, avisa e sai no segundo toque
+    if (location.hash && location.hash !== '#hoje') { history.pushState({ app: 1 }, '', '#hoje'); window.dispatchEvent(new HashChangeEvent('hashchange', { oldURL: location.href, newURL: location.href })); return; }
+    if (Date.now() - saida < 2500) { history.back(); return; }
+    saida = Date.now(); toast('Toque em voltar de novo para sair'); marcar();
+  });
+})();
