@@ -43,7 +43,7 @@ async function telaContagem() {
       <div class="card"><h3>Contados aqui: ${tot} ${tot === 1 ? 'peça' : 'peças'}</h3>
         ${C.itens.length ? C.itens.map((x, k) => `<div class="row" style="border-top:1px solid #eee;padding:8px 0;gap:8px;flex-wrap:wrap">
           ${x.foto ? `<a href="${esc(x.foto)}" target="_blank" rel="noopener"><img src="${esc(x.foto)}" style="width:44px;height:44px;object-fit:cover;border-radius:6px"></a>` : ''}
-          <span class="sp"><b>${esc(nomeIt(x))}</b>${x.serie ? `<br><span class="small">série ${esc(x.serie)}</span>` : ''}</span>
+          <span class="sp"><b>${esc(nomeIt(x))}</b>${x.serie ? `<br><span class="small">série ${esc(x.serie)}</span>` : ''}${x.caixa_serie ? `<br><span class="small">caixa · série ${esc(x.caixa_serie)}</span>` : ''}</span>
           ${x.serie ? '' : `<input type="number" min="1" class="in" data-q="${k}" value="${x.qtd || 1}" style="width:64px">`}
           ${ehRolled(x.produto_id) ? `<label class="small">abrir até<br><input type="date" class="in" data-ab="${k}" value="${esc(x.abrir_ate || '')}" style="width:auto"></label><label class="btn sec peq" title="Foto da etiqueta da data">📅📷<input type="file" accept="image/*" capture="environment" data-abf="${k}" style="display:none"></label>` : ''}
           ${sr ? `<label class="small">oferta a partir de<br><input type="date" class="in" data-of="${k}" value="${esc(ofertaDe(x))}" style="width:auto"></label>` : ''}
@@ -69,9 +69,10 @@ async function telaContagem() {
   const aviso = (h, cor) => { msg = `<div class="card" style="${cor ? 'border-left:4px solid ' + cor : ''}">${h}</div>`; const el = $('#ctMsg'); if (el) el.innerHTML = msg; };
   const adicionar = x => {
     if (x.serie && C.itens.some(i => i.serie === x.serie)) return aviso(`⚠️ A série <b>${esc(x.serie)}</b> já foi contada.`, '#b85b16');
+    if (x.caixa_serie && C.itens.some(i => i.caixa_serie === x.caixa_serie)) return aviso(`⚠️ Esta caixa (série <b>${esc(x.caixa_serie)}</b>) já foi contada.`, '#b85b16');
     const igual = !x.serie && !x.foto && C.itens.find(i => !i.serie && i.produto_id === x.produto_id && i.medida === x.medida);
     if (igual) igual.qtd = (Number(igual.qtd) || 1) + (Number(x.qtd) || 1); else C.itens.unshift({ qtd: 1, ...x });
-    aviso(`✔ <b>${esc(nomeIt(x))}</b>${x.serie ? ' · série ' + esc(x.serie) : ''} contado`, '#2e7d32'); render();
+    aviso(`✔ <b>${esc(nomeIt(x))}</b>${x.serie ? ' · série ' + esc(x.serie) : ''}${Number(x.qtd) > 1 ? ` · <b>${Number(x.qtd)} unidades</b>` : ''} contado`, '#2e7d32'); render();
     // rolled sem a data lida na foto: pede o "abrir até" na hora, sem precisar voltar depois
     if (ehRolled(x.produto_id) && !x.abrir_ate) pedirAbrir(igual || C.itens[0]);
   };
@@ -112,11 +113,14 @@ async function telaContagem() {
     const serie = so(lido.serie) || null, ach = casaCod(lido.codigo);
     const unicos = [...new Map(ach.map(c => [c.produto_id + '|' + (c.medida || 'Único'), c])).values()];
     const base = { serie, foto: url, chegou_loja: null, abrir_ate: lido.abrir_ate || null };
+    // caixa (pillow top com 2, travesseiros com 5 ou 12): a série é da caixa, não de uma peça; conta a quantidade que vem nela
+    const comCaixa = (b, c) => { const fat = Number(c.fator) > 1 ? Number(c.fator) : 1, it = { ...b, produto_id: c.produto_id, medida: c.medida || 'Único' };
+      return fat > 1 ? { ...it, serie: null, caixa_serie: b.serie, qtd: fat } : { ...it, qtd: 1 }; };
     if (unicos.length === 1) { const c = unicos[0];
       if (!serie && produto(c.produto_id)?.tipo === 'colchao') { const s = so(prompt(`É ${nomeInt(c.produto_id)} ${medidaTxt(c.medida) || ''}. Não li o nº de série, digite (só números) ou deixe vazio:`) || ''); base.serie = s || null; }
-      return adicionar({ ...base, produto_id: c.produto_id, medida: c.medida || 'Único', qtd: base.serie ? 1 : Number(c.fator) > 1 ? Number(c.fator) : 1 }); }
+      return adicionar(comCaixa(base, c)); }
     if (unicos.length > 1) { aviso(`Li o código <b>${esc(lido.codigo || '')}</b>. Qual é?<br>${unicos.map((c, k) => `<button class="btn sec peq" style="margin:4px 4px 0 0" data-ce="${k}">${esc(nomeInt(c.produto_id) || '?')} ${esc(medidaTxt(c.medida) || '')}</button>`).join('')}`, '#b85b16');
-      return $$('[data-ce]').forEach(b => b.onclick = () => { const c = unicos[Number(b.dataset.ce)]; adicionar({ ...base, produto_id: c.produto_id, medida: c.medida || 'Único' }); }); }
+      return $$('[data-ce]').forEach(b => b.onclick = () => { const c = unicos[Number(b.dataset.ce)]; adicionar(comCaixa(base, c)); }); }
     escolherProduto(base);
   };
   const gravar = async () => {
