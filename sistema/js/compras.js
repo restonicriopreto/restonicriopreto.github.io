@@ -8,8 +8,14 @@ const brl2 = v => (v == null || isNaN(v)) ? '' : 'R$ ' + Number(v).toLocaleStrin
 // custos da tabela (aba CUSTOS): produto_id|medida -> { custo_tabela (custo cheio), faturador, espelho_lr }
 async function carregarCustos(forcar) {
   if (S.custos && !forcar) return S.custos;
-  const { data, error } = await sb.from('produto_custos').select('*');
-  if (error) throw error;
+  // o Supabase devolve no máximo 1.000 linhas por consulta: busca em páginas até vir tudo
+  const data = [];
+  for (let de = 0; ; de += 1000) {
+    const r = await sb.from('produto_custos').select('*').order('produto_id').order('medida').order('tecido').range(de, de + 999);
+    if (r.error) throw r.error;
+    data.push(...(r.data || []));
+    if (!r.data || r.data.length < 1000) break;
+  }
   S.custos = {}; (data || []).forEach(c => S.custos[c.produto_id + '|' + c.medida + (c.tecido ? '|' + c.tecido : '')] = c);
   return S.custos;
 }
@@ -156,7 +162,7 @@ async function novaCompra(forn, vendaItens) {
           <div><div class="small muted" style="text-align:right">Custo unitário</div><input class="in" data-cn value="${x.custo.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}" inputmode="decimal" style="width:110px;text-align:right" title="Custo cheio (tabela) de 1 unidade. Com LR: nota = 75%, LR = 25%">${x.qtd > 1 ? `<div class="small muted" style="text-align:right">total ${brl2(x.custo * x.qtd)}</div>` : ''}</div>
           ${x.venda ? '' : '<button class="x" data-del title="Tirar">×</button>'}</div></div>`).join('') : '<p class="muted small">Nenhum item ainda.</p>'}
         <div class="row" style="margin-top:8px;flex-wrap:wrap"><input class="in" id="cpProd" list="cpLista" placeholder="Adicionar produto para estoque…" style="flex:1;min-width:220px"><datalist id="cpLista">${prodOpts}</datalist>
-         <select class="in" id="cpMed" style="width:auto;display:none" title="Medida"></select><button class="btn sec peq" id="cpAdd">+ Adicionar</button></div>
+         <select class="in" id="cpMed" style="width:auto;display:none" title="Medida"></select><select class="in" id="cpTec" style="width:auto;display:none" title="Tecido"></select><button class="btn sec peq" id="cpAdd">+ Adicionar</button></div>
         <p class="small muted" style="margin-top:6px">O custo é o da tabela (custo cheio). Com LR, a nota vem com 75% e a LR Móveis recebe 25%.</p>
        </div></div><div>
        <div class="card"><h3>Pedido</h3><div class="grid" style="grid-template-columns:1fr 1fr">
@@ -192,14 +198,19 @@ async function novaCompra(forn, vendaItens) {
       $('[data-cn]', el).onchange = e => { x.custo = numBR(e.target.value); mexeu = true; desenhar(); };
       const d = $('[data-del]', el); if (d) d.onclick = () => { its.splice(Number(el.dataset.n), 1); desenhar(); }; });
     const selProd = () => S.produtos.find(p => rotLista(p) === $('#cpProd', m).value);
-    $('#cpProd', m).oninput = () => { const p = selProd(); const meds = p ? ORDEM_MEDIDAS.filter(md => custoDe(p.id, md)) : [];
+    // tecidos com custo próprio (Sergio, Bonan, Noa, Estilo Capitone…): escolhe o tecido para achar o custo
+    const tecsDe = p => p ? [...new Set(Object.values(S.custos || {}).filter(c => c.produto_id === p.id && c.tecido).map(c => c.tecido))] : [];
+    $('#cpProd', m).oninput = () => { const p = selProd(), tecs = tecsDe(p); const meds = p ? ORDEM_MEDIDAS.filter(md => custoDe(p.id, md) || tecs.some(t => custoDe(p.id, md, t))) : [];
+      $('#cpTec', m).innerHTML = tecs.map(t => `<option value="${esc(t)}">${esc(t)}</option>`).join(''); $('#cpTec', m).style.display = tecs.length ? '' : 'none';
       $('#cpMed', m).innerHTML = meds.map(md => `<option value="${md}">${md}</option>`).join('') || '<option value="Único">Único</option>';
       // produto de tamanho único (travesseiro, almofada...): não precisa escolher medida
       $('#cpMed', m).style.display = meds.length > 1 || (meds.length === 1 && meds[0] !== 'Único') ? '' : 'none'; };
     $('#cpAdd', m).onclick = () => { const p = selProd(); if (!p) return toast('Escolha um produto da lista', true);
-      const md = $('#cpMed', m).value || 'Único', c = custoDe(p.id, md);
+      const md = $('#cpMed', m).value || 'Único', tec = $('#cpTec', m).style.display === 'none' ? '' : ($('#cpTec', m).value || ''), c = custoDe(p.id, md, tec);
       const cx = caixasDe(p.id, md)[0] || null; // para estoque já vem na menor caixa
-      its.push({ produto_id: p.id, descricao: p.nome_lista || p.nome, medida: md, tecido: '', qtd: cx ? cx.qtd : 1, caixa: cx, custo: Number(cx?.custo || c?.custo_tabela || 0), espelho_lr: !!c?.espelho_lr }); mexeu = true; desenhar(); };
+      // primeiro item do pedido para estoque: o fornecedor vem do produto
+      if (!its.length) { const f = fornecedorDe(p.id, md); if (fornecedores.includes(f) && f !== C.fornecedor) { C.fornecedor = f; C.pagamento = pagtoPadrao(f); P = prev(); montarParc(); } }
+      its.push({ produto_id: p.id, descricao: p.nome_lista || p.nome, medida: md, tecido: tec, qtd: cx ? cx.qtd : 1, caixa: cx, custo: Number(cx?.custo || c?.custo_tabela || 0), espelho_lr: !!c?.espelho_lr }); mexeu = true; desenhar(); };
     $('#cpForn', m).onchange = e => { C.fornecedor = e.target.value; C.pagamento = pagtoPadrao(C.fornecedor); P = prev(); montarParc(); desenhar(); };
     $$('[data-c]', m).forEach(i => i.onchange = () => { C[i.dataset.c] = i.value; mexeu = true; if (i.dataset.c === 'data') { P = prev(); montarParc(); desenhar(); } });
     $('#cpPde', m).onchange = e => P.de = e.target.value; $('#cpPate', m).onchange = e => P.ate = e.target.value;
