@@ -71,7 +71,18 @@ async function telaContagem() {
     if (x.serie && C.itens.some(i => i.serie === x.serie)) return aviso(`⚠️ A série <b>${esc(x.serie)}</b> já foi contada.`, '#b85b16');
     const igual = !x.serie && !x.foto && C.itens.find(i => !i.serie && i.produto_id === x.produto_id && i.medida === x.medida);
     if (igual) igual.qtd = (Number(igual.qtd) || 1) + (Number(x.qtd) || 1); else C.itens.unshift({ qtd: 1, ...x });
-    aviso(`✔ <b>${esc(nomeIt(x))}</b>${x.serie ? ' · série ' + esc(x.serie) : ''} contado${ehRolled(x.produto_id) && !x.abrir_ate ? '<br><b>É rolled:</b> agora tire a foto da etiqueta da data (abrir até) com o mesmo botão 📷, ou digite na peça.' : ''}`, '#2e7d32'); render();
+    aviso(`✔ <b>${esc(nomeIt(x))}</b>${x.serie ? ' · série ' + esc(x.serie) : ''} contado`, '#2e7d32'); render();
+    // rolled sem a data lida na foto: pede o "abrir até" na hora, sem precisar voltar depois
+    if (ehRolled(x.produto_id) && !x.abrir_ate) pedirAbrir(igual || C.itens[0]);
+  };
+  const pedirAbrir = alvo => {
+    const m = document.createElement('div'); m.className = 'modal'; document.body.appendChild(m);
+    const sair = () => m.remove(); m.__fechar = sair;
+    m.innerHTML = `<div class="painel" style="max-width:420px"><h2 style="margin:0 0 8px">Abrir até</h2><p class="small"><b>${esc(nomeIt(alvo))}</b> é rolled. Digite a data "abrir até" que está na etiqueta.</p>
+      <input type="date" class="in" id="abDia"><div class="row" style="margin-top:12px"><button class="btn sec" data-n>Depois</button><span class="sp"></span><button class="btn" data-s>✔ Salvar</button></div></div>`;
+    $('[data-n]', m).onclick = sair;
+    $('[data-s]', m).onclick = () => { const v = $('#abDia', m).value; if (!v) return toast('Digite a data', true); alvo.abrir_ate = v; sair(); aviso(`✔ Abrir até <b>${fmtData(v)}</b> · ${esc(nomeIt(alvo))}`, '#2e7d32'); render(); };
+    setTimeout(() => { const i = $('#abDia', m); if (i) i.focus(); }, 50);
   };
   // escolher produto/medida à mão (sem etiqueta ou quando a etiqueta não bate com nada)
   const escolherProduto = base => {
