@@ -15,7 +15,7 @@ async function telaEstoque() {
   const [rs, rc, ru, rv] = await Promise.all([
     sb.from('estoque_saldo').select('*'),
     sb.from('compra_itens').select('id, produto_id, descricao, medida, tecido, qtd, venda_item_id, compra_id, compras(ref_loja, numero_pedido, fornecedor, previsao_chegada), venda_itens(venda_id, triangulada, vendas(numero, cliente_id, cliente_nome))').is('chegou_em', null).limit(2000),
-    sb.from('unidades').select('id, produto_id, medida, tecido, serie, foto_url, local, chegou_loja, abrir_ate').is('venda_item_id', null).limit(5000),
+    sb.from('unidades').select('id, produto_id, medida, tecido, serie, foto_url, local, chegou_loja, oferta_em, abrir_ate').is('venda_item_id', null).limit(5000),
     sb.from('venda_itens').select('id, produto_id, medida, tecido, qtd, serie, venda_id, vendas(numero, cliente_id, cliente_nome)').not('chegou_em', 'is', null).is('entregue_em', null).is('devolvido_em', null).not('produto_id', 'is', null).limit(2000)]);
   if (rs.error) return falhou(rs.error); if (rc.error) return falhou(rc.error); if (ru.error) return falhou(ru.error);
   // vendidos que já chegaram e esperam entrega: estão na loja, mas reservados
@@ -51,10 +51,12 @@ async function telaEstoque() {
       <div class="row" style="margin-top:10px;justify-content:flex-end"><span>Peças na loja: <b>${pecas}</b> livres${pecasRes ? ` + <b>${pecasRes}</b> vendidas esperando entrega` : ''}</span></div>
       <p class="small muted" style="margin-top:6px">Clique no produto para ver as medidas. Para lançar o estoque inicial ou depois de uma contagem, marque "Mostrar todos os produtos" e use <b>Histórico / acertar</b>.</p>` : '<div class="vazio">Nada no estoque ainda. Ele enche com a entrada das notas (Compras → Entrada de nota). Para lançar o estoque que já está na loja, marque "Mostrar todos os produtos".</div>';
     if (showroom.length) { const hoje = hojeISO(); $('#eCorpo').insertAdjacentHTML('beforeend', `<h2 style="margin-top:18px">🛏️ Showroom <span class="muted small">(${showroom.length} peça${showroom.length > 1 ? 's' : ''} exposta${showroom.length > 1 ? 's' : ''}, fora do estoque de venda)</span></h2>
-      <table class="t"><tr><th>Peça</th><th>Na loja desde</th><th>Oferta a partir de</th><th></th></tr>${showroom.map(u => { const of = u.chegou_loja ? somaMeses(u.chegou_loja, MESES_SHOWROOM) : null;
+      <table class="t"><tr><th>Peça</th><th>Na loja desde</th><th>Oferta a partir de</th><th></th></tr>${showroom.map(u => { const of = u.oferta_em || (u.chegou_loja ? somaMeses(u.chegou_loja, MESES_SHOWROOM) : null);
         return `<tr><td>${u.foto_url ? `<a href="${esc(u.foto_url)}" target="_blank" rel="noopener">📷</a> ` : ''}<b>${esc(nome(u.produto_id))}</b> ${esc(medidaTxt(u.medida) || '')}${u.serie ? `<br><span class="small">série ${esc(u.serie)}</span>` : ''}${u.abrir_ate ? `<br><span class="small">abrir até ${fmtData(u.abrir_ate)}</span>` : ''}</td><td>${u.chegou_loja ? fmtData(u.chegou_loja) : '–'}</td>
-          <td>${of ? (of <= hoje ? '<b style="color:#2e7d32">já pode</b>' : fmtData(of)) : '–'}</td><td><button class="btn sec peq" data-lib="${u.id}">Liberar para venda</button></td></tr>`; }).join('')}</table>`);
-      $$('#eCorpo [data-lib]').forEach(b => b.onclick = () => liberarShowroom(Number(b.dataset.lib), telaEstoque)); }
+          <td>${of ? (of <= hoje ? '<b style="color:#2e7d32">já pode</b>' : fmtData(of)) : '–'} <button class="btn lnk peq" data-ofe="${u.id}" data-ofv="${esc(of || '')}" title="Mudar a data da oferta">✏️</button></td><td><button class="btn sec peq" data-lib="${u.id}">Liberar para venda</button></td></tr>`; }).join('')}</table>`);
+      $$('#eCorpo [data-lib]').forEach(b => b.onclick = () => liberarShowroom(Number(b.dataset.lib), telaEstoque));
+      $$('#eCorpo [data-ofe]').forEach(b => b.onclick = async () => { const d = await confirmarData('Pode ir para oferta a partir de', 'O sistema calcula pela data de produção (8 meses). Mude aqui quando quiser outra data.', b.dataset.ofv); if (!d) return;
+        const { error } = await sb.from('unidades').update({ oferta_em: d }).eq('id', Number(b.dataset.ofe)); if (error) return falhou(error); toast('Data da oferta salva'); telaEstoque(); }); }
     $$('#eCorpo [data-ab]').forEach(b => b.onclick = async e => { e.stopPropagation(); const d = await confirmarData('Abrir até (data da etiqueta do rolled)', '', ''); if (!d) return; const { error } = await sb.from('unidades').update({ abrir_ate: d }).eq('id', Number(b.dataset.ab)); if (error) return falhou(error); toast('Data salva'); telaEstoque(); });
     $$('#eCorpo tr[data-g]').forEach(tr => tr.onclick = () => { const g = tr.dataset.g; FE.fechados.has(g) ? FE.fechados.delete(g) : FE.fechados.add(g); render(); });
     $$('#eCorpo tr[data-p]').forEach(tr => tr.onclick = e => { if (e.target.closest('a')) return; const id = Number(tr.dataset.p); FE.abertos.has(id) ? FE.abertos.delete(id) : FE.abertos.add(id); render(); });
