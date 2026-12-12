@@ -43,7 +43,7 @@ async function telaContagem() {
       <div class="card"><h3>Contados aqui: ${tot} ${tot === 1 ? 'peça' : 'peças'}</h3>
         ${C.itens.length ? C.itens.map((x, k) => `<div class="row" style="border-top:1px solid #eee;padding:8px 0;gap:8px;flex-wrap:wrap">
           ${x.foto ? `<a href="${esc(x.foto)}" target="_blank" rel="noopener"><img src="${esc(x.foto)}" style="width:44px;height:44px;object-fit:cover;border-radius:6px"></a>` : ''}
-          <span class="sp"><b>${esc(nomeIt(x))}</b>${x.serie ? `<br><span class="small">série ${esc(x.serie)}</span>` : ''}${x.caixa_serie ? `<br><span class="small">caixa · série ${esc(x.caixa_serie)}</span>` : ''}</span>
+          <span class="sp"><b>${esc(nomeIt(x))}</b>${x.serie ? `<br><span class="small">série ${esc(x.serie)}${x.nf_numero ? ' · NF ' + esc(x.nf_numero) : ''}</span>` : ''}${x.caixa_serie ? `<br><span class="small">caixa · série ${esc(x.caixa_serie)}</span>` : ''}</span>
           ${x.serie ? '' : `<input type="number" min="1" class="in" data-q="${k}" value="${x.qtd || 1}" style="width:64px">`}
           ${ehRolled(x.produto_id) || x.rolled ? `<label class="small">abrir até<br><input type="date" class="in" data-ab="${k}" value="${esc(x.abrir_ate || '')}" style="width:auto"></label><label class="btn sec peq" title="Foto da etiqueta da data">📅📷<input type="file" accept="image/*" capture="environment" data-abf="${k}" style="display:none"></label>` : ''}
           ${sr ? `<label class="small">oferta a partir de<br><input type="date" class="in" data-of="${k}" value="${esc(ofertaDe(x))}" style="width:auto"></label>` : ''}
@@ -82,8 +82,8 @@ async function telaContagem() {
   const pedirAbrir = alvo => {
     const m = document.createElement('div'); m.className = 'modal'; document.body.appendChild(m);
     const sair = () => m.remove(); m.__fechar = sair;
-    m.innerHTML = `<div class="painel" style="max-width:420px"><h2 style="margin:0 0 8px">Abrir até</h2><p class="small"><b>${esc(nomeIt(alvo))}</b> é rolled. Fotografe a etiqueta amarela ("Abrir até") ou digite a data.</p>
-      <label class="btn" style="display:block;text-align:center;margin-bottom:8px">📷 Foto da etiqueta amarela<input type="file" accept="image/*" capture="environment" id="abF" style="display:none"></label>
+    m.innerHTML = `<div class="painel" style="max-width:420px"><h2 style="margin:0 0 8px">Abrir até</h2><p class="small"><b>${esc(nomeIt(alvo))}</b> é rolled. Fotografe a etiqueta do "Abrir até" ou digite a data.</p>
+      <label class="btn" style="display:block;text-align:center;margin-bottom:8px">📷 Foto da etiqueta do Abrir até<input type="file" accept="image/*" capture="environment" id="abF" style="display:none"></label>
       <input type="date" class="in" id="abDia"><div class="row" style="margin-top:12px"><button class="btn sec" data-n>Depois</button><span class="sp"></span><button class="btn" data-s>✔ Salvar</button></div></div>`;
     $('[data-n]', m).onclick = sair;
     $('#abF', m).onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; toast('Lendo a data…');
@@ -94,11 +94,11 @@ async function telaContagem() {
   };
   // escolher produto/medida à mão (sem etiqueta ou quando a etiqueta não bate com nada)
   const escolherProduto = base => {
-    aviso(`<b>${base ? 'Não reconheci o código da etiqueta' + (base.serie ? ' (série ' + esc(base.serie) + ')' : '') + '. Qual é o produto?' : 'Item sem etiqueta'}</b>
+    aviso(`<b>${base ? 'Não reconheci o código da etiqueta' + (base.serie ? ' (série ' + esc(base.serie) + ')' : '') + '. Qual é o produto?' : 'Item sem etiqueta'}</b>${!base && C.local === 'deposito' ? '<br><span class="small">Colchão não entra aqui: só pela foto da etiqueta amarela com a NF.</span>' : ''}
       <input class="in" id="ctBusca" list="ctLista" placeholder="Digite o nome… (ex.: harway, trav ultracel)" style="margin-top:8px">
-      <datalist id="ctLista">${ativos.map(p => `<option value="${esc(p.nome_int)}">`).join('')}</datalist>
+      <datalist id="ctLista">${(base || C.local !== 'deposito' ? ativos : ativos.filter(p => p.tipo !== 'colchao')).map(p => `<option value="${esc(p.nome_int)}">`).join('')}</datalist>
       <div class="row" style="gap:8px;margin-top:8px"><select class="in" id="ctMed" style="width:auto"></select>${base?.serie ? '' : '<input type="number" min="1" class="in" id="ctQ" value="1" style="width:70px">'}<span class="sp"></span><button class="btn" id="ctOk">Adicionar</button></div>`);
-    const achar = () => ativos.find(p => p.nome_int === $('#ctBusca').value);
+    const achar = () => ativos.find(p => p.nome_int === $('#ctBusca').value && (base || C.local !== 'deposito' || p.tipo !== 'colchao'));
     $('#ctBusca').oninput = () => { const p = achar(); $('#ctMed').innerHTML = p ? medidas(p.id).map(m => `<option value="${esc(m)}">${esc(medidaTxt(m) || 'único')}</option>`).join('') : ''; };
     $('#ctOk').onclick = () => { const p = achar(); if (!p) return toast('Escolha o produto na lista', true);
       adicionar({ ...(base || {}), produto_id: p.id, medida: $('#ctMed').value || 'Único', qtd: base?.serie ? 1 : Math.max(1, Number($('#ctQ')?.value) || 1) }); };
@@ -120,7 +120,15 @@ async function telaContagem() {
     const serie = so(lido.serie) || null, ach = casaCod(lido.codigo);
     const unicos = [...new Map(ach.map(c => [c.produto_id + '|' + (c.medida || 'Único'), c])).values()];
     // rolled: vem escrito na etiqueta ("COLCHAO ROLLED"); o cadastro também pode marcar
-    const base = { serie, foto: url, chegou_loja: null, abrir_ate: lido.abrir_ate || null, rolled: !!lido.rolled };
+    // mesma série já contada: a etiqueta do "Abrir até" só completa a data
+    const ja = serie && C.itens.find(i => i.serie === serie);
+    if (ja) { if (lido.abrir_ate && !ja.abrir_ate) { ja.abrir_ate = lido.abrir_ate; aviso(`✔ Abrir até <b>${fmtData(lido.abrir_ate)}</b> · ${esc(nomeIt(ja))}`, '#2e7d32'); return render(); }
+      return aviso(`⚠️ A série <b>${esc(serie)}</b> já foi contada.`, '#b85b16'); }
+    // regra: todo colchão entra pela etiqueta amarela grande, que tem a NF de origem (garantia)
+    const ehColchao = lido.rolled || /colch/i.test(lido.descricao || '') || unicos.some(c => produto(c.produto_id)?.tipo === 'colchao');
+    if (C.local === 'deposito' && ehColchao && !lido.nf) return aviso('<b>Colchão: fotografe a etiqueta amarela grande</b>, a que tem <b>NF</b> e <b>PEDIDO</b>. Essa foto não trouxe a nota, então o colchão não foi contado.', '#c0392b');
+    const base = { serie, foto: url, chegou_loja: null, abrir_ate: lido.abrir_ate || null, rolled: !!lido.rolled,
+      nf_numero: lido.nf || null, nf_data: lido.nf_data || null, pedido_fabrica: lido.pedido || null, pedido_loja: lido.pedido_cliente || null };
     // caixa (pillow top com 2, travesseiros com 5 ou 12): a série é da caixa, não de uma peça; conta a quantidade que vem nela
     const comCaixa = (b, c) => { const fat = Number(c.fator) > 1 ? Number(c.fator) : 1, it = { ...b, produto_id: c.produto_id, medida: c.medida || 'Único' };
       return fat > 1 ? { ...it, serie: null, caixa_serie: b.serie, qtd: fat } : { ...it, qtd: 1 }; };
@@ -135,7 +143,7 @@ async function telaContagem() {
     const sr = C.local === 'showroom', tot = C.itens.reduce((s, x) => s + (Number(x.qtd) || 1), 0);
     if (!confirm(`Gravar a contagem do ${sr ? 'SHOWROOM' : 'DEPÓSITO'}: ${tot} peça(s)?${C.completa ? `\n\nComo você marcou que contou tudo, o que estava no sistema e não foi contado sai do ${sr ? 'showroom' : 'estoque'}.` : ''}`)) return;
     const b = $('#ctGrava'); b.disabled = true; b.textContent = 'Gravando…';
-    const { data, error } = await sb.rpc('gravar_contagem', { p_local: C.local, p_itens: C.itens.map(x => ({ produto_id: x.produto_id, medida: x.medida || 'Único', qtd: Number(x.qtd) || 1, serie: x.serie || null, foto: x.foto || null, chegou_loja: x.chegou_loja || (sr ? prodSerie(x.serie) : null), oferta_em: sr ? ofertaDe(x) : null, abrir_ate: x.abrir_ate || null })), p_completa: C.completa, quem: S.perfil?.nome || '' });
+    const { data, error } = await sb.rpc('gravar_contagem', { p_local: C.local, p_itens: C.itens.map(x => ({ produto_id: x.produto_id, medida: x.medida || 'Único', qtd: Number(x.qtd) || 1, serie: x.serie || null, foto: x.foto || null, chegou_loja: x.chegou_loja || (sr ? prodSerie(x.serie) : null), oferta_em: sr ? ofertaDe(x) : null, abrir_ate: x.abrir_ate || null, nf_numero: x.nf_numero || null, nf_data: x.nf_data || null, pedido_fabrica: x.pedido_fabrica || null, pedido_loja: x.pedido_loja || null })), p_completa: C.completa, quem: S.perfil?.nome || '' });
     if (error) { b.disabled = false; b.textContent = '✔ Gravar contagem'; return falhou(error); }
     try { localStorage.removeItem(CT_KEY); } catch (e) { }
     toast(`Contagem gravada ✔ ${data.unidades} peça(s) com etiqueta${sr ? '' : ` · ${data.ajustes} acerto(s) no estoque`}`); location.hash = '#estoque';
