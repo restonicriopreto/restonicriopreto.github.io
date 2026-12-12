@@ -68,7 +68,10 @@ async function telaContagem() {
   };
   const aviso = (h, cor) => { msg = `<div class="card" style="${cor ? 'border-left:4px solid ' + cor : ''}">${h}</div>`; const el = $('#ctMsg'); if (el) el.innerHTML = msg; };
   const adicionar = x => {
-    if (x.serie && C.itens.some(i => i.serie === x.serie)) return aviso(`⚠️ A série <b>${esc(x.serie)}</b> já foi contada.`, '#b85b16');
+    if (x.serie && C.itens.some(i => i.serie === x.serie)) { const j = C.itens.find(i => i.serie === x.serie);
+      // etiqueta amarela do mesmo colchão rolled: só completa a data
+      if (x.abrir_ate && !j.abrir_ate) { j.abrir_ate = x.abrir_ate; aviso(`✔ Abrir até <b>${fmtData(x.abrir_ate)}</b> · ${esc(nomeIt(j))}`, '#2e7d32'); return render(); }
+      return aviso(`⚠️ A série <b>${esc(x.serie)}</b> já foi contada.`, '#b85b16'); }
     if (x.caixa_serie && C.itens.some(i => i.caixa_serie === x.caixa_serie)) return aviso(`⚠️ Esta caixa (série <b>${esc(x.caixa_serie)}</b>) já foi contada.`, '#b85b16');
     const igual = !x.serie && !x.foto && C.itens.find(i => !i.serie && i.produto_id === x.produto_id && i.medida === x.medida);
     if (igual) igual.qtd = (Number(igual.qtd) || 1) + (Number(x.qtd) || 1); else C.itens.unshift({ qtd: 1, ...x });
@@ -79,9 +82,13 @@ async function telaContagem() {
   const pedirAbrir = alvo => {
     const m = document.createElement('div'); m.className = 'modal'; document.body.appendChild(m);
     const sair = () => m.remove(); m.__fechar = sair;
-    m.innerHTML = `<div class="painel" style="max-width:420px"><h2 style="margin:0 0 8px">Abrir até</h2><p class="small"><b>${esc(nomeIt(alvo))}</b> é rolled. Digite a data "abrir até" que está na etiqueta.</p>
+    m.innerHTML = `<div class="painel" style="max-width:420px"><h2 style="margin:0 0 8px">Abrir até</h2><p class="small"><b>${esc(nomeIt(alvo))}</b> é rolled. Fotografe a etiqueta amarela ("Abrir até") ou digite a data.</p>
+      <label class="btn" style="display:block;text-align:center;margin-bottom:8px">📷 Foto da etiqueta amarela<input type="file" accept="image/*" capture="environment" id="abF" style="display:none"></label>
       <input type="date" class="in" id="abDia"><div class="row" style="margin-top:12px"><button class="btn sec" data-n>Depois</button><span class="sp"></span><button class="btn" data-s>✔ Salvar</button></div></div>`;
     $('[data-n]', m).onclick = sair;
+    $('#abF', m).onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; toast('Lendo a data…');
+      try { const d = await lerDataAbrir(f); if (!d) return toast('Não achei a data na foto. Digite no campo.', true); $('#abDia', m).value = d; toast('Data lida: ' + fmtData(d) + '. Confira e salve.'); }
+      catch (er) { toast('Não consegui ler a foto. Digite a data.', true); } };
     $('[data-s]', m).onclick = () => { const v = $('#abDia', m).value; if (!v) return toast('Digite a data', true); alvo.abrir_ate = v; sair(); aviso(`✔ Abrir até <b>${fmtData(v)}</b> · ${esc(nomeIt(alvo))}`, '#2e7d32'); render(); };
     setTimeout(() => { const i = $('#abDia', m); if (i) i.focus(); }, 50);
   };
