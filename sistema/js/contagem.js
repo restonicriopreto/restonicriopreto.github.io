@@ -94,11 +94,11 @@ async function telaContagem() {
   };
   // escolher produto/medida à mão (sem etiqueta ou quando a etiqueta não bate com nada)
   const escolherProduto = base => {
-    aviso(`<b>${base ? 'Não reconheci o código da etiqueta' + (base.serie ? ' (série ' + esc(base.serie) + ')' : '') + '. Qual é o produto?' : 'Item sem etiqueta'}</b>${!base && C.local === 'deposito' ? '<br><span class="small">Colchão não entra aqui: só pela foto da etiqueta amarela com a NF.</span>' : ''}
+    aviso(`<b>${base ? 'Não reconheci o código da etiqueta' + (base.serie ? ' (série ' + esc(base.serie) + ')' : '') + '. Qual é o produto?' : 'Item sem etiqueta'}</b>${!base ? '<br><span class="small">Colchão não entra aqui: só pela foto da etiqueta amarela com a NF.</span>' : ''}
       <input class="in" id="ctBusca" list="ctLista" placeholder="Digite o nome… (ex.: harway, trav ultracel)" style="margin-top:8px">
-      <datalist id="ctLista">${(base || C.local !== 'deposito' ? ativos : ativos.filter(p => p.tipo !== 'colchao')).map(p => `<option value="${esc(p.nome_int)}">`).join('')}</datalist>
+      <datalist id="ctLista">${(base ? ativos : ativos.filter(p => p.tipo !== 'colchao')).map(p => `<option value="${esc(p.nome_int)}">`).join('')}</datalist>
       <div class="row" style="gap:8px;margin-top:8px"><select class="in" id="ctMed" style="width:auto"></select>${base?.serie ? '' : '<input type="number" min="1" class="in" id="ctQ" value="1" style="width:70px">'}<span class="sp"></span><button class="btn" id="ctOk">Adicionar</button></div>`);
-    const achar = () => ativos.find(p => p.nome_int === $('#ctBusca').value && (base || C.local !== 'deposito' || p.tipo !== 'colchao'));
+    const achar = () => ativos.find(p => p.nome_int === $('#ctBusca').value && (base || p.tipo !== 'colchao'));
     $('#ctBusca').oninput = () => { const p = achar(); $('#ctMed').innerHTML = p ? medidas(p.id).map(m => `<option value="${esc(m)}">${esc(medidaTxt(m) || 'único')}</option>`).join('') : ''; };
     $('#ctOk').onclick = () => { const p = achar(); if (!p) return toast('Escolha o produto na lista', true);
       adicionar({ ...(base || {}), produto_id: p.id, medida: $('#ctMed').value || 'Único', qtd: base?.serie ? 1 : Math.max(1, Number($('#ctQ')?.value) || 1) }); };
@@ -126,7 +126,7 @@ async function telaContagem() {
       return aviso(`⚠️ A série <b>${esc(serie)}</b> já foi contada.`, '#b85b16'); }
     // regra: todo colchão entra pela etiqueta amarela grande, que tem a NF de origem (garantia)
     const ehColchao = lido.rolled || /colch/i.test(lido.descricao || '') || unicos.some(c => produto(c.produto_id)?.tipo === 'colchao');
-    if (C.local === 'deposito' && ehColchao && !lido.nf) return aviso('<b>Colchão: fotografe a etiqueta amarela grande</b>, a que tem <b>NF</b> e <b>PEDIDO</b>. Essa foto não trouxe a nota, então o colchão não foi contado.', '#c0392b');
+    if (ehColchao && !lido.nf) return aviso('<b>Colchão: fotografe a etiqueta amarela grande</b>, a que tem <b>NF</b> e <b>PEDIDO</b>. Essa foto não trouxe a nota, então o colchão não foi contado.', '#c0392b');
     const base = { serie, foto: url, chegou_loja: null, abrir_ate: lido.abrir_ate || null, rolled: !!lido.rolled,
       nf_numero: lido.nf || null, nf_data: lido.nf_data || null, pedido_fabrica: lido.pedido || null, pedido_loja: lido.pedido_cliente || null };
     // caixa (pillow top com 2, travesseiros com 5 ou 12): a série é da caixa, não de uma peça; conta a quantidade que vem nela
