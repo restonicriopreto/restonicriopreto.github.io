@@ -11,6 +11,11 @@ async function lerDataAbrir(file) {
   if (r.error) throw r.error; if (r.data?.erro) throw new Error(r.data.erro); return r.data?.abrir_ate || null;
 }
 const somaMeses = (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setMonth(d.getMonth() + n); return d.toISOString().slice(0, 10); };
+// data de produção pela série da Restonic: os 6 primeiros números são dia, mês e ano (3011260006 = 30/11/2026)
+const prodSerie = s => { const d = String(s || '').replace(/\D/g, ''); if (d.length < 10) return null; const iso = `20${d.slice(4, 6)}-${d.slice(2, 4)}-${d.slice(0, 2)}`;
+  const t = new Date(iso + 'T12:00:00'); return isNaN(t) || t.toISOString().slice(0, 10) !== iso || iso > hojeISO() ? null : iso; };
+// showroom: pode ir para oferta 8 meses depois da produção (sem série: 8 meses a partir de hoje); dá para mudar na peça
+const ofertaDe = x => x.oferta_em || somaMeses(x.chegou_loja || prodSerie(x.serie) || hojeISO(), MESES_SHOWROOM);
 
 async function telaContagem() {
   const C = ctLer() || { local: 'deposito', completa: true, itens: [] };
@@ -28,7 +33,7 @@ async function telaContagem() {
   const render = () => {
     ctSalvar(C);
     const sr = C.local === 'showroom', tot = C.itens.reduce((s, x) => s + (Number(x.qtd) || 1), 0);
-    const faltaData = sr && C.itens.some(x => !x.chegou_loja);
+    const faltaData = false;
     $('#ctCorpo').innerHTML = `
       <div class="chips" style="margin-bottom:10px"><span class="chip ${!sr ? 'on' : ''}" data-loc="deposito" style="font-size:16px;padding:8px 16px">📦 Depósito</span><span class="chip ${sr ? 'on' : ''}" data-loc="showroom" style="font-size:16px;padding:8px 16px">🛏️ Showroom</span></div>
       <p class="small muted" style="margin:0 0 10px">${sr ? 'Peças expostas. Não entram no estoque de venda; com ' + MESES_SHOWROOM + ' meses de loja avisam no Hoje para ir para oferta.' : 'O que está guardado e pode ser vendido.'}</p>
@@ -41,7 +46,7 @@ async function telaContagem() {
           <span class="sp"><b>${esc(nomeIt(x))}</b>${x.serie ? `<br><span class="small">série ${esc(x.serie)}</span>` : ''}</span>
           ${x.serie ? '' : `<input type="number" min="1" class="in" data-q="${k}" value="${x.qtd || 1}" style="width:64px">`}
           ${ehRolled(x.produto_id) ? `<label class="small">abrir até<br><input type="date" class="in" data-ab="${k}" value="${esc(x.abrir_ate || '')}" style="width:auto"></label><label class="btn sec peq" title="Foto da etiqueta da data">📅📷<input type="file" accept="image/*" capture="environment" data-abf="${k}" style="display:none"></label>` : ''}
-          ${sr ? `<label class="small">chegou na loja<br><input type="month" class="in" data-cl="${k}" value="${esc((x.chegou_loja || '').slice(0, 7))}" style="width:auto"></label>` : ''}
+          ${sr ? `<label class="small">oferta a partir de<br><input type="date" class="in" data-of="${k}" value="${esc(ofertaDe(x))}" style="width:auto"></label>` : ''}
           <button class="x" data-rm="${k}" title="Tirar">×</button></div>`).join('') : '<p class="small muted">Nada contado ainda.</p>'}
       </div>
       <label class="tog" style="margin:10px 0"><input type="checkbox" id="ctComp" ${C.completa ? 'checked' : ''}> Contei tudo do ${sr ? 'showroom' : 'depósito'} (o que não foi contado sai do sistema)</label>
@@ -49,7 +54,7 @@ async function telaContagem() {
       <div class="row" style="gap:8px"><button class="btn lnk" id="ctLimpa">Recomeçar</button><span class="sp"></span><button class="btn" id="ctGrava" ${!C.itens.length || faltaData ? 'disabled' : ''}>✔ Gravar contagem</button></div>`;
     $$('[data-loc]').forEach(b => b.onclick = () => { if (b.dataset.loc === C.local) return; if (C.itens.length && !confirm('Trocar de local? O que já foi contado aqui continua na lista e vai junto com o novo local.')) return; C.local = b.dataset.loc; msg = ''; render(); });
     $$('[data-q]').forEach(i => i.onchange = () => { C.itens[i.dataset.q].qtd = Math.max(1, Number(i.value) || 1); render(); });
-    $$('[data-cl]').forEach(i => i.onchange = () => { C.itens[i.dataset.cl].chegou_loja = i.value ? i.value + '-01' : null; render(); });
+    $$('[data-of]').forEach(i => i.onchange = () => { C.itens[i.dataset.of].oferta_em = i.value || null; render(); });
     $$('[data-ab]').forEach(i => i.onchange = () => { C.itens[i.dataset.ab].abrir_ate = i.value || null; render(); });
     $$('[data-abf]').forEach(i => i.onchange = async () => { const f = i.files[0]; if (!f) return; const k = Number(i.dataset.abf); aviso('⏳ Lendo a data…');
       try { const d = await lerDataAbrir(f); if (!d) return aviso('Não achei a data "abrir até" na foto. Digite no campo da peça.', '#b85b16'); C.itens[k].abrir_ate = d; aviso(`✔ Abrir até <b>${fmtData(d)}</b> · ${esc(nomeIt(C.itens[k]))}`, '#2e7d32'); render(); }
@@ -107,7 +112,7 @@ async function telaContagem() {
     const sr = C.local === 'showroom', tot = C.itens.reduce((s, x) => s + (Number(x.qtd) || 1), 0);
     if (!confirm(`Gravar a contagem do ${sr ? 'SHOWROOM' : 'DEPÓSITO'}: ${tot} peça(s)?${C.completa ? `\n\nComo você marcou que contou tudo, o que estava no sistema e não foi contado sai do ${sr ? 'showroom' : 'estoque'}.` : ''}`)) return;
     const b = $('#ctGrava'); b.disabled = true; b.textContent = 'Gravando…';
-    const { data, error } = await sb.rpc('gravar_contagem', { p_local: C.local, p_itens: C.itens.map(x => ({ produto_id: x.produto_id, medida: x.medida || 'Único', qtd: Number(x.qtd) || 1, serie: x.serie || null, foto: x.foto || null, chegou_loja: x.chegou_loja || null, abrir_ate: x.abrir_ate || null })), p_completa: C.completa, quem: S.perfil?.nome || '' });
+    const { data, error } = await sb.rpc('gravar_contagem', { p_local: C.local, p_itens: C.itens.map(x => ({ produto_id: x.produto_id, medida: x.medida || 'Único', qtd: Number(x.qtd) || 1, serie: x.serie || null, foto: x.foto || null, chegou_loja: x.chegou_loja || (sr ? prodSerie(x.serie) : null), oferta_em: sr ? ofertaDe(x) : null, abrir_ate: x.abrir_ate || null })), p_completa: C.completa, quem: S.perfil?.nome || '' });
     if (error) { b.disabled = false; b.textContent = '✔ Gravar contagem'; return falhou(error); }
     try { localStorage.removeItem(CT_KEY); } catch (e) { }
     toast(`Contagem gravada ✔ ${data.unidades} peça(s) com etiqueta${sr ? '' : ` · ${data.ajustes} acerto(s) no estoque`}`); location.hash = '#estoque';
@@ -124,12 +129,11 @@ async function cardsShowroom(el) {
     h2.innerHTML = `<h2>📦 Rolled perto da data de abrir <span class="muted small">(${rol.length})</span></h2>` + rol.map(u => `<div class="tarefa"><span class="tg ${u.abrir_ate < hoje ? 'atr' : 'hj'}">${u.abrir_ate < hoje ? 'VENCIDO' : 'ATÉ ' + fmtDataCurta(u.abrir_ate)}</span>
       <div class="info"><b>${esc(produto(u.produto_id)?.nome || '?')} ${esc(medidaTxt(u.medida) || '')}</b><small>abrir até ${fmtData(u.abrir_ate)}${u.serie ? ' · série ' + esc(u.serie) : ''}${u.local === 'showroom' ? ' · no showroom' : ''} · priorizar na venda ou desenrolar</small></div></div>`).join('');
     el.appendChild(h2); }
-  const lim = new Date(); lim.setMonth(lim.getMonth() - MESES_SHOWROOM);
-  const { data } = await sb.from('unidades').select('id, produto_id, medida, serie, chegou_loja').eq('local', 'showroom').is('venda_item_id', null).lte('chegou_loja', lim.toISOString().slice(0, 10)).order('chegou_loja');
+  const { data } = await sb.from('unidades').select('id, produto_id, medida, serie, chegou_loja, oferta_em').eq('local', 'showroom').is('venda_item_id', null).lte('oferta_em', hojeISO()).order('oferta_em');
   if (!data?.length) return;
   const h = document.createElement('div');
-  h.innerHTML = `<h2>🛏️ Showroom: já pode entrar em oferta <span class="muted small">(${data.length})</span></h2>` + data.map(u => `<div class="tarefa"><span class="tg pr">${MESES_SHOWROOM} MESES</span>
-    <div class="info"><b>${esc(produto(u.produto_id)?.nome || '?')} ${esc(medidaTxt(u.medida) || '')}</b><small>na loja desde ${fmtData(u.chegou_loja)}${u.serie ? ' · série ' + esc(u.serie) : ''}</small></div>
+  h.innerHTML = `<h2>🛏️ Showroom: já pode entrar em oferta <span class="muted small">(${data.length})</span></h2>` + data.map(u => `<div class="tarefa"><span class="tg pr">OFERTA</span>
+    <div class="info"><b>${esc(produto(u.produto_id)?.nome || '?')} ${esc(medidaTxt(u.medida) || '')}</b><small>pode ir para oferta desde ${fmtData(u.oferta_em)}${u.serie ? ' · série ' + esc(u.serie) : ''}</small></div>
     <button class="btn sec peq" data-lib="${u.id}">Liberar para venda</button></div>`).join('');
   el.appendChild(h);
   $$('[data-lib]', h).forEach(b => b.onclick = () => liberarShowroom(Number(b.dataset.lib), telaHoje));
