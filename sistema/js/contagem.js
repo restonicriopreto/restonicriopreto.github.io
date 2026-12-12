@@ -127,8 +127,18 @@ async function telaContagem() {
     // regra: todo colchão entra pela etiqueta amarela grande, que tem a NF de origem (garantia)
     const ehColchao = lido.rolled || /colch/i.test(lido.descricao || '') || unicos.some(c => produto(c.produto_id)?.tipo === 'colchao');
     if (C.local === 'deposito' && ehColchao && !lido.nf) return aviso('<b>Colchão: fotografe a etiqueta amarela grande</b>, a que tem <b>NF</b> e <b>PEDIDO</b>. Essa foto não trouxe a nota, então o colchão não foi contado.', '#c0392b');
+    // termo de autenticidade da Restonic (pela série e código do colchão): traz a NF de faturamento
+    let termo = null;
+    if (ehColchao) {
+      const cod = so(lido.codigo) || so((S.custos && unicos[0] && custoDe(unicos[0].produto_id, unicos[0].medida)?.codigo_fornecedor) || '');
+      if (!serie || cod.length !== 11) { if (C.local === 'showroom') return aviso('Não li a série ou o código do colchão na etiqueta. Tire a foto de novo, mais de perto.', '#c0392b'); }
+      else { aviso('⏳ Buscando o termo na Restonic…');
+        try { const t = await sb.functions.invoke('termo-nf', { body: { serie, codigo: cod } }); termo = t.data || { erro: t.error?.message || '' }; } catch (er) { termo = { erro: String(er.message || er) }; }
+        if (C.local === 'showroom' && !termo?.ok) return aviso(`Não consegui a NF pelo termo da Restonic: ${esc(termo?.erro || '')} O colchão não foi contado.`, '#c0392b');
+        if (C.local === 'deposito' && termo?.ok && lido.nf && termo.nf !== lido.nf) return aviso(`⚠️ A NF da etiqueta amarela (<b>${esc(lido.nf)}</b>) não bate com a do termo da Restonic (<b>${esc(termo.nf)}</b>). Confira a peça: o colchão não foi contado.`, '#c0392b'); }
+    }
     const base = { serie, foto: url, chegou_loja: null, abrir_ate: lido.abrir_ate || null, rolled: !!lido.rolled,
-      nf_numero: lido.nf || null, nf_data: lido.nf_data || null, pedido_fabrica: lido.pedido || null, pedido_loja: lido.pedido_cliente || null };
+      nf_numero: lido.nf || termo?.nf || null, nf_data: lido.nf_data || termo?.nf_data || null, termo_url: termo?.path || null, pedido_fabrica: lido.pedido || null, pedido_loja: lido.pedido_cliente || null };
     // caixa (pillow top com 2, travesseiros com 5 ou 12): a série é da caixa, não de uma peça; conta a quantidade que vem nela
     const comCaixa = (b, c) => { const fat = Number(c.fator) > 1 ? Number(c.fator) : 1, it = { ...b, produto_id: c.produto_id, medida: c.medida || 'Único' };
       return fat > 1 ? { ...it, serie: null, caixa_serie: b.serie, qtd: fat } : { ...it, qtd: 1 }; };
@@ -143,7 +153,7 @@ async function telaContagem() {
     const sr = C.local === 'showroom', tot = C.itens.reduce((s, x) => s + (Number(x.qtd) || 1), 0);
     if (!confirm(`Gravar a contagem do ${sr ? 'SHOWROOM' : 'DEPÓSITO'}: ${tot} peça(s)?${C.completa ? `\n\nComo você marcou que contou tudo, o que estava no sistema e não foi contado sai do ${sr ? 'showroom' : 'estoque'}.` : ''}`)) return;
     const b = $('#ctGrava'); b.disabled = true; b.textContent = 'Gravando…';
-    const { data, error } = await sb.rpc('gravar_contagem', { p_local: C.local, p_itens: C.itens.map(x => ({ produto_id: x.produto_id, medida: x.medida || 'Único', qtd: Number(x.qtd) || 1, serie: x.serie || null, foto: x.foto || null, chegou_loja: x.chegou_loja || (sr ? prodSerie(x.serie) : null), oferta_em: sr ? ofertaDe(x) : null, abrir_ate: x.abrir_ate || null, nf_numero: x.nf_numero || null, nf_data: x.nf_data || null, pedido_fabrica: x.pedido_fabrica || null, pedido_loja: x.pedido_loja || null })), p_completa: C.completa, quem: S.perfil?.nome || '' });
+    const { data, error } = await sb.rpc('gravar_contagem', { p_local: C.local, p_itens: C.itens.map(x => ({ produto_id: x.produto_id, medida: x.medida || 'Único', qtd: Number(x.qtd) || 1, serie: x.serie || null, foto: x.foto || null, chegou_loja: x.chegou_loja || (sr ? prodSerie(x.serie) : null), oferta_em: sr ? ofertaDe(x) : null, abrir_ate: x.abrir_ate || null, nf_numero: x.nf_numero || null, nf_data: x.nf_data || null, termo_url: x.termo_url || null, pedido_fabrica: x.pedido_fabrica || null, pedido_loja: x.pedido_loja || null })), p_completa: C.completa, quem: S.perfil?.nome || '' });
     if (error) { b.disabled = false; b.textContent = '✔ Gravar contagem'; return falhou(error); }
     try { localStorage.removeItem(CT_KEY); } catch (e) { }
     toast(`Contagem gravada ✔ ${data.unidades} peça(s) com etiqueta${sr ? '' : ` · ${data.ajustes} acerto(s) no estoque`}`); location.hash = '#estoque';
