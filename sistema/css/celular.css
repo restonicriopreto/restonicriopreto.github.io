@@ -48,5 +48,5 @@
   .app.menu-aberto .side{align-items:stretch}
   .app.menu-aberto .side .logo{width:158px;height:46px;align-self:flex-start;margin-top:4px}
   .app.menu-aberto .side .nav{width:100%;align-items:stretch}
-  .app.menu-aberto .side .nav a{justify-content:flex-start;text-align:left}
+  .app.menu-aberto .side .nav a{text-align:left}
 }
