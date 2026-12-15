@@ -37,7 +37,8 @@ async function telaRelatorios() {
     <div class="filtros"><div class="chips" id="rPer">${REL_PER.map(([v, t]) => `<span class="chip ${FREL.per === v ? 'on' : ''}" data-v="${v}">${t}</span>`).join('')}</div>
       ${FREL.per === 'livre' ? `<input type="date" class="in" id="rDe" value="${de}" style="width:auto"> até <input type="date" class="in" id="rAte" value="${ate}" style="width:auto">` : ''}
       <span class="small muted">${fmtData(de)} a ${fmtData(ate)} · comparado com ${fmtData(pde)} a ${fmtData(pate)}</span></div>
-    <div id="rCorpo"><p class="muted">Carregando…</p></div>`);
+    <div id="rFech"></div><div id="rCorpo"><p class="muted">Carregando…</p></div>`);
+  if (typeof cardFechamento === 'function') cardFechamento($('#rFech'));
   $$('#rPer .chip').forEach(c => c.onclick = () => { FREL.per = c.dataset.v; if (FREL.per === 'livre') { FREL.de = de; FREL.ate = ate; } telaRelatorios(); });
   if ($('#rDe')) { $('#rDe').onchange = e => { FREL.de = e.target.value; telaRelatorios(); }; $('#rAte').onchange = e => { FREL.ate = e.target.value; telaRelatorios(); }; }
 
