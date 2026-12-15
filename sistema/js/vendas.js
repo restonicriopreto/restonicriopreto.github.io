@@ -397,7 +397,8 @@ async function telaVenda(id) {
        return `<div style="margin-top:8px;padding-top:8px;border-top:1px solid #eceff5"><b class="small">${esc(i.descricao)} ${esc(medidaTxt(i.medida) || '')}</b><div class="small muted">${r.ok ? `série ${esc(r.s)} · código ${esc(r.p)}-${esc(r.d)}` : esc(r.falta)}</div>
         ${!r.s ? `<label class="btn sec peq" style="cursor:pointer;margin-top:4px" title="Foto da etiqueta do colchão (ou digite a série)">📷 Pôr a série<input type="file" accept="image/*" hidden data-serie="${i.id}"></label> <button class="btn lnk peq" data-seriedig="${i.id}">digitar</button>` : ''}
         <div class="row" style="margin-top:4px;gap:6px">${i.termo_url ? `<button class="btn sec peq" data-doc="${esc(i.termo_url)}">📄 Termo</button>` : `<button class="btn sec peq" data-termo="${i.id}" ${r.ok ? '' : 'disabled'}>🛡️ ${i.termo_em ? 'Salvar termo' : 'Tirar termo'}</button>`}
-         ${i.registro_em ? `<span class="vtag v">✅ Registrado ${fmtDataCurta(i.registro_em)}</span>${i.registro_url ? `<button class="btn lnk peq" data-doc="${esc(i.registro_url)}">📎 comprovante</button>` : `<button class="btn lnk peq" data-regdoc="${i.id}">📎 anexar comprovante</button>`}` : `<button class="btn sec peq" data-reg="${i.id}" ${r.ok ? '' : 'disabled'}>✅ Registrar</button>`}</div></div>`; }).join('')}
+         ${i.registro_em ? `<span class="vtag v">✅ Registrado ${fmtDataCurta(i.registro_em)}</span>${i.registro_url ? `<button class="btn lnk peq" data-doc="${esc(i.registro_url)}">📎 comprovante</button>` : `<button class="btn lnk peq" data-regdoc="${i.id}">📎 anexar comprovante</button>`}` : `<button class="btn sec peq" data-reg="${i.id}" ${r.ok ? '' : 'disabled'}>✅ Registrar</button>`}
+         <button class="btn lnk peq" data-cons="${i.id}" title="Nota de remessa para conserto (mandar à fábrica)">🔧 Conserto</button></div></div>`; }).join('')}
     </div>
     ${v.parabens_em ? '<button class="btn sec" id="vdWa" style="width:100%">💬 WhatsApp do cliente</button>' : '<button class="btn wa" id="vdPar" style="width:100%">🎁 Parabéns + pedido (WhatsApp)</button><p class="small muted" style="margin-top:4px">Baixa o PDF do pedido e abre o WhatsApp com a mensagem de parabéns: é só anexar o PDF e enviar.</p>'}
     <button class="btn lnk" id="vdDesf" style="width:100%;margin-top:8px;color:#c0392b">↩️ Desfazer ou devolver</button>
@@ -425,6 +426,7 @@ async function telaVenda(id) {
     const { error } = await sb.from('receber').update({ vencimento: dia, valor: val }).eq('id', r.id); if (error) return falhou(error); toast('Parcela atualizada ✔'); telaVenda(v.id); });
   $('#vdPed').onclick = () => imprimirPedido(v, its.filter(i => !i.devolvido_em));
   const bNf = $('#vdNf'); if (bNf) bNf.onclick = () => abrirNotaFiscal(v.id);
+  $$('[data-cons]').forEach(b => b.onclick = () => abrirRemessaConserto({ venda: v, item: its.find(x => x.id === Number(b.dataset.cons)) }));
   const bSo = $('#vdSemOff'); if (bSo) bSo.onclick = async () => { const { error } = await sb.from('vendas').update({ nota_modo: null }).eq('id', v.id); if (error) return falhou(error); telaVenda(v.id); };
   // termo: o sistema busca o PDF na Restonic e guarda na venda
   $$('[data-termo]').forEach(b => b.onclick = async () => { const i = its.find(x => x.id === Number(b.dataset.termo)), r = dadosRestonic(v, i);
