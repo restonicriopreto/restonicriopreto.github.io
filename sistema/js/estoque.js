@@ -10,7 +10,7 @@ async function telaEstoque() {
     <div class="filtros"><input class="in" id="eQ" placeholder="Buscar produto ou nº de série…" value="${esc(FE.q)}" style="max-width:300px">
     <label class="tog"><input type="checkbox" id="eT" ${FE.todos ? 'checked' : ''}> Mostrar todos os produtos (para contagem)</label><span class="sp"></span>
     <button class="btn sec" id="eCont">📋 Contagem</button><button class="btn sec" id="eNotas">📄 Notas lançadas</button></div>
-    <div id="eCorpo"><p class="muted">Carregando…</p></div>`);
+    <div id="eSerie"></div><div id="eCorpo"><p class="muted">Carregando…</p></div>`);
   $('#eNotas').onclick = () => listaNotas(); $('#eCont').onclick = () => location.hash = '#contagem';
   const [rs, rc, ru, rv] = await Promise.all([
     sb.from('estoque_saldo').select('*'),
@@ -63,7 +63,18 @@ async function telaEstoque() {
     $$('#eCorpo [data-h]').forEach(b => b.onclick = () => { const [pid, m, t] = b.dataset.h.split('|'); const x = P[pid].med[m + (t ? ' · ' + t : '')]; historicoEstoque({ ...x, custo: x.custo || custoDe(Number(pid), m)?.custo_tabela || null }, nome(Number(pid))); });
   };
   try { await carregarCustos(); } catch (e) { }
-  $('#eQ').oninput = e => { FE.q = e.target.value; render(); };
+  $('#eQ').oninput = e => { FE.q = e.target.value; render(); buscaSerie(); };
+  // garantia: digitou um nº de série → mostra de onde veio (NF, pedido) e para quem foi vendido
+  let tSerie; const buscaSerie = () => { clearTimeout(tSerie); const d = String(FE.q || '').replace(/\D/g, ''); const el = $('#eSerie'); if (!el) return;
+    if (d.length < 6) { el.innerHTML = ''; return; }
+    tSerie = setTimeout(async () => { const { data, error } = await sb.rpc('buscar_serie', { p: d }); if (error) return falhou(error); const l = data || [];
+      const loc = { deposito: 'no depósito', showroom: 'no showroom' };
+      el.innerHTML = `<div class="card" style="margin-bottom:12px"><h3>🔎 Série ${esc(d)}${l.length ? '' : ' — não achei'}</h3>${l.map(u => `<div style="border-top:1px solid #eee;padding:8px 0">
+        <b>${esc(nomeInt(u.produto_id) || '?')} ${esc(medidaTxt(u.medida) || '')}${u.tecido ? ' · ' + esc(u.tecido) : ''}</b> · série <b>${esc(u.serie)}</b>
+        <div class="small">${u.nf ? `NF de compra <b>${esc(u.nf)}</b>${u.nf_data ? ' de ' + fmtData(u.nf_data) : ''}${u.fornecedor ? ' · ' + esc(u.fornecedor) : ''}` : '<span style="color:#c0392b">sem NF de compra ligada</span>'}${u.pedido_fabrica ? ' · pedido fábrica ' + esc(u.pedido_fabrica) : ''}${u.pedido_loja ? ' · pedido cliente ' + esc(u.pedido_loja) : ''}</div>
+        <div class="small">${u.venda_numero ? `Vendido: <a href="#venda/${u.venda_id}">pedido ${esc(u.venda_numero)} · ${esc(u.cliente || '')}</a>${u.entregue_em ? ' · entregue ' + fmtData(u.entregue_em) : ' · ainda não entregue'}` : 'Livre ' + (loc[u.local] || '')}${u.veio_aberto ? ' · veio aberto' : u.abrir_ate ? ' · abrir até ' + fmtData(u.abrir_ate) : ''}
+        ${u.foto ? ` · <a href="${esc(u.foto)}" target="_blank" rel="noopener">📷 etiqueta</a>` : ''}${u.termo && /^https?:/.test(u.termo) ? ` · <a href="${esc(u.termo)}" target="_blank" rel="noopener">termo</a>` : ''}</div></div>`).join('')}</div>`; }, 400); };
+  buscaSerie();
   $('#eT').onchange = e => { FE.todos = e.target.checked; telaEstoque(); };
   render();
 }
