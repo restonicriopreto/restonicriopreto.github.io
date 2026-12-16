@@ -160,16 +160,27 @@ async function telaChegadas() {
       darEntrada(x, s, null); });
   };
   const msg = (h, cor) => $('#chMsg').innerHTML = `<div class="card" style="${cor ? 'border-left:4px solid ' + cor : ''}">${h}</div>`;
-  const darEntrada = async (x, serie, foto) => {
+  const darEntrada = async (x, serie, foto, lido = {}) => {
     const { data, error } = await sb.rpc('chegada_nota', { nid: x.n.id, idx: x.idx, p_serie: serie || null, p_foto: foto || null, quem: S.perfil?.nome || '' });
     if (error) return falhou(error);
-    const rol = serie && window.ehRolled && ehRolled(x.i.produto_id, x.i.descricao);
-    msg(`✔ <b>${esc(x.i.descricao || '')} ${esc(medidaTxt(x.i.medida) || '')}</b> chegou${serie ? ' · série ' + esc(serie) : ''}<br><span class="small">${data.venda_item_id ? 'Reservado para a venda do cliente' : 'Entrou no estoque'} · ${data.recebido} de ${data.total}${data.nota_completa ? ' · NF ' + esc(x.n.numero) + ' completa ✔' : ''}</span>
+    // dados da etiqueta amarela que a chegada não grava sozinha
+    if (serie) { const up = {}; if (lido.pedido) up.pedido_fabrica = lido.pedido; if (lido.pedido_cliente) up.pedido_loja = lido.pedido_cliente; if (lido.abrir_ate) up.abrir_ate = lido.abrir_ate;
+      if (Object.keys(up).length) await sb.from('unidades').update(up).eq('serie', serie); }
+    // de quem é a peça: pedido e cliente, para escrever na etiqueta da loja
+    let dono = '📦 <b>ESTOQUE</b> (livre para vender)';
+    if (data.venda_item_id) { const q = await sb.from('venda_itens').select('vendas(numero, cliente_nome)').eq('id', data.venda_item_id).maybeSingle(); const v = q.data?.vendas;
+      dono = v ? `📌 <b>Pedido ${esc(v.numero)} · ${esc(v.cliente_nome || '')}</b>` : '📌 <b>Reservado para a venda do cliente</b>'; }
+    const rol = serie && !lido.abrir_ate && (lido.rolled || (window.ehRolled && ehRolled(x.i.produto_id, x.i.descricao)));
+    msg(`✔ <b>${esc(x.i.descricao || '')} ${esc(medidaTxt(x.i.medida) || '')}</b> chegou${serie ? ' · série ' + esc(serie) : ''}
+      <div style="font-size:19px;margin:8px 0;padding:8px 10px;background:#f4f6fa;border-radius:8px">${dono}</div>
+      <span class="small">${data.recebido} de ${data.total}${data.nota_completa ? ' · NF ' + esc(x.n.numero) + ' completa ✔' : ' · NF ' + esc(x.n.numero)}${lido.abrir_ate ? ' · abrir até <b>' + fmtData(lido.abrir_ate) + '</b>' : ''}</span>
       ${rol ? `<div style="margin-top:8px"><b>É rolled:</b> tire a foto da etiqueta da data (abrir até).<label class="btn" style="display:block;text-align:center;margin-top:6px">📅 Foto da etiqueta da data<input type="file" accept="image/*" capture="environment" id="chAb" style="display:none"></label>
-        <div class="row small" style="gap:6px;margin-top:6px">ou digite: <input type="date" class="in" id="chAbD" style="width:auto"><button class="btn sec peq" id="chAbOk">Salvar</button></div></div>` : ''}`, '#1e8449');
-    if (rol) { const salvar = async d => { const { error } = await sb.from('unidades').update({ abrir_ate: d }).eq('serie', serie); if (error) return falhou(error); msg(`✔ ${esc(x.i.descricao || '')} · série ${esc(serie)} · abrir até <b>${fmtData(d)}</b>`, '#1e8449'); };
+        <div class="row small" style="gap:6px;margin-top:6px;flex-wrap:wrap">ou digite: <input type="date" class="in" id="chAbD" style="width:auto"><button class="btn sec peq" id="chAbOk">Salvar</button><span class="sp"></span><button class="btn sec peq" id="chAberto">📭 Veio aberto</button></div></div>` : ''}`, '#1e8449');
+    if (rol) { const salvar = async d => { const { error } = await sb.from('unidades').update({ abrir_ate: d }).eq('serie', serie); if (error) return falhou(error); msg(`✔ ${esc(x.i.descricao || '')} · série ${esc(serie)} · abrir até <b>${fmtData(d)}</b><div style="font-size:19px;margin-top:8px">${dono}</div>`, '#1e8449'); };
       $('#chAb').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { const d = await lerDataAbrir(f); if (!d) return toast('Não achei a data na foto. Digite ao lado.', true); salvar(d); } catch (er) { falhou(er); } };
-      $('#chAbOk').onclick = () => { const d = $('#chAbD').value; if (!d) return toast('Escolha a data', true); salvar(d); }; }
+      $('#chAbOk').onclick = () => { const d = $('#chAbD').value; if (!d) return toast('Escolha a data', true); salvar(d); };
+      $('#chAberto').onclick = async () => { const { error } = await sb.from('unidades').update({ veio_aberto: true, abrir_ate: null }).eq('serie', serie); if (error) return falhou(error);
+        msg(`✔ ${esc(x.i.descricao || '')} · série ${esc(serie)} · <b>veio aberto</b> (sem prazo de abrir)<div style="font-size:19px;margin-top:8px">${dono}</div>`, '#1e8449'); }; }
     render();
   };
   const casa = (cod, l) => { if (!cod) return []; const d = s => String(s || '').replace(/\D/g, '');
@@ -181,17 +192,26 @@ async function telaChegadas() {
     try { foto = await reduzirFoto(f);
       const r = await sb.functions.invoke('ler-serie', { body: { imagem: foto.b64, mime: 'image/jpeg' } }); if (r.error) throw r.error; lido = r.data || {}; if (lido.erro) throw new Error(lido.erro);
     } catch (er) { return msg('Não consegui ler a foto: ' + esc(er.message || er) + '. Tente de novo ou use "Chegou sem foto".', '#c0392b'); }
-    const l = pend(), achou = casa(lido.codigo, l);
+    // a etiqueta amarela traz a NF: o colchão só entra na nota que a etiqueta diz
+    const nfLida = String(lido.nf || '').replace(/\D/g, '').replace(/^0+/, ''), soNum = s => String(s || '').replace(/\D/g, '').replace(/^0+/, '');
+    let l = pend();
+    if (nfLida) { const daNf = l.filter(x => soNum(x.n.numero) === nfLida);
+      if (!daNf.length) return msg(`⛔ Esta etiqueta é da <b>NF ${esc(nfLida)}</b>${lido.serie ? ' (série ' + esc(lido.serie) + ')' : ''}, que não está a caminho${notas.some(n => soNum(n.numero) === nfLida) ? ' ou já chegou toda' : ''}.<br><span class="small">Não dei entrada. Confira a peça; se for nota nova, lance o XML em Compras → Entrada de nota.</span>`, '#c0392b');
+      l = daNf; }
+    const achou = casa(lido.codigo, l);
+    const ehColchao = x => produto(x.i.produto_id)?.tipo === 'colchao';
+    if (!nfLida && (achou.length ? achou.some(ehColchao) : lido.serie))
+      return msg('⛔ Não li a <b>NF</b> nesta foto. Colchão só entra pela <b>etiqueta amarela grande</b> (a que tem NF e PEDIDO). Tire a foto dela de novo, bem de frente.', '#c0392b');
     const subir = async () => { const path = `etiquetas/${Date.now()}-${lido.serie || 'sem'}.jpg`; const { error } = await sb.storage.from('fotos').upload(path, foto.blob, { upsert: true, contentType: 'image/jpeg' }); if (error) throw error; return sb.storage.from('fotos').getPublicUrl(path).data.publicUrl; };
     const escolher = lista => { msg(`Li o código <b>${esc(fmtCod(lido.codigo) || '—')}</b>${lido.serie ? ' e a série <b>' + esc(lido.serie) + '</b>' : ''}${lido.descricao ? ' (' + esc(lido.descricao) + ')' : ''}. ${lista === l ? 'Não achei esse código nas notas a caminho.' : 'Mais de um item bate.'} Qual é?
       ${lista.map((x, k) => `<button class="btn sec peq" style="margin:4px 4px 0 0" data-esc="${k}">${esc(x.i.descricao || '')} ${esc(medidaTxt(x.i.medida) || '')} · NF ${esc(x.n.numero)}</button>`).join('') || '<div class="small muted">Nada pendente.</div>'}`, '#b85b16');
       $$('[data-esc]').forEach(b => b.onclick = async () => { const x = lista[Number(b.dataset.esc)]; let s = lido.serie;
         if (produto(x.i.produto_id)?.tipo === 'colchao' && !s) { s = (prompt('Não li o nº de série. Digite (só números):') || '').replace(/\D/g, ''); if (!s) return; }
-        try { darEntrada(x, s, await subir()); } catch (er) { falhou(er); } }); };
+        try { darEntrada(x, s, await subir(), lido); } catch (er) { falhou(er); } }); };
     if (achou.length !== 1 && !(achou.length > 1 && achou.every(x => x.i.produto_id === achou[0].i.produto_id && x.i.medida === achou[0].i.medida))) return escolher(achou.length ? achou : l);
     const x = achou[0]; let s = lido.serie;
     if (produto(x.i.produto_id)?.tipo === 'colchao' && !s) { s = (prompt(`É ${x.i.descricao} ${medidaTxt(x.i.medida) || ''}. Não li o nº de série, digite (só números):`) || '').replace(/\D/g, ''); if (!s) return msg('Cancelado.'); }
-    try { darEntrada(x, s, await subir()); } catch (er) { falhou(er); }
+    try { darEntrada(x, s, await subir(), lido); } catch (er) { falhou(er); }
   };
   render();
 }
