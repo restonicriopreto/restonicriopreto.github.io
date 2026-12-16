@@ -15,7 +15,7 @@ function montarNFe(v, its, o) {
     const p = produto(i.produto_id) || {}, ncm = String(p.ncm || '').replace(/\D/g, '');
     const bruto = k === its.length - 1 ? Math.round((alvo - acum) * 100) / 100 : Math.round(Number(i.valor) * alvo / soma * 100) / 100; acum += bruto;
     const fab = o.fabrica && (i.triangulada || !its.some(x => x.triangulada)), st = !!p.icms_st, cfop = fab ? (fora ? '6120' : '5120') : st ? (fora ? '6404' : '5405') : (fora ? '6102' : '5102');
-    const cest = String(p.cest || (/^94042[19]/.test(ncm) ? '2806100' : '')).replace(/\D/g, '');
+    const cest = String(p.cest || '').replace(/\D/g, ''); // CEST só quando cadastrado (sem ICMS-ST não é obrigatório)
     return { numero_item: k + 1, codigo_produto: String(i.produto_id || i.id), descricao: `${semInterno(p.nome_lista || i.descricao || '')} ${medidaTxt(i.medida) || ''}`.trim().toUpperCase().slice(0, 120),
       cfop, unidade_comercial: p.unidade || 'UN', quantidade_comercial: Number(i.qtd), valor_unitario_comercial: Math.round(bruto / Number(i.qtd) * 10000) / 10000, valor_bruto: bruto,
       unidade_tributavel: p.unidade || 'UN', quantidade_tributavel: Number(i.qtd), valor_unitario_tributavel: Math.round(bruto / Number(i.qtd) * 10000) / 10000,
@@ -32,7 +32,7 @@ function montarNFe(v, its, o) {
     municipio_destinatario: v.cidade || '', uf_destinatario: (v.uf || 'SP').toUpperCase(), cep_destinatario: String(v.cep || '').replace(/\D/g, ''), pais_destinatario: 'Brasil',
     ...(v.telefone ? { telefone_destinatario: String(v.telefone).replace(/\D/g, '') } : {}), ...(v.email ? { email_destinatario: v.email } : {}),
     indicador_inscricao_estadual_destinatario: 9, modalidade_frete: 9, valor_produtos: alvo, valor_total: alvo, items, formas_pagamento,
-    informacoes_adicionais_contribuinte: o.obs };
+    informacoes_adicionais_contribuinte: o.obs + TXT_SIMPLES };
 }
 
 async function abrirNotaFiscal(vendaId) {
@@ -161,6 +161,8 @@ async function cardsRecebidas(el) {
 
 // ---------- Remessa para conserto (colchão que vai para a fábrica Orbhes) ----------
 // Copiada das notas 230 e 231 do emissor antigo: CFOP 6915, CSOSN 102, IPI 99 (enq. 999), PIS/COFINS 99, sem pagamento (90), frete 9, 1 volume.
+// texto que o emissor antigo punha em toda nota (empresa do Simples Nacional)
+const TXT_SIMPLES = ' | DOCUMENTO EMITIDO POR ME OU EPP OPTANTE PELO SIMPLES NACIONAL. NAO GERA DIREITO A CREDITO FISCAL DE IPI.';
 const ORBHES = { cnpj_destinatario: '05937946000100', nome_destinatario: 'ORBHES ESPUMAS E COLCHOES LTDA', inscricao_estadual_destinatario: '254656420', indicador_inscricao_estadual_destinatario: 1,
   logradouro_destinatario: 'RUA FRIDA PISKE KRUEGER', numero_destinatario: '433', bairro_destinatario: 'BARRA DO RIO CERRO', municipio_destinatario: 'JARAGUA DO SUL', uf_destinatario: 'SC',
   cep_destinatario: '89260410', pais_destinatario: 'Brasil', telefone_destinatario: '4733768400' };
@@ -172,7 +174,7 @@ function montarRemessa(r) {
       valor_unitario_comercial: val, valor_bruto: val, unidade_tributavel: 'UN', quantidade_tributavel: 1, valor_unitario_tributavel: val, codigo_ncm: String(r.ncm || '').replace(/\D/g, ''),
       icms_origem: Number(r.origem ?? 5), icms_situacao_tributaria: '102', ipi_situacao_tributaria: '99', ipi_codigo_enquadramento_legal: '999', ipi_base_calculo: 0, ipi_aliquota: 0, ipi_valor: 0,
       pis_situacao_tributaria: '99', cofins_situacao_tributaria: '99' }],
-    formas_pagamento: [{ forma_pagamento: '90', valor_pagamento: 0 }], informacoes_adicionais_contribuinte: r.obs };
+    formas_pagamento: [{ forma_pagamento: '90', valor_pagamento: 0 }], informacoes_adicionais_contribuinte: r.obs + TXT_SIMPLES };
 }
 async function abrirRemessaConserto(pre = {}) {
   const v = pre.venda || null, i = pre.item || null, p = i ? (produto(i.produto_id) || {}) : {};
