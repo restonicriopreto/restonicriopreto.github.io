@@ -426,6 +426,10 @@ async function telaVenda(id) {
     const { error } = await sb.from('receber').update({ vencimento: dia, valor: val }).eq('id', r.id); if (error) return falhou(error); toast('Parcela atualizada ✔'); telaVenda(v.id); });
   $('#vdPed').onclick = () => imprimirPedido(v, its.filter(i => !i.devolvido_em));
   const bNf = $('#vdNf'); if (bNf) bNf.onclick = () => abrirNotaFiscal(v.id);
+  // histórico de garantia/conserto desta venda
+  sb.from('consertos').select('*').eq('venda_id', v.id).order('id').then(({ data: cs }) => { if (!(cs || []).length || !$('#main')) return;
+    $('#main').insertAdjacentHTML('beforeend', `<div class="card"><h3>🔧 Garantia / conserto</h3>${cs.map(c => `<div class="small" style="margin-bottom:6px"><b>${esc(c.descricao || '')}</b>${c.serie ? ' · série ' + esc(c.serie) : ''}${c.atl ? ' · ATL ' + esc(c.atl) : ''}<br>
+      Foi para a fábrica: NF ${esc(c.nf_remessa || '?')}${c.remessa_em ? ' de ' + fmtData(c.remessa_em) : ''} · ${c.nf_retorno ? `voltou: NF ${esc(c.nf_retorno)}${c.retorno_em ? ' de ' + fmtData(c.retorno_em) : ''}${c.chegou_em ? ' · chegou na loja ' + fmtData(c.chegou_em) : ' · <b>a caminho</b>'}` : '<b>ainda na fábrica</b>'}</div>`).join('')}</div>`); });
   $$('[data-cons]').forEach(b => b.onclick = () => abrirRemessaConserto({ venda: v, item: its.find(x => x.id === Number(b.dataset.cons)) }));
   const bSo = $('#vdSemOff'); if (bSo) bSo.onclick = async () => { const { error } = await sb.from('vendas').update({ nota_modo: null }).eq('id', v.id); if (error) return falhou(error); telaVenda(v.id); };
   // termo: o sistema busca o PDF na Restonic e guarda na venda
