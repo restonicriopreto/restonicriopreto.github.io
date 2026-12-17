@@ -48,7 +48,7 @@ async function notaConserto(N, xml) {
   m.innerHTML = `<div class="painel" style="max-width:600px;width:100%"><div class="row"><h1 style="margin:0">🔧 Nota ${esc(N.numero)} · ${esc(N.fornecedor)}</h1><span class="sp"></span><button class="x" data-x>×</button></div>
     <p><b>${esc(N.natOp || 'Conserto')}</b> · ${fmtData(N.emissao)} · ${brl2(N.valor)}</p>
     <div class="card">${N.itens.map(i => `<div class="small" style="margin-bottom:4px">${esc(i.xProd)} · ${i.qCom} un.</div>`).join('')}${N.cpl ? `<div class="small muted" style="margin-top:6px">${esc(N.cpl.slice(0, 300))}</div>` : ''}</div>
-    <p class="small">É nota de <b>conserto</b>: <b>não entra no estoque</b> e <b>não gera conta a pagar</b>. Só fica registrada no sistema (aparece em Notas lançadas).</p>
+    <p class="small">É nota de <b>conserto</b>: <b>não entra no estoque</b> e <b>não gera conta a pagar</b>. Fica registrada; se for <b>retorno</b>, aparece em <b>Chegadas</b> para você conferir quando chegar, e entra no histórico de garantia da venda.</p>
     <div class="row"><span class="sp"></span><button class="btn" id="ncOk">✔ Registrar</button></div></div>`;
   $('[data-x]', m).onclick = m.__fechar;
   $('#ncOk', m).onclick = async () => { $('#ncOk', m).disabled = true;
@@ -174,6 +174,12 @@ async function telaChegadas() {
     $('#chL').innerHTML = notas.length ? notas.map(n => `<div class="card"><div class="row"><b class="sp">NF ${esc(n.numero)} · ${esc(n.fornecedor)}</b><span class="small muted">faturada ${fmtData(n.emissao)}</span></div>
       ${n.itens.map((i, idx) => { const falta = i.qtd - (i.recebido || 0); return `<div class="row small" style="margin-top:6px;${falta <= 0 ? 'opacity:.5' : ''}"><span class="sp"><b>${esc(i.descricao || '')}</b> ${esc(medidaTxt(i.medida) || '')}${i.fator > 1 ? ` · caixa com ${i.fator}` : ''}<br>${falta <= 0 ? '✔ chegou tudo' : `chegou ${i.recebido || 0} de ${i.qtd}`}</span>${falta > 0 ? `<button class="btn sec peq" data-man="${n.id}|${idx}">Chegou sem foto</button>` : ''}</div>`; }).join('')}</div>`).join('')
       : '<div class="vazio">Nada a caminho. Quando a fábrica faturar, lance o XML em Compras → Entrada de nota.</div>';
+    // retornos de conserto: só conferir a chegada (não entra no estoque)
+    const { data: cs } = await sb.from('consertos').select('*, vendas(numero, cliente_nome)').not('nota_retorno_id', 'is', null).is('chegou_em', null);
+    if ((cs || []).length) { if (!notas.length) $('#chL').innerHTML = '';
+      $('#chL').insertAdjacentHTML('afterbegin', `<div class="card" style="border-left:4px solid #b85b16"><h3>🔧 Voltando do conserto (confira se chegou)</h3>${cs.map(c => `<div class="row small" style="margin-top:6px"><span class="sp"><b>${esc(c.descricao || '')}</b>${c.vendas ? ` · pedido ${esc(c.vendas.numero)} · ${esc(c.vendas.cliente_nome || '')}` : ''}<br><span class="muted">NF de retorno ${esc(c.nf_retorno || '')} · foi na NF ${esc(c.nf_remessa || '?')}</span></span><button class="btn sec peq" data-cons="${c.id}">✔ Chegou</button></div>`).join('')}<p class="small muted" style="margin-top:6px">Não entra no estoque: é o colchão do cliente voltando da fábrica.</p></div>`);
+      $$('[data-cons]').forEach(b => b.onclick = async () => { const d = new Date(); const hoje = new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+        const { error } = await sb.from('consertos').update({ chegou_em: hoje, chegou_por: S.perfil?.nome || '' }).eq('id', Number(b.dataset.cons)); if (error) return falhou(error); toast('Conserto conferido ✔'); render(); }); }
     $$('[data-man]').forEach(b => b.onclick = () => { const [nid, idx] = b.dataset.man.split('|').map(Number); const x = pend().find(p => p.n.id === nid && p.idx === idx);
       let s = ''; if (produto(x.i.produto_id)?.tipo === 'colchao') { s = (prompt('Nº de série do colchão (só números):') || '').replace(/\D/g, ''); if (!s) return toast('Sem nº de série não dá entrada no colchão', true); }
       darEntrada(x, s, null); });
