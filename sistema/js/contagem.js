@@ -21,6 +21,7 @@ async function telaContagem() {
   const C = ctLer() || { local: 'deposito', completa: true, itens: [] };
   const main = moldura('estoque', `<h1>Contagem <span>do estoque</span></h1><div id="ctCorpo"><p class="muted">Carregando…</p></div>`);
   const { data: cods } = await sb.from('codigos_fornecedor').select('codigo, produto_id, medida, fator').limit(5000);
+  try { await carregarCustos(); } catch (e) { } // tecidos (Sergio, Bonan, Noa) e custos: sem isso a contagem não pedia o tecido ao abrir direto
   const so = s => String(s || '').replace(/\D/g, '');
   const casaCod = cod => { cod = so(cod); if (!cod) return []; const l = cods || [];
     const ex = l.filter(c => so(c.codigo) === cod); if (ex.length) return ex;
