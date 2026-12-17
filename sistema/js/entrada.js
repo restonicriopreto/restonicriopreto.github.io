@@ -16,6 +16,7 @@ function lerXmlNota(txt) {
     chave: (inf.getAttribute('Id') || '').replace(/^NFe/, ''), numero: g(doc, 'nNF'), serie: g(doc, 'serie'),
     cnpj, fornecedor: CNPJ_FORN[cnpj] || ['Bonan', 'Noa', 'Sergio'].find(k => nome.toUpperCase().includes(k.toUpperCase())) || nome, emissao: g(doc, 'dhEmi').slice(0, 10), valor: Number(g(doc, 'vNF')),
     destCnpj: g(doc.getElementsByTagNameNS('*', 'dest')[0], 'CNPJ'),
+    natOp: g(doc, 'natOp'), cfops: [...new Set([...doc.getElementsByTagNameNS('*', 'CFOP')].map(e => e.textContent))], cpl,
     pedCli: (cpl.match(/PED\.CLI:([^;]*)/) || [])[1]?.trim() || '',
     itens: [...doc.getElementsByTagNameNS('*', 'det')].map(d => ({
       cProd: g(d, 'cProd'), xProd: g(d, 'xProd'), ncm: g(d, 'NCM'), qCom: Number(g(d, 'qCom')), vUn: Number(g(d, 'vUnCom')), vProd: Number(g(d, 'vProd')), xPed: g(d, 'xPed') })),
@@ -36,8 +37,26 @@ async function entradaNota() {
     if (N.destCnpj && N.destCnpj !== '47190232000113') return toast('Essa nota não é da loja (outro destinatário)', true);
     const { data: ja } = await sb.from('notas_entrada').select('id').eq('chave', N.chave).maybeSingle();
     if (ja) return toast(`A nota ${N.numero} já foi lançada`, true);
+    // remessa / retorno de conserto: não mexe no estoque nem gera conta a pagar
+    if (/CONSERTO|REPARO/i.test(N.natOp) || N.cfops.some(c => /^[1256]91[56]$/.test(c))) { m.remove(); return notaConserto(N, xml); }
     m.remove(); conferirNota(N, xml);
   };
+}
+
+async function notaConserto(N, xml) {
+  const m = document.createElement('div'); m.className = 'modal'; document.body.appendChild(m); m.__fechar = () => m.remove();
+  m.innerHTML = `<div class="painel" style="max-width:600px;width:100%"><div class="row"><h1 style="margin:0">🔧 Nota ${esc(N.numero)} · ${esc(N.fornecedor)}</h1><span class="sp"></span><button class="x" data-x>×</button></div>
+    <p><b>${esc(N.natOp || 'Conserto')}</b> · ${fmtData(N.emissao)} · ${brl2(N.valor)}</p>
+    <div class="card">${N.itens.map(i => `<div class="small" style="margin-bottom:4px">${esc(i.xProd)} · ${i.qCom} un.</div>`).join('')}${N.cpl ? `<div class="small muted" style="margin-top:6px">${esc(N.cpl.slice(0, 300))}</div>` : ''}</div>
+    <p class="small">É nota de <b>conserto</b>: <b>não entra no estoque</b> e <b>não gera conta a pagar</b>. Só fica registrada no sistema (aparece em Notas lançadas).</p>
+    <div class="row"><span class="sp"></span><button class="btn" id="ncOk">✔ Registrar</button></div></div>`;
+  $('[data-x]', m).onclick = m.__fechar;
+  $('#ncOk', m).onclick = async () => { $('#ncOk', m).disabled = true;
+    const agora = new Date().toISOString();
+    const { error } = await sb.from('notas_entrada').insert({ chave: N.chave, numero: N.numero, serie: N.serie, fornecedor: N.fornecedor, cnpj: N.cnpj, emissao: N.emissao, valor: N.valor, xml, status: 'conserto',
+      itens: N.itens.map(i => ({ xprod: i.xProd, codigo: i.cProd, qtd: i.qCom, recebido: i.qCom, nota_unit: i.vUn, descricao: i.xProd })), faturada_em: agora, concluida_em: agora, ciente_por: S.perfil?.nome || '' });
+    if (error) { $('#ncOk', m).disabled = false; return falhou(error); }
+    m.remove(); toast(`Nota ${N.numero} (conserto) registrada, sem estoque e sem conta ✔`); };
 }
 
 async function conferirNota(N, xml) {
