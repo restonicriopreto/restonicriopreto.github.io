@@ -45,8 +45,12 @@ async function telaHoje() {
   // ---------- Oportunidades ----------
   const orcs = ro.data || [];
   const itens = orcs.map(o => ({ o, p: proximoPasso(o) })).filter(x => x.p.tipo !== 'fechado');
-  const atras = itens.filter(x => x.p.quando < hoje && x.p.tipo !== 'adiou' && x.p.tipo !== 'reeng');
-  const deHoje = itens.filter(x => x.p.quando === hoje || ((x.p.tipo === 'adiou' || x.p.tipo === 'reeng') && x.p.quando <= hoje));
+  // Saudáveis = sequência de toques (2º ao 5º). Repescagem (linha separada) = Adiou, Concorrência e quem já teve os 5 toques.
+  const repesca = x => x.p.tipo === 'adiou' || x.p.tipo === 'reeng' || x.p.tipo === 'decidir';
+  const atras = itens.filter(x => !repesca(x) && x.p.quando < hoje);
+  const deHoje = itens.filter(x => !repesca(x) && x.p.quando === hoje);
+  const resp = itens.filter(x => repesca(x) && x.p.quando <= hoje).sort((a, b) => (a.p.quando || '').localeCompare(b.p.quando || ''));
+  const tgR = x => x.p.tipo === 'adiou' ? 'ADIOU' : x.p.tipo === 'reeng' ? 'CONCORRÊNCIA' : '5 TOQUES';
   const viram = orcs.filter(o => o.ultima_visualizacao && (Date.now() - new Date(o.ultima_visualizacao)) < 48 * 3600e3).sort((a, b) => b.ultima_visualizacao.localeCompare(a.ultima_visualizacao));
   const cOp = (x, tg, txt) => { let h = cartaoTarefa(x.o, x.p, tg, txt);
     if (x.p.tipo === 'decidir') h = h.replace('<a class="btn lnk peq"', `<button class="btn sec peq" data-adiar="${x.o.id}">📅 Adiar</button><button class="btn sec peq" data-encerrar="${x.o.id}">✖ Encerrar</button><a class="btn lnk peq"`);
@@ -56,6 +60,7 @@ async function telaHoje() {
   G.push({ k: 'op', t: '🎯 Oportunidades', subs: [
     { k: 'atras', t: 'Atrasadas', n: atras.length, verm: atras.length > 0, html: atras.map(x => cOp(x, 'atr', 'ATRASADO')).join('') },
     { k: 'hoje', t: 'Pra hoje', n: deHoje.length, html: deHoje.map(x => cOp(x, 'hj', 'HOJE')).join('') },
+    { k: 'resp', t: '🔁 Repescagem (adiou, concorrência, 5 toques)', n: 0, extra: resp.length, html: resp.map(x => cOp(x, 'pr', tgR(x))).join('') },
     ...(viram.length ? [{ k: 'viram', t: '👀 Abriram o orçamento (48h)', n: 0, extra: viram.length, html: viram.map(cVi).join('') }] : [])] });
 
   // ---------- Pedidos ----------
