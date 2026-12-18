@@ -1004,6 +1004,8 @@ async function salvarOrc(acao) {
 
 // ================= OPORTUNIDADES =================
 let F = { st: 'abertas', q: '' };
+// orçamentos feitos no sistema (a partir da virada) têm controle de envio; os importados das planilhas não
+const VIRADA = '2026-12-18';
 async function telaOportunidades() {
   moldura('oport', `<h1>Oportunidades</h1>
     <div class="filtros">
@@ -1026,7 +1028,7 @@ async function telaOportunidades() {
       ${lst.map(o => { const p = proximoPasso(o); const atras = p.quando && p.quando < hojeISO() && p.tipo !== 'fechado';
         return `<tr class="cl" data-id="${o.id}"><td><b>${o.numero}</b></td><td>${fmtDataCurta(o.data)}</td><td>${esc(o.cliente_nome)}<br><small class="muted">${esc(o.atendente_nome || '')}</small></td><td>${esc(o.cidade || '')}</td>
         <td class="small">${(o.orcamento_opcoes || []).map(x => esc(x.produto_nome)).join(', ')}</td><td><b>${brl(o.valor_favorita)}</b></td>
-        <td><span class="st ${stClasse(o.status)}">${esc(o.status)}</span></td>
+        <td><span class="st ${stClasse(o.status)}">${esc(o.status)}</span>${o.enviado_em ? `<br><small class="muted">📤 enviado ${new Date(o.enviado_em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</small>` : (o.data >= VIRADA ? '<br><small style="color:#d64545;font-weight:700">⚠ não enviado</small>' : '')}</td>
         <td class="small" style="${atras ? 'color:#d64545;font-weight:700' : ''}">${p.tipo === 'fechado' ? '—' : esc(p.txt) + (p.quando ? ' · ' + fmtDataCurta(p.quando) : '')}</td>
         <td class="small">${o.visualizacoes || ''}</td></tr>`; }).join('')}</table>`;
     $$('tr.cl').forEach(tr => tr.onclick = () => location.hash = '#orc/' + tr.dataset.id);
