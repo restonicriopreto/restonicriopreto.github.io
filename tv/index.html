@@ -10,39 +10,66 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;cursor:none;font-
 #tit{position:fixed;right:3vw;bottom:4vh;color:#DDE4E6;font-size:1.3vw;max-width:28vw;text-align:right;opacity:.85}
 #start{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#4E6282;color:#fff;font-size:3vw;flex-direction:column;cursor:default}
 #start b{font-size:1.4vw;font-weight:normal;margin-top:2vh;color:#DDE4E6}
+#menu{position:fixed;inset:0;background:rgba(20,28,40,.94);display:none;padding:4vh 4vw;box-sizing:border-box;overflow:hidden}
+#menu h1{margin:0 0 2.5vh;color:#DDE4E6;font-size:2vw;letter-spacing:.3em;font-weight:bold}
+#menu h1 small{font-size:1vw;letter-spacing:.05em;color:#89A2C4;font-weight:normal;margin-left:2vw}
+#grade{display:flex;gap:1.6vw;height:80vh}
+.col{flex:1;display:flex;flex-direction:column;gap:1vh;min-width:0}
+.col h2{margin:0 0 .6vh;color:#89A2C4;font-size:1.15vw;letter-spacing:.12em;text-transform:uppercase}
+.it{background:#2b3a52;color:#DDE4E6;border:.25vw solid transparent;border-radius:.6vw;padding:1.1vh .9vw;font-size:1.05vw;line-height:1.25}
+.it.f{background:#89A2C4;color:#102030;border-color:#fff;transform:scale(1.04)}
+.it.ag{box-shadow:inset .4vw 0 0 #89A2C4}
+#dica{position:fixed;left:50%;top:3vh;transform:translateX(-50%);background:rgba(0,0,0,.55);color:#DDE4E6;padding:.8vh 1.4vw;border-radius:2vw;font-size:1vw;opacity:0;transition:opacity .6s}
 </style></head><body>
 <canvas id="bg" width="48" height="27"></canvas>
 <video id="v" playsinline></video>
 <div id="marca">RESTONIC<small>RIO PRETO · ALÉM DO CONFORTO</small></div>
 <div id="tit"></div>
-<div id="start" onclick="go()">▶ Aperte OK no controle para começar<b>Restonic TV · teste 4</b></div>
+<div id="dica">OK abre o menu de vídeos</div>
+<div id="menu"><h1>ESCOLHA O VÍDEO<small>setas para andar · OK para passar · voltar para fechar</small></h1><div id="grade"></div></div>
+<div id="start" onclick="go()">▶ Aperte OK no controle para começar<b>Restonic TV · v5</b></div>
 <script>
 const B='https://mveavzfakdloidewlxox.supabase.co/storage/v1/object/public/fotos/videos/';
-const L=[
-['2026-05-15-abertura-descanso','Além do Conforto'],['2026-05-15-abertura-performance','Além do Conforto'],
-['2026-05-22-eps-polietileno','EPS e polietileno'],['2026-05-29-materiais-alternativos','Materiais alternativos'],
-['2026-06-03-latex-x-espuma','Látex x espuma'],['2026-06-12-latex-natural-x-sintetico','Látex natural x sintético'],
-['2026-06-15-restonic-orbhes-2011','Restonic e Orbhes desde 2011'],['2026-06-19-bandeirinha-tecnologia-real','Tecnologia de verdade'],
-['2026-06-26-firme-e-melhor','Colchão firme é melhor?'],['2026-07-03-centro-mais-firme','Centro mais firme'],
-['2026-07-10-duplo-molejo','Duplo molejo'],['2026-07-17-tecido-do-colchao','O tecido do colchão'],
-['2026-07-24-sistema-de-descanso','Sistema de descanso'],['2026-07-31-icore-ccore-tpe','iCore, cCore e TPE'],
-['2026-08-07-violet','Violet'],['2026-08-14-colchao-esquenta','Colchão que esquenta'],
-['2026-08-21-nivel-de-conforto','Nível de conforto'],['2026-08-28-autentico-americano','Autêntico americano'],
-['2026-09-04-ombros-e-quadris','Ombros e quadris'],['2026-09-11-como-e-feito-o-talalay','Como é feito o Talalay'],
-['2026-10-02-calor-cobre-nanocarbono','Calor, cobre e nanocarbono'],['2026-10-09-dunlop-talalay-pulse','Dunlop, Talalay e Pulse'],
-['2026-10-16-latex-natural-sintetico-tipo-latex','Látex natural, sintético e "tipo látex"'],['2026-10-23-firme-ou-macio-latex','Látex firme ou macio'],
-['2026-10-30-rolled-lado-x-centro','Rolled: lado x centro'],['2026-11-06-dois-molejos','Dois molejos'],['2026-11-20-firme-e-melhor-2','Colchão firme é melhor? (parte 2)']
+const G=[
+['Restonic',[['2026-05-15-abertura-descanso','Além do Conforto: descanso'],['2026-05-15-abertura-performance','Além do Conforto: performance'],['2026-06-15-restonic-orbhes-2011','Restonic e Orbhes desde 2011'],['2026-08-28-autentico-americano','Autêntico americano']]],
+['Látex',[['2026-06-03-latex-x-espuma','Látex x espuma'],['2026-06-12-latex-natural-x-sintetico','Látex natural x sintético'],['2026-09-11-como-e-feito-o-talalay','Como é feito o Talalay'],['2026-10-09-dunlop-talalay-pulse','Dunlop, Talalay e Pulse'],['2026-10-16-latex-natural-sintetico-tipo-latex','Natural, sintético e "tipo látex"'],['2026-10-23-firme-ou-macio-latex','Látex firme ou macio']]],
+['Molas e molejo',[['2026-07-10-duplo-molejo','Duplo molejo'],['2026-11-06-dois-molejos','Dois molejos'],['2026-07-31-icore-ccore-tpe','iCore, cCore e TPE'],['2026-07-03-centro-mais-firme','Centro mais firme'],['2026-10-30-rolled-lado-x-centro','Rolled: lado x centro'],['2026-09-04-ombros-e-quadris','Ombros e quadris']]],
+['Temperatura',[['2026-08-14-colchao-esquenta','Colchão que esquenta'],['2026-10-02-calor-cobre-nanocarbono','Calor, cobre e nanocarbono'],['2026-08-07-violet','Violet']]],
+['Firmeza e conforto',[['2026-06-26-firme-e-melhor','Colchão firme é melhor?'],['2026-11-20-firme-e-melhor-2','Firme é melhor? (parte 2)'],['2026-08-21-nivel-de-conforto','Nível de conforto'],['2026-07-24-sistema-de-descanso','Sistema de descanso']]],
+['Materiais',[['2026-05-22-eps-polietileno','EPS e polietileno'],['2026-05-29-materiais-alternativos','Materiais alternativos'],['2026-07-17-tecido-do-colchao','O tecido do colchão'],['2026-06-19-bandeirinha-tecnologia-real','Tecnologia de verdade']]]
 ];
-const v=document.getElementById('v'),bg=document.getElementById('bg'),tit=document.getElementById('tit');
-let i=0;
-function tocar(){const [f,t]=L[i];const u=B+f+'.mp4';v.src=u;tit.textContent=t;v.muted=false;v.volume=1;v.play().catch(()=>{v.muted=true;v.play().then(()=>setTimeout(()=>{v.muted=false;},300));});}
-function prox(){i=(i+1)%L.length;tocar();}
-let trocando=false;function avancar(){if(trocando)return;trocando=true;setTimeout(()=>trocando=false,1500);prox();}
-v.onended=avancar; v.onerror=()=>setTimeout(avancar,2000);
-setInterval(()=>{if(v.duration&&v.currentTime>=v.duration-0.4)avancar();},500);
-let ult=-1,parado=0;setInterval(()=>{if(document.getElementById('start').style.display==='none'){if(v.currentTime===ult){if(++parado>=8){parado=0;avancar();}}else{parado=0;ult=v.currentTime;}}},1000);
-let ini=0;document.addEventListener('click',e=>{if(document.getElementById('start').style.display!=='none'||Date.now()-ini<1500)return;avancar();});
+const L=[];G.forEach((g,c)=>g[1].forEach((x,r)=>L.push({f:x[0],t:x[1],c,r})));
+const $=id=>document.getElementById(id);
+const v=$('v'),bg=$('bg'),tit=$('tit'),menu=$('menu'),grade=$('grade');
+let i=0,rodando=false,blobAtual=null;
+const temCache='caches' in window;
+async function fonte(f){const u=B+f+'.mp4';if(!temCache)return u;try{const c=await caches.open('tv-videos');let r=await c.match(u);if(!r){r=await fetch(u);if(!r.ok)return u;await c.put(u,r.clone());}const b=await r.blob();return URL.createObjectURL(b);}catch(e){return u;}}
+async function preCarregar(){if(!temCache)return;try{const c=await caches.open('tv-videos');for(const x of L){const u=B+x.f+'.mp4';if(!(await c.match(u))){try{const r=await fetch(u);if(r.ok)await c.put(u,r);}catch(e){}}}}catch(e){}}
+async function tocar(){const x=L[i];tit.textContent=x.t;const s=await fonte(x.f);if(blobAtual)URL.revokeObjectURL(blobAtual);blobAtual=s.startsWith('blob:')?s:null;v.src=s;v.muted=false;v.volume=1;v.play().catch(()=>{v.muted=true;v.play().then(()=>setTimeout(()=>{v.muted=false;},300));});}
+let trocando=false;function irPara(n){if(trocando)return;trocando=true;setTimeout(()=>trocando=false,1500);i=(n+L.length)%L.length;tocar();}
+function avancar(){irPara(i+1);}
+v.onended=avancar;v.onerror=()=>setTimeout(avancar,2000);
+setInterval(()=>{if(rodando&&!menuAberto&&v.duration&&v.currentTime>=v.duration-0.4)avancar();},500);
+let ult=-1,parado=0;setInterval(()=>{if(!rodando||menuAberto)return;if(v.currentTime===ult){if(++parado>=10){parado=0;avancar();}}else{parado=0;ult=v.currentTime;}},1000);
 const cx=bg.getContext('2d');setInterval(()=>{const w=v.videoWidth,h=v.videoHeight;if(!w||v.readyState<2)return;const ch=w*27/48;try{cx.drawImage(v,0,Math.max(0,(h-ch)/2),w,Math.min(h,ch),0,0,48,27);}catch(e){}},120);
-function go(){ini=Date.now();document.getElementById('start').style.display='none';const d=document.documentElement;(d.requestFullscreen||d.webkitRequestFullscreen||function(){}).call(d);tocar();}
-document.addEventListener('keydown',e=>{if(document.getElementById('start').style.display!=='none'){go();return;}if(e.keyCode==39||e.keyCode==13||e.keyCode==427){e.preventDefault();avancar();}if(e.keyCode==37||e.keyCode==428){e.preventDefault();i=(i-2+L.length)%L.length;avancar();}});
+// menu
+G.forEach((g,c)=>{const col=document.createElement('div');col.className='col';col.innerHTML='<h2>'+g[0]+'</h2>';g[1].forEach((x,r)=>{const d=document.createElement('div');d.className='it';d.id='it'+c+'_'+r;d.textContent=x[1];d.onclick=ev=>{ev.stopPropagation();fc=c;fr=r;escolher();};col.appendChild(d);});grade.appendChild(col);});
+let menuAberto=false,fc=0,fr=0;
+function marcar(){document.querySelectorAll('.it.f').forEach(e=>e.classList.remove('f'));const e=$('it'+fc+'_'+fr);if(e)e.classList.add('f');}
+function abrirMenu(){menuAberto=true;const x=L[i];fc=x.c;fr=x.r;document.querySelectorAll('.it.ag').forEach(e=>e.classList.remove('ag'));const a=$('it'+x.c+'_'+x.r);if(a)a.classList.add('ag');marcar();menu.style.display='block';}
+function fecharMenu(){menuAberto=false;menu.style.display='none';}
+function escolher(){const n=L.findIndex(x=>x.c===fc&&x.r===fr);fecharMenu();trocando=false;irPara(n);}
+function mover(dc,dr){if(dc){fc=(fc+dc+G.length)%G.length;fr=Math.min(fr,G[fc][1].length-1);}if(dr){fr=Math.max(0,Math.min(G[fc][1].length-1,fr+dr));}marcar();}
+function dica(){const d=$('dica');d.style.opacity=1;clearTimeout(dica.t);dica.t=setTimeout(()=>d.style.opacity=0,4000);}
+let ini=0;
+function go(){if(rodando)return;rodando=true;ini=Date.now();$('start').style.display='none';const d=document.documentElement;try{(d.requestFullscreen||d.webkitRequestFullscreen||function(){}).call(d);}catch(e){}tocar();dica();setTimeout(preCarregar,5000);}
+document.addEventListener('keydown',e=>{const k=e.keyCode;
+if(!rodando){go();e.preventDefault();return;}
+if(menuAberto){e.preventDefault();if(k==37)mover(-1,0);else if(k==39)mover(1,0);else if(k==38)mover(0,-1);else if(k==40)mover(0,1);else if(k==13||k==23)escolher();else if(k==4||k==8||k==27||k==10009)fecharMenu();return;}
+if(k==13||k==23||k==82||k==38||k==40){e.preventDefault();abrirMenu();return;}
+if(k==39||k==427||k==228||k==90){e.preventDefault();avancar();return;}
+if(k==37||k==428||k==227||k==89){e.preventDefault();irPara(i-1);return;}
+},true);
+document.addEventListener('click',e=>{if(!rodando||Date.now()-ini<1500||menuAberto)return;abrirMenu();});
+if(window.fully||/Fully/i.test(navigator.userAgent))setTimeout(go,800);
 </script></body></html>
