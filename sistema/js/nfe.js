@@ -19,7 +19,7 @@ function montarNFe(v, its, o) {
     return { numero_item: k + 1, codigo_produto: String(i.produto_id || i.id), descricao: `${semInterno(p.nome_lista || i.descricao || '')} ${medidaTxt(i.medida) || ''}`.trim().toUpperCase().slice(0, 120),
       cfop, unidade_comercial: p.unidade || 'UN', quantidade_comercial: Number(i.qtd), valor_unitario_comercial: Math.round(bruto / Number(i.qtd) * 10000) / 10000, valor_bruto: bruto,
       unidade_tributavel: p.unidade || 'UN', quantidade_tributavel: Number(i.qtd), valor_unitario_tributavel: Math.round(bruto / Number(i.qtd) * 10000) / 10000,
-      codigo_ncm: ncm, ...(cest ? { cest } : {}), icms_origem: Number(p.origem || 0), icms_situacao_tributaria: st ? '500' : '102', pis_situacao_tributaria: '99', cofins_situacao_tributaria: '99' };
+      codigo_ncm: ncm, ...(cest ? { cest } : {}), icms_origem: Number(p.origem || 0), icms_situacao_tributaria: st ? '500' : '102', pis_situacao_tributaria: '49', cofins_situacao_tributaria: '49' }; // PIS/COFINS 49 (Valdinei, 18/12)
   });
   const pags = v.forma === 'varios' ? (v.pagamentos || []).map(p => ({ f: p.forma, val: Number(p.valor), deb: p.forma === 'debito' || /débito/i.test(p.bandeira || '') }))
     : [...(Number(v.entrada) ? [{ f: v.entrada_forma === 'dinheiro' ? 'dinheiro' : 'pix', val: Number(v.entrada) }] : []), { f: v.forma, val: alvo - Number(v.entrada || 0), deb: /débito/i.test(v.bandeira || '') }];
