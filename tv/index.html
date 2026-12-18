@@ -84,6 +84,6 @@ if(k==39||k==427||k==228||k==90){e.preventDefault();avancar();return;}
 if(k==37||k==428||k==227||k==89){e.preventDefault();irPara(i-1);return;}
 },true);
 document.addEventListener('click',e=>{if(!rodando||Date.now()-ini<1500||menuAberto)return;abrirMenu();});
-const VER='v9';setInterval(async()=>{try{const t=await (await fetch(location.pathname+'?chk='+Date.now(),{cache:'no-store'})).text();if(t.indexOf("const VER='"+VER+"'")<0&&t.indexOf('const VER=')>0)location.reload();}catch(e){}},300000);
+const VER='v9';setInterval(async()=>{try{const t=await (await fetch(location.pathname+'?chk='+Date.now(),{cache:'no-store'})).text();if(t.indexOf("const VER='"+VER+"'")<0&&t.indexOf('const VER=')>0)location.replace(location.pathname+'?r='+Date.now());}catch(e){}},300000);
 if(window.fully||/Fully/i.test(navigator.userAgent))setTimeout(go,800);
 </script></body></html>
