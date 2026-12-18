@@ -23,7 +23,9 @@ body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;back
 .ic{background:#fff;border-radius:14px;overflow:hidden;box-shadow:0 1px 4px #0000001a}
 .fotos{position:relative;display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
 .fotos::-webkit-scrollbar{display:none}
-.fotos img{width:100%;flex-shrink:0;height:250px;object-fit:cover;object-position:center 80%;scroll-snap-align:start}
+.fotos .fi{width:100%;flex-shrink:0;position:relative;scroll-snap-align:start}
+.fotos img{width:100%;height:250px;object-fit:cover;object-position:center 80%;display:block}
+.flab{position:absolute;left:10px;bottom:10px;background:#16295ae0;color:#fff;font-size:12.5px;font-weight:700;padding:5px 10px;border-radius:6px}
 .semfoto{height:150px;background:linear-gradient(160deg,#f5efe5,#e6dccb);display:flex;align-items:flex-end;justify-content:center}
 .matt{width:200px;height:52px;border-radius:14px;background:linear-gradient(#fbf8f2 60%,#d8ccb6 60%);box-shadow:0 6px 12px #0002;margin-bottom:22px}
 .olab{position:absolute;top:10px;left:10px;background:#16295a;color:#fff;font-size:11px;font-weight:800;padding:4px 9px;border-radius:6px;letter-spacing:.5px;z-index:2}
@@ -67,7 +69,7 @@ body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;back
   body{background:#fff;font-size:12px}
   .hd{background:#fff;color:#16295a;border-bottom:2px solid #16295a}
   .ic{box-shadow:none;border:1px solid #ddd;break-inside:avoid}
-  .fotos{overflow:visible}.fotos img{height:180px;width:48%;}
+  .fotos{overflow:visible}.fotos .fi{width:48%}.fotos img{height:180px}
   .desc.curta{max-height:none}.desc.curta:after,.mais,.bw,.dots{display:none}
   .wrap{max-width:none}
 }
@@ -87,18 +89,22 @@ body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;back
 
   const nOp = o.opcoes.length;
   const cartao = (op, i) => {
-    const fotos = [...(op.fotos || [])];
-    (op.linhas || []).forEach(l => { (l.fotos_base || []).slice(0, 1).forEach(f => fotos.push(f)); (l.extras || []).forEach(x => (x.fotos || []).slice(0, 1).forEach(f => fotos.push(f))); });
+    // nome das peças sempre no mesmo padrão: "box tradicional" (minúsculo, menos siglas e números)
+    const peca = s => String(s || '').split(' ').map(w => /\d/.test(w) || (w.length > 1 && w === w.toUpperCase()) ? w : w.toLowerCase()).join(' ');
+    const Peca = s => { const t = peca(s); return t.charAt(0).toUpperCase() + t.slice(1); };
+    // cada foto leva uma etiqueta dizendo o que é (colchão x box x extra)
+    const labP = op.tipo === 'colchao' ? 'Colchão ' + op.produto : op.produto;
+    const fotos = (op.fotos || []).map(f => ({ f, t: labP }));
+    (op.linhas || []).forEach(l => { (l.fotos_base || []).slice(0, 1).forEach(f => fotos.push({ f, t: Peca(l.base) })); (l.extras || []).forEach(x => (x.fotos || []).slice(0, 1).forEach(f => fotos.push({ f, t: Peca(x.nome) }))); });
     const specs = [op.conforto, op.suporte_peso && ('Suporte ' + op.suporte_peso), op.altura].filter(Boolean);
     const precos = (op.linhas || []).map(l => {
       const c = calcLinha(op, { ...l, base_nome: l.base }, o.arquiteto);
-      const minus = s => s.charAt(0).toLowerCase() + s.slice(1);
       const pecas = [l.base, ...(l.extras || []).map(x => x.nome)].filter(Boolean);
-      const rot0 = pecas.length ? 'com ' + pecas.map(minus).join(' + ') : (op.linhas.length > 1 && op.tipo === 'colchao' ? 'só o colchão' : '');
+      const rot0 = pecas.length ? 'com ' + pecas.map(peca).join(' + ') : (op.linhas.length > 1 && op.tipo === 'colchao' ? 'só o colchão' : '');
       // mais de uma base no mesmo colchão: é uma opção OU outra
       const rot = op.linhas.length > 1 ? `Opção ${String.fromCharCode(65 + op.linhas.indexOf(l))} · ${rot0}` : (rot0 ? rot0.charAt(0).toUpperCase() + rot0.slice(1) : '');
       const fp = formaPrincipal(o.faixas), pp = c.pecas(fp.f);
-      const sep = [`${op.tipo === 'colchao' ? 'Colchão' : op.produto} ${brl(pp.colchao)}`, l.base ? `${l.base} ${brl(pp.base)}` : '', ...pp.extras.map(e => `${e.nome} ${brl(e.valor)}`)].filter(Boolean).join(' + ') + ' ' + rotForma(fp);
+      const sep = [`${op.tipo === 'colchao' ? 'Colchão' : op.produto} ${brl(pp.colchao)}`, l.base ? `${peca(l.base)} ${brl(pp.base)}` : '', ...pp.extras.map(e => `${peca(e.nome)} ${brl(e.valor)}`)].filter(Boolean).join(' + ') + ' ' + rotForma(fp);
       return `<div class="pr">${rot ? `<div class="lb">${esc(rot)}</div>` : ''}
         ${pecas.length && l.separado ? `<div class="sep">${esc(sep)}</div>` : ''}
         ${c.de ? `<s>De ${brl(c.de)}</s>` : ''}
@@ -113,7 +119,7 @@ body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;back
     }).join('<div class="oub"><span>ou</span></div>');
     return `<div class="ic">
       <div class="fotos" data-f="${i}">${nOp > 1 ? `<span class="olab">PRODUTO ${i + 1}</span>` : ''}
-        ${fotos.length ? fotos.map(f => `<img src="${esc(f)}" alt="">`).join('') : '<div class="semfoto" style="width:100%"><div class="matt"></div></div>'}</div>
+        ${fotos.length ? fotos.map(x => `<div class="fi"><img src="${esc(x.f)}" alt="${esc(x.t)}"><span class="flab">${esc(x.t)}</span></div>`).join('') : '<div class="semfoto" style="width:100%"><div class="matt"></div></div>'}</div>
       ${fotos.length > 1 ? `<div class="dots" data-d="${i}">${fotos.map((_, k) => `<i class="${k ? '' : 'on'}"></i>`).join('')}</div>` : ''}
       <div class="ib"><h2>${esc(op.produto)}</h2><div class="m">${op.qtd > 1 ? op.qtd + ' unidades · ' : ''}${esc(medidaTxt(op.medida))}</div>
         ${specs.length ? `<div class="specs">${specs.map(s => `<span>${esc(s)}</span>`).join('')}</div>` : ''}
