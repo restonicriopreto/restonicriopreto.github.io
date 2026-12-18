@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>Restonic TV</title>
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden;cursor:none;font-family:Arial,Helvetica,sans-serif}
+#bg{position:fixed;inset:-5%;width:110%;height:110%;object-fit:cover;filter:blur(40px) brightness(.45);}
+#v{position:fixed;top:0;bottom:0;left:50%;transform:translateX(-50%);height:100%;max-width:100%;object-fit:contain}
+#marca{position:fixed;left:3vw;bottom:4vh;color:#DDE4E6;font-size:2.2vw;letter-spacing:.35em;font-weight:bold;opacity:.85}
+#marca small{display:block;font-size:.9vw;letter-spacing:.2em;font-weight:normal;color:#89A2C4;margin-top:.6vh}
+#tit{position:fixed;right:3vw;bottom:4vh;color:#DDE4E6;font-size:1.3vw;max-width:28vw;text-align:right;opacity:.85}
+#start{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#4E6282;color:#fff;font-size:3vw;flex-direction:column;cursor:default}
+#start b{font-size:1.4vw;font-weight:normal;margin-top:2vh;color:#DDE4E6}
+</style></head><body>
+<video id="bg" muted playsinline></video>
+<video id="v" playsinline></video>
+<div id="marca">RESTONIC<small>RIO PRETO · ALÉM DO CONFORTO</small></div>
+<div id="tit"></div>
+<div id="start" onclick="go()">▶ Aperte OK no controle para começar<b>Restonic TV · teste</b></div>
+<script>
+const B='https://mveavzfakdloidewlxox.supabase.co/storage/v1/object/public/fotos/videos/';
+const L=[
+['2026-05-15-abertura-descanso','Além do Conforto'],['2026-05-15-abertura-performance','Além do Conforto'],
+['2026-05-22-eps-polietileno','EPS e polietileno'],['2026-05-29-materiais-alternativos','Materiais alternativos'],
+['2026-06-03-latex-x-espuma','Látex x espuma'],['2026-06-12-latex-natural-x-sintetico','Látex natural x sintético'],
+['2026-06-15-restonic-orbhes-2011','Restonic e Orbhes desde 2011'],['2026-06-19-bandeirinha-tecnologia-real','Tecnologia de verdade'],
+['2026-06-26-firme-e-melhor','Colchão firme é melhor?'],['2026-07-03-centro-mais-firme','Centro mais firme'],
+['2026-07-10-duplo-molejo','Duplo molejo'],['2026-07-17-tecido-do-colchao','O tecido do colchão'],
+['2026-07-24-sistema-de-descanso','Sistema de descanso'],['2026-07-31-icore-ccore-tpe','iCore, cCore e TPE'],
+['2026-08-07-violet','Violet'],['2026-08-14-colchao-esquenta','Colchão que esquenta'],
+['2026-08-21-nivel-de-conforto','Nível de conforto'],['2026-08-28-autentico-americano','Autêntico americano'],
+['2026-09-04-ombros-e-quadris','Ombros e quadris'],['2026-09-11-como-e-feito-o-talalay','Como é feito o Talalay'],
+['2026-10-02-calor-cobre-nanocarbono','Calor, cobre e nanocarbono'],['2026-10-09-dunlop-talalay-pulse','Dunlop, Talalay e Pulse'],
+['2026-10-16-latex-natural-sintetico-tipo-latex','Látex natural, sintético e "tipo látex"'],['2026-10-23-firme-ou-macio-latex','Látex firme ou macio'],
+['2026-10-30-rolled-lado-x-centro','Rolled: lado x centro'],['2026-11-06-dois-molejos','Dois molejos'],['2026-11-20-firme-e-melhor-2','Colchão firme é melhor? (parte 2)']
+];
+const v=document.getElementById('v'),bg=document.getElementById('bg'),tit=document.getElementById('tit');
+let i=0;
+function tocar(){const [f,t]=L[i];const u=B+f+'.mp4';v.src=u;bg.src=u;tit.textContent=t;v.play().catch(()=>{v.muted=true;v.play();});bg.play().catch(()=>{});}
+function prox(){i=(i+1)%L.length;tocar();}
+v.onended=prox; v.onerror=()=>setTimeout(prox,2000);
+v.ontimeupdate=()=>{if(Math.abs(bg.currentTime-v.currentTime)>.5)bg.currentTime=v.currentTime;};
+function go(){document.getElementById('start').style.display='none';const d=document.documentElement;(d.requestFullscreen||d.webkitRequestFullscreen||function(){}).call(d);tocar();}
+document.addEventListener('keydown',e=>{if(document.getElementById('start').style.display!=='none'){go();return;}if(e.keyCode==39)prox();if(e.keyCode==37){i=(i-2+L.length)%L.length;prox();}});
+</script></body></html>
