@@ -23,19 +23,22 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;cursor:none;font-
 body{background:radial-gradient(circle at 25% 35%,#4E6282 0%,#24324b 45%,#0e1520 100%)}
 #bg{display:none}
 #marca{left:auto;right:3vw;bottom:auto;top:50%;transform:translateY(-50%);width:28vw;text-align:center;font-size:3vw;opacity:1}
-#marca small{font-size:1.1vw;margin-top:1.2vh}
-#marca em{display:block;font-style:normal;font-weight:normal;letter-spacing:.05em;font-size:1.15vw;color:#DDE4E6;margin-top:4vh;opacity:.8}
+#marca img{width:22vw;display:block;margin:0 auto}
+#marca small{font-size:1.2vw;letter-spacing:.6em;margin-top:2vh;color:#DDE4E6}
+#marca i{display:block;width:4vw;height:2px;background:#89A2C4;margin:4vh auto}
+#marca em{display:block;font-style:normal;font-weight:normal;letter-spacing:.08em;font-size:1.3vw;color:#DDE4E6}
 #tit{right:auto;left:3vw;bottom:auto;top:50%;transform:translateY(-50%);width:28vw;max-width:28vw;text-align:left;font-size:2.6vw;font-weight:bold;color:#fff;opacity:1;line-height:1.2}
+#tit:after{content:'';display:block;width:4vw;height:2px;background:#89A2C4;margin-top:3vh}
 #tit small{display:block;font-size:1.1vw;letter-spacing:.25em;text-transform:uppercase;color:#89A2C4;font-weight:normal;margin-bottom:2vh}
 body.horiz #tit,body.horiz #marca{display:none}
 </style></head><body>
 <canvas id="bg" width="24" height="14"></canvas>
 <video id="v" playsinline></video>
-<div id="marca">RESTONIC<small>RIO PRETO</small><em>Showroom · (17) 3222-7270</em></div>
+<div id="marca"><img src="/sistema/img/logo-branco.png" alt="Restonic"><small>RIO PRETO</small><i></i><em><svg viewBox="0 0 24 24" width="1em" height="1em" style="vertical-align:-.15em;margin-right:.5em" fill="none" stroke="#89A2C4" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="#89A2C4" stroke="none"/></svg>@restonic.riopreto</em></div>
 <div id="tit"></div>
 <div id="dica">OK abre o menu de vídeos</div>
 <div id="menu"><h1>ESCOLHA O VÍDEO<small>setas para andar · OK para passar · voltar para fechar</small></h1><div id="grade"></div></div>
-<div id="start" onclick="go()">▶ Aperte OK no controle para começar<b>Restonic TV · v7</b></div>
+<div id="start" onclick="go()">▶ Aperte OK no controle para começar<b>Restonic TV · v8</b></div>
 <script>
 const B='https://mveavzfakdloidewlxox.supabase.co/storage/v1/object/public/fotos/videos/';
 const G=[
@@ -80,5 +83,6 @@ if(k==39||k==427||k==228||k==90){e.preventDefault();avancar();return;}
 if(k==37||k==428||k==227||k==89){e.preventDefault();irPara(i-1);return;}
 },true);
 document.addEventListener('click',e=>{if(!rodando||Date.now()-ini<1500||menuAberto)return;abrirMenu();});
+const VER='v8';setInterval(async()=>{try{const t=await (await fetch(location.pathname+'?chk='+Date.now(),{cache:'no-store'})).text();if(t.indexOf("const VER='"+VER+"'")<0&&t.indexOf('const VER=')>0)location.reload();}catch(e){}},300000);
 if(window.fully||/Fully/i.test(navigator.userAgent))setTimeout(go,800);
 </script></body></html>
