@@ -391,6 +391,7 @@ async function telaVenda(id) {
      <p style="margin-top:8px">${v.entregue_em ? `<span class="vtag v">Entregue em ${fmtData(v.entregue_em)}</span>` : its.some(i => i.entregue_em) ? `<span class="vtag c">Entregue parcial (${its.filter(i => i.entregue_em && !i.devolvido_em).length} de ${its.filter(i => !i.devolvido_em).length} itens)</span>` : '<span class="small muted">Marque a entrega item por item, na lista de itens.</span>'}</p>
      ${v.obs ? `<p class="small" style="margin-top:8px">${esc(v.obs)}</p>` : ''}
     </div>
+    ${v.arquiteto_id ? `<div class="card"><h3>⭐ Estrelas</h3>${v.estrelas?.vendaId ? `<p class="small"><span class="vtag v">Lançado ${fmtDataCurta(v.estrelas.em)}</span> ${brl2(v.estrelas.valor)}${v.estrelas.fator > 1 ? ' · <b>pontos em dobro</b>' : ''}${v.estrelas.por ? ' · ' + esc(v.estrelas.por) : ''}<br>${esc({ NAO_CALCULADA: 'Acabou de entrar', AGUARDANDO_COBERTURA: '⏳ Aguardando saldo na carteira', CREDITADA: '✅ Pontos creditados', ESTORNADA: '❌ Estornada' }[v.estrelas.status] || v.estrelas.status || '')}</p><button class="btn lnk peq" id="vdEstAt">🔄 Atualizar situação</button>` : '<button class="btn sec peq" id="vdEst">⭐ Lançar no Estrelas</button>'}</div>` : ''}
     <div class="card"><h3>Documentos</h3>
      <div class="docs"><button class="btn sec peq" id="vdPed">🧾 Pedido</button>${v.nota_modo === 'sem' && !v.nf_numero ? `<span class="vtag c" title="Escolhido depois da entrega: só documento">📄 Sem nota <button class="x" id="vdSemOff" title="Desfazer">×</button></span>` : `<button class="btn sec peq" id="vdNf">📄 ${v.nf_numero ? 'NF ' + esc(v.nf_numero) : 'Nota fiscal'}</button>`}</div>
      ${its.filter(i => i.tipo === 'colchao' && !i.devolvido_em).map(i => { const r = dadosRestonic(v, i);
@@ -403,6 +404,11 @@ async function telaVenda(id) {
     ${v.parabens_em ? '<button class="btn sec" id="vdWa" style="width:100%">💬 WhatsApp do cliente</button>' : '<button class="btn wa" id="vdPar" style="width:100%">🎁 Parabéns + pedido (WhatsApp)</button><p class="small muted" style="margin-top:4px">Baixa o PDF do pedido e abre o WhatsApp com a mensagem de parabéns: é só anexar o PDF e enviar.</p>'}
     <button class="btn lnk" id="vdDesf" style="width:100%;margin-top:8px;color:#c0392b">↩️ Desfazer ou devolver</button>
    </div></div>`);
+  const eb = $('#vdEst'); if (eb) eb.onclick = () => lancarEstrelas(v);
+  const ea = $('#vdEstAt'); if (ea) ea.onclick = async () => { ea.disabled = true;
+    try { const r = await estrelasApi('GET', '/vendas/' + encodeURIComponent(v.estrelas.referencia)); if (r.status !== 200) throw new Error(estrelasErro(r));
+      const { error } = await sb.from('vendas').update({ estrelas: { ...v.estrelas, status: r.dados.statusPontuacao } }).eq('id', v.id); if (error) throw error; toast('Situação atualizada ✔'); telaVenda(v.id); }
+    catch (e) { ea.disabled = false; falhou(e); } };
   const salvar = async (campos, msg) => { const { error } = await sb.from('vendas').update({ ...campos, atualizado_em: new Date().toISOString() }).eq('id', v.id); if (error) return falhou(error); toast(msg || 'Salvo ✔'); telaVenda(v.id); };
   $('#vdPrev').onchange = e => salvar({ entrega_prevista: e.target.value || null });
   const nomeIt = id => { const i = its.find(x => x.id === Number(id)); return i ? `${i.descricao} ${medidaTxt(i.medida) || ''}` : ''; };
@@ -685,4 +691,44 @@ function registrarColchao(v, i) {
     <p class="small muted" style="margin-top:14px">Só na primeira vez, em cada computador: arraste este botão para a barra de favoritos → <a class="btn sec peq" href="${esc(FAV_RESTONIC)}" onclick="event.preventDefault();toast('Arraste para a barra de favoritos (não clique aqui)')">⭐ Preencher Restonic</a></p></div>`;
   $('[data-x]', m).onclick = m.__fechar;
   $('#rgOk', m).onclick = async () => { const { error } = await sb.from('venda_itens').update({ registro_em: new Date().toISOString() }).eq('id', i.id); if (error) return falhou(error); m.remove(); toast('Registro anotado ✔'); anexarComprovante(v, i); };
+}
+
+
+// ---------- Estrelas Archi (pontos dos arquitetos): lançamento manual, conferido pelo Vitor ----------
+const estrelasApi = async (metodo, caminho, corpo) => { const r = await sb.functions.invoke('estrelas', { body: { metodo, caminho, corpo } }); if (r.error) throw r.error; if (r.data?.erro) throw new Error(r.data.erro); return r.data; };
+const estrelasErro = r => { const d = r.dados || {}; return `Estrelas respondeu ${r.status}: ${d.message || d.erro || d.error || JSON.stringify(d)}`; };
+async function lancarEstrelas(v) {
+  const { data: a } = await sb.from('arquitetos').select('*').eq('id', v.arquiteto_id).single();
+  const m = document.createElement('div'); m.className = 'modal'; document.body.appendChild(m);
+  m.innerHTML = `<div class="painel" style="max-width:520px;width:100%"><div class="row"><h1 style="margin:0">⭐ Lançar no Estrelas</h1><span class="sp"></span><button class="x" data-x>×</button></div>
+    <p class="small muted">Venda nº ${v.numero} · confira antes de enviar.</p>
+    <label class="l">Valor que vai para o Estrelas (R$)</label><input class="in" id="esVal" inputmode="decimal" value="${String(Number(v.valor_liquido || v.valor_total).toFixed(2)).replace('.', ',')}">
+    <p class="small muted">Total ${brl2(v.valor_total)} · líquido ${brl2(v.valor_liquido)}</p>
+    <label class="l">Data da venda</label><input type="date" class="in" id="esData" value="${v.data}">
+    <label class="l">Cliente</label><div class="row" style="gap:6px"><input class="in" id="esCliNome" value="${esc(v.cliente_nome || '')}"><input class="in" id="esCliDoc" placeholder="CPF/CNPJ" value="${esc(v.cpf || '')}" style="max-width:170px"></div>
+    <label class="l">Arquiteto</label><div class="row" style="gap:6px"><input class="in" id="esArqNome" value="${esc(a?.nome || '')}"><input class="in" id="esArqDoc" placeholder="CPF" value="${esc(a?.cpf ? fmtCpf(a.cpf) : '')}" style="max-width:170px"></div>
+    <p class="small muted">O Estrelas só aceita com o CPF do arquiteto (copie do site deles na primeira vez; fica guardado no cadastro).</p>
+    <label class="tog" style="margin-top:8px"><input type="checkbox" id="esDobro"> Pontos em dobro (promoção da loja)</label>
+    <div class="row" style="margin-top:12px;gap:8px"><span class="sp"></span><button class="btn sec" id="esSim">Testar</button><button class="btn" id="esEnv">⭐ Enviar</button></div>
+    <p class="small" id="esMsg" style="margin-top:8px"></p></div>`;
+  $('[data-x]', m).onclick = () => m.remove();
+  const corpo = simular => { const val = Number(String($('#esVal', m).value).replace(/\./g, '').replace(',', '.'));
+    if (!(val > 0)) throw new Error('Valor inválido'); const cd = soDigitos($('#esCliDoc', m).value), ad = soDigitos($('#esArqDoc', m).value);
+    if (!docValido(cd)) throw new Error('CPF/CNPJ do cliente inválido'); if (!cpfValido(ad)) throw new Error('CPF do arquiteto inválido');
+    return { referencia: String(v.numero), dataVenda: $('#esData', m).value, valorCentavos: Math.round(val * 100), descricao: `Pedido ${v.numero}`,
+      cliente: { doc: cd, nome: $('#esCliNome', m).value.trim(), ...(v.email ? { email: v.email } : {}), ...(v.telefone ? { telefone: soDigitos(v.telefone) } : {}) },
+      arquiteto: { doc: ad, nome: $('#esArqNome', m).value.trim() }, fatorPontuacao: $('#esDobro', m).checked ? 2 : 1, ...(simular ? { simular: true } : {}) }; };
+  const msg = (t, ok) => { const e = $('#esMsg', m); e.textContent = t; e.style.color = ok ? 'var(--verde)' : '#c0392b'; };
+  $('#esSim', m).onclick = async () => { try { const r = await estrelasApi('POST', '/vendas', corpo(true));
+      if (r.status !== 201 || !r.dados?.valido) return msg(estrelasErro(r)); msg(`Tudo certo para enviar ✔${r.dados.jaRegistrada ? ' (esta venda já está no Estrelas)' : ''}${r.dados.arquiteto === 'seria-cadastrado' ? ' · o arquiteto ainda não tem cadastro: o Estrelas cria e os pontos ficam com ele' : ''}`, true); }
+    catch (e) { msg(String(e.message || e)); } };
+  $('#esEnv', m).onclick = async () => { let c; try { c = corpo(false); } catch (e) { return msg(String(e.message || e)); }
+    if (!confirm(`Lançar no Estrelas: ${brl2(c.valorCentavos / 100)}${c.fatorPontuacao > 1 ? ' com pontos em DOBRO' : ''}?`)) return;
+    $('#esEnv', m).disabled = true;
+    try { const r = await estrelasApi('POST', '/vendas', c); if (r.status !== 201) throw new Error(estrelasErro(r));
+      if (a && soDigitos(a.cpf) !== c.arquiteto.doc) await sb.from('arquitetos').update({ cpf: c.arquiteto.doc }).eq('id', a.id);
+      const est = { vendaId: r.dados.vendaId, referencia: c.referencia, valor: c.valorCentavos / 100, fator: c.fatorPontuacao, status: r.dados.statusPontuacao, em: new Date().toISOString(), por: S.perfil?.nome || '' };
+      const { error } = await sb.from('vendas').update({ estrelas: est }).eq('id', v.id); if (error) throw error;
+      m.remove(); toast(r.dados.jaRegistrada ? 'Esta venda já estava no Estrelas ✔' : 'Lançado no Estrelas ✔'); telaVenda(v.id); }
+    catch (e) { $('#esEnv', m).disabled = false; msg(String(e.message || e)); } };
 }
