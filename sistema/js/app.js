@@ -510,59 +510,111 @@ async function lerFicha(file) {
     aplicarFicha(r.data);
   } catch (e) { falhou(e); } finally { m.remove(); }
 }
+// a ficha vem transcrita (texto e números); aqui o sistema acha os produtos pelo nome e, principalmente, pelos PREÇOS escritos
+const MED_CM = { 78: 'Solteiro', 80: 'Solteiro', 88: 'Solteiro', 96: 'Solt. Americano', 97: 'Solt. Americano', 128: 'Viúva', 138: 'Casal', 158: 'Queen', 193: 'King' };
+function medDaFicha(t) {
+  let n = parseInt(String(t || '').replace(/\D/g, '')); if (!n) return null; if (n < 10) return null;
+  let best = null, d = 99; for (const k in MED_CM) { const dd = Math.abs(k - n); if (dd < d) { d = dd; best = MED_CM[k]; } } return d <= 6 ? best : null;
+}
+const nrmF = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+function notaNome(txt, p) {
+  const tk = nrmF(txt).split(/[^a-z0-9]+/).filter(t => t.length >= 3);
+  if (!tk.length) return 0;
+  const pt = nrmF(p.nome + ' ' + (p.nome_lista || '') + ' ' + (p.grupo || '')).split(/[^a-z0-9]+/).filter(t => t.length >= 2);
+  return tk.filter(t => pt.some(q => q.startsWith(t) || (q.length >= 3 && t.startsWith(q)))).length / tk.length;
+}
+// todos os preços (18x e "de") do produto numa medida, por tecido
+function precosNa(p, m) {
+  const out = []; if (!p) return out;
+  if (p.tecs.length) p.tecs.forEach(t => { const r = p.precosT[t] && p.precosT[t][m]; if (r) out.push({ t, v: Number(r.preco_18x), de: r.preco_de ? Number(r.preco_de) : null }); });
+  else { const r = p.precos[m]; if (r) out.push({ t: '', v: Number(r.preco_18x), de: r.preco_de ? Number(r.preco_de) : null }); }
+  return out;
+}
+function acharProduto(txt, med, vals, soTipo) {
+  let melhor = null, nota = 0;
+  for (const p of S.produtos) {
+    if (!p.ativo || (soTipo && p.tipo !== soTipo)) continue;
+    const meds = med ? [med] : ORDEM_MEDIDAS.filter(m => p.precos[m]);
+    const nn = notaNome(txt, p); if (!nn) continue;
+    for (const m of meds) {
+      const pr = precosNa(p, m); if (!pr.length) continue;
+      const hits = vals.filter(v => pr.some(x => x.v === v || x.de === v)).length;
+      const sc = nn * 2 + hits * 3 + (p.tipo === 'colchao' ? 0.1 : 0);
+      if (sc > nota) { nota = sc; melhor = { p, m, hits, nn }; }
+    }
+  }
+  return melhor && (melhor.hits || melhor.nn >= 0.5) ? melhor : null;
+}
 function aplicarFicha(r) {
-  const o = E, av = [], ch = x => Math.round(Number(x) || 0);
+  const o = E, av = [], ch = x => Math.round(Number(String(x ?? '').replace(/[^\d.,]/g, '').replace(/\.(?=\d{3}\b)/g, '').replace(',', '.')) || 0);
   const dif = (rot, ficha, sis) => { if (ficha > 0 && sis > 0 && Math.abs(ficha - sis) / sis > 0.1) av.push(`${rot}: na ficha ${brl(ficha)}, no sistema ${brl(sis)} (ficou o da ficha)`); };
-  const c = r.cliente || {};
-  if (c.nome) o.cliente_nome = c.nome.trim();
-  if (c.telefone) { let d = soDigitos(c.telefone); if (d.length === 8 || d.length === 9) d = '17' + d; o.telefone = fmtTel(d); }
-  if (c.cidade) o.cidade = normCidade(c.cidade);
+  if (r.nome) o.cliente_nome = String(r.nome).trim();
+  if (r.telefone) { let d = soDigitos(r.telefone); if (d.length === 8 || d.length === 9) d = '17' + d; o.telefone = fmtTel(d); }
+  if (r.cidade) o.cidade = normCidade(r.cidade);
   if (o.cliente_nome && !o.chamar_de) o.chamar_de = o.cliente_nome.split(' ')[0];
   if (/^\d{4}-\d{2}-\d{2}$/.test(r.data || '') && r.data <= hojeISO()) o.data = r.data;
-  if (r.numero && Number(r.numero) > 0) { o.numero_ficha = String(Number(r.numero)); o._numPrev = Number(r.numero); }
-  const com = [c.referencia, ...(r.conjuntos_fichados || []).map(t => 'Conjunto: ' + t), ...(r.anotacoes || [])].filter(Boolean);
+  if (r.numero && Number(soDigitos(r.numero)) > 0) { o.numero_ficha = String(Number(soDigitos(r.numero))); o._numPrev = Number(o.numero_ficha); }
+  const rod = (r.rodape || []).map(t => String(t || '').trim()).filter(Boolean);
+  const com = [r.referencia, ...rod].filter(Boolean);
   if (com.length) o.comentarios = [o.comentarios, ...com].filter(Boolean).join('\n');
-  let novas = 0;
-  for (const x of r.opcoes || []) {
-    const p = produto(x.produto_id);
-    if (!p) { av.push(`Não achei no catálogo: "${x.produto_escrito || '?'}"${x.medida ? ' ' + x.medida : ''}${x.preco_18x ? ' ' + brl(x.preco_18x) : ''}. Adicione pela busca.`); continue; }
-    const op = { produto_id: p.id, produto_nome: p.nome, medida: null, tecido: tecPadrao(p, null, x.tecido || ''), preco_18x: 0, preco_de: null, qtd: Math.max(1, ch(x.qtd) || 1), linhas: [] };
-    const med = ORDEM_MEDIDAS.find(mm => mm === x.medida) || null;
-    if (med && p.precos[med]) definirMedida(op, med); else if (ORDEM_MEDIDAS.filter(mm => p.precos[mm]).length === 1) definirMedida(op, ORDEM_MEDIDAS.find(mm => p.precos[mm]));
-    else av.push(`${p.nome}: escolha a medida (na ficha: "${x.medida || 'sem medida'}")`);
-    const sisCol = op.preco_18x;
-    for (const cb of (x.combinacoes && x.combinacoes.length ? x.combinacoes : [{}])) {
-      const l = novaLinha(); l.favorita = !!cb.favorita;
-      const b = produto(cb.base_id);
-      if (b && op.medida) {
-        const mb = medidaBase(b, op.medida); l.tecido = b.tecs.length ? tecPadrao(b, mb, cb.base_tecido || '') : '';
-        const bp = precoDe(b, mb, l.tecido) || b.precos[mb];
-        if (bp) { Object.assign(l, { base_id: b.id, base_nome: b.nome, preco_base_18x: Number(bp.preco_18x), preco_base_de: bp.preco_de ? Number(bp.preco_de) : null });
-          if (ch(cb.preco_base_18x) > 0) { dif(b.nome + (l.tecido ? ' ' + l.tecido : ''), ch(cb.preco_base_18x), l.preco_base_18x); l.preco_base_18x = ch(cb.preco_base_18x); } }
-        else av.push(`${b.nome} não tem a medida ${op.medida}`);
-      }
-      for (const ex of cb.extras || []) { const pe = produto(ex.produto_id); if (!pe || !op.medida) continue;
-        const xx = { produto_id: pe.id, nome: pe.nome, medida: null, tecido: ex.tecido || '', preco_18x: 0, preco_de: null };
-        if (precoExtra(op, xx)) { if (ch(ex.preco_18x) > 0) { dif(pe.nome, ch(ex.preco_18x), xx.preco_18x); xx.preco_18x = ch(ex.preco_18x); } l.extras.push(xx); o.video_ids = [...new Set([...o.video_ids, ...videosDoProduto(pe)])]; } }
-      op.linhas.push(l);
+  const novas = []; let ultTxt = '';
+  const novaOp = (p, m, qtd) => { const op = { produto_id: p.id, produto_nome: p.nome, medida: null, tecido: tecPadrao(p, m, ''), preco_18x: 0, preco_de: null, qtd: Math.max(1, qtd || 1), linhas: [novaLinha()] }; definirMedida(op, m); o.opcoes.push(op); novas.push(op); o.video_ids = [...new Set([...o.video_ids, ...videosDoProduto(p)])]; return op; };
+  // põe a base (com o tecido do preço escrito) na opção do colchão
+  const porBase = (op, b, valor, obs) => {
+    const mb = medidaBase(b, op.medida), pr = precosNa(b, mb);
+    let t = valor ? (pr.find(x => x.v === valor) || [...pr].sort((x, y) => Math.abs(x.v - valor) - Math.abs(y.v - valor))[0] || {}).t : undefined;
+    if (t === undefined) t = /veludo|suede/i.test(obs || '') ? (pr.find(x => /suede/i.test(x.t)) || pr[0] || {}).t : (pr[0] || {}).t;
+    let l = op.linhas.find(z => !z.base_id); if (!l) { l = novaLinha(); op.linhas.push(l); }
+    l.tecido = b.tecs.length ? tecPadrao(b, mb, t || '') : '';
+    const bp = precoDe(b, mb, l.tecido) || b.precos[mb]; if (!bp) { av.push(`${b.nome} não tem a medida ${op.medida}`); return null; }
+    Object.assign(l, { base_id: b.id, base_nome: b.nome, preco_base_18x: Number(bp.preco_18x), preco_base_de: bp.preco_de ? Number(bp.preco_de) : null });
+    if (valor) { dif(b.nome + (l.tecido ? ' ' + l.tecido : ''), valor, l.preco_base_18x); l.preco_base_18x = valor; }
+    o.video_ids = [...new Set([...o.video_ids, ...videosDoProduto(b)])]; return l;
+  };
+  for (const L of r.linhas || []) {
+    const vals = (L.valores || []).map(v => ({ m: nrmF(v.marca), v: ch(v.valor) })).filter(v => v.v > 0);
+    const deV = (vals.find(v => v.m === 'de') || {}).v, porV = (vals.find(v => v.m === 'por') || {}).v, soltos = vals.filter(v => !v.m).map(v => v.v);
+    const nums = vals.map(v => v.v);
+    let txt = String(L.produto || '').trim(); if (!txt) txt = ultTxt; else ultTxt = txt;
+    if (!txt) continue;
+    const med = medDaFicha(L.medida), qtd = ch(L.qtd) || 1;
+    // "Master + box 4399": um preço para o conjunto → acha o par colchão + base que soma esse valor
+    if (txt.includes('+')) {
+      const [tc, tb] = txt.split('+'); const total = porV || soltos[0] || 0; let achou = null;
+      for (const p of S.produtos) { if (!p.ativo || p.tipo !== 'colchao' || !notaNome(tc, p)) continue;
+        for (const m of (med ? [med] : ORDEM_MEDIDAS)) { const pc = precosNa(p, m)[0]; if (!pc) continue;
+          for (const b of S.produtos) { if (!b.ativo || b.tipo !== 'base' || !notaNome(tb, b)) continue;
+            for (const x of precosNa(b, medidaBase(b, m))) if (!total || pc.v + x.v === total) { if (!achou || (total && !achou.exato)) achou = { p, m, b, bv: x.v, exato: !!total }; } } } }
+      if (!achou) { av.push(`Não entendi "${txt}"${total ? ' ' + brl(total) : ''}: monte pela busca.`); continue; }
+      const op = novaOp(achou.p, achou.m, qtd); const l = porBase(op, achou.b, achou.bv, L.obs);
+      if (total && l) { op.preco_18x = total - l.preco_base_18x; op.preco_de = null; }
+      if (!med) av.push(`"${txt}": a ficha não tem medida; pelo valor ${brl(total)} entendi ${achou.p.nome} ${achou.m} + ${achou.b.nome}. Confira.`);
+      continue;
     }
-    // preço escrito na ficha (regra: vale o da ficha; avisa se for muito diferente do sistema)
-    if (op.medida) {
-      if (ch(x.preco_18x) > 0) { dif(p.nome + ' ' + op.medida, ch(x.preco_18x), sisCol); op.preco_18x = ch(x.preco_18x); }
-      if (ch(x.preco_de) > 0) op.preco_de = ch(x.preco_de);
-      else if (ch(x.preco_18x) > 0 && op.preco_de && op.preco_de <= op.preco_18x) op.preco_de = null;
-      if (ch(x.total_conjunto) > 0 && !(ch(x.preco_18x) > 0)) { // um valor só para colchão + base: a base fica com o preço do sistema e o colchão com o resto
-        const l0 = op.linhas[0], resto = ch(x.total_conjunto) - (l0.preco_base_18x || 0) - (l0.extras || []).reduce((s, e) => s + (e.preco_18x || 0), 0);
-        const sisTot = sisCol + (l0.preco_base_18x || 0) + (l0.extras || []).reduce((s, e) => s + (e.preco_18x || 0), 0);
-        dif(p.nome + ' ' + op.medida + ' (conjunto)', ch(x.total_conjunto), sisTot);
-        if (resto > 0) { op.preco_18x = resto; op.preco_de = null; }
-      }
+    const a = acharProduto(txt, med, nums);
+    if (!a) { av.push(`Não achei no catálogo: "${txt}"${L.medida ? ' ' + L.medida : ''}${nums.length ? ' (' + nums.join(' / ') + ')' : ''}. Adicione pela busca.`); continue; }
+    if (!med && L.medida) av.push(`Medida "${L.medida}" de ${a.p.nome}: confira (usei ${a.m}).`);
+    if (a.p.tipo === 'base') {
+      const alvo = [...novas].reverse().find(op => produto(op.produto_id)?.tipo === 'colchao' && op.medida === a.m);
+      if (alvo) { const vs = soltos.length ? soltos : [porV || 0]; vs.forEach((v, k) => { if (k > 0) { const l2 = novaLinha(); alvo.linhas.push(l2); } porBase(alvo, a.p, v, L.obs); }); continue; }
     }
-    o.video_ids = [...new Set([...o.video_ids, ...videosDoProduto(p), ...op.linhas.filter(l => l.base_id).flatMap(l => videosDoProduto(produto(l.base_id)))])];
-    o.opcoes.push(op); novas++;
+    const op = novaOp(a.p, a.m, qtd);
+    const sis = op.preco_18x;
+    let pv = porV, dv = deV;
+    if (!pv && soltos.length === 1) pv = soltos[0];
+    if (!pv && soltos.length >= 2) { const [x, y] = soltos; if (x > y) { dv = x; pv = y; } else pv = x; }
+    if (pv) { dif(a.p.nome + ' ' + a.m, pv, sis); op.preco_18x = pv; }
+    if (dv) op.preco_de = dv; else if (pv && op.preco_de && op.preco_de <= pv) op.preco_de = null;
   }
-  (r.avisos || []).forEach(a => av.push(a));
-  if (!novas) av.push('Nenhum produto da ficha foi reconhecido: adicione pela busca.');
+  // conjuntos fechados no pé da ficha ("Cj 2 camas 7.458"): acha a combinação que dá esse valor e marca como favorita
+  for (const t of rod) {
+    const ns = (t.match(/\d[\d.]*/g) || []).map(x => ch(x)).filter(v => v >= 500); if (!ns.length) continue;
+    const tot = ns[0]; let ok = false;
+    for (const op of novas) for (const l of op.linhas) { const v = (op.preco_18x || 0) + (l.preco_base_18x || 0) + (l.extras || []).reduce((s, e) => s + (e.preco_18x || 0), 0);
+      for (let q = 1; q <= 4 && !ok; q++) if (Math.abs(v * q - tot) <= 2) { o.opcoes.forEach(x => x.linhas.forEach(z => z.favorita = false)); l.favorita = true; op.qtd = Math.max(op.qtd || 1, q); ok = true; } }
+    if (!ok) av.push(`Conjunto anotado "${t}" não bateu com nenhuma combinação: está nos comentários.`);
+  }
+  if (!novas.length) av.push('Nenhum produto da ficha foi reconhecido: adicione pela busca.');
   av.push('Marque o interesse e o padrão do cliente antes de salvar.');
   let favJa = false; o.opcoes.forEach(x => { x._ab = false; x.linhas.forEach(l => { if (l.favorita) { if (favJa) l.favorita = false; favJa = true; } }); }); garantirFavorita();
   o._avisos = av; window.__sujo = true;
