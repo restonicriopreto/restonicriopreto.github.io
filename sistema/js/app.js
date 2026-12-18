@@ -170,7 +170,9 @@ const tecPadrao = (p, m, t) => (!p || !p.tecs.length) ? '' : (t && p.precosT[t] 
 // nomes só internos (fornecedor Sergio) não vão para o cliente: pedido e nota
 const semInterno = t => String(t || '').replace(/\bS[EÉ]RGI[OÓ]?\b\s*(—|-|·)?\s*/gi, '').replace(/\s{2,}/g, ' ').trim();
 const semEsp = s => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
-const videosAuto = p => S.videos.filter(v => v.uso === 'tecnologia' && semEsp(v.titulo).length > 3 && semEsp((p.descricao || '') + ' ' + p.nome).includes(semEsp(v.titulo))).map(v => v.id);
+// automático: vídeo de tecnologia pelo título na descrição; vídeo Restonic pelas palavras-chave (coluna chaves)
+const videosAuto = p => { const tx = semEsp((p.descricao || '') + ' ' + p.nome);
+  return S.videos.filter(v => (v.uso === 'tecnologia' && semEsp(v.titulo).length > 3 && tx.includes(semEsp(v.titulo))) || (v.uso === 'restonic' && (v.chaves || '').split(',').some(k => semEsp(k).length > 3 && tx.includes(semEsp(k))))).map(v => v.id); };
 const videosDoProduto = p => [...new Set([...(p.video_ids || []), ...videosAuto(p)])];
 const produto = id => S.produtos.find(p => p.id === id);
 // versão com/sem USB e LED do mesmo produto (mesma foto)
