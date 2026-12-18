@@ -571,7 +571,7 @@ function aplicarFicha(r) {
   const porBase = (op, b, valor, obs) => {
     const mb = medidaBase(b, op.medida), pr = precosNa(b, mb);
     let t = valor ? (pr.find(x => x.v === valor) || [...pr].sort((x, y) => Math.abs(x.v - valor) - Math.abs(y.v - valor))[0] || {}).t : undefined;
-    if (t === undefined) t = /veludo|suede/i.test(obs || '') ? (pr.find(x => /suede/i.test(x.t)) || pr[0] || {}).t : (pr[0] || {}).t;
+    if (t === undefined) t = /veludo|suede|corino/i.test(obs || '') ? (pr.find(x => /suede|veludo|corino/i.test(x.t)) || pr[0] || {}).t : (pr[0] || {}).t;
     let l = op.linhas.find(z => !z.base_id); if (!l) { l = novaLinha(); op.linhas.push(l); }
     l.tecido = b.tecs.length ? tecPadrao(b, mb, t || '') : '';
     const bp = precoDe(b, mb, l.tecido) || b.precos[mb]; if (!bp) { av.push(`${b.nome} não tem a medida ${op.medida}`); return null; }
