@@ -25,6 +25,13 @@ const rsPct = (a, b) => b ? (a - b) / Math.abs(b) * 100 : null;
 const rsDelta = p => p == null ? '' : `<span class="${p >= 0 ? 'rs-up' : 'rs-dn'}">${p >= 0 ? '+' : '−'}${Math.abs(p).toFixed(0)}%</span>`;
 const rsMil = v => (Number(v) / 1000).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' mil';
 
+// teste da mensagem do WhatsApp (com preço): quantos clientes abriram o link do orçamento
+const linkAb = O => { const env = O.filter(o => o.enviado_em), ab = env.filter(o => Number(o.visualizacoes) > 0).length;
+  if (!env.length) return '';
+  const pc = ab / env.length * 100;
+  return `<div class="rs-l rs-t"><span>🔗 Abriram o link do orçamento <small>(enviados pelo sistema)</small></span><b>${ab} de ${env.length} · ${pc.toFixed(0)}%</b></div>
+    <small class="muted">Teste: mensagem com preço. ${env.length < 15 ? 'Ainda poucos envios para concluir.' : pc < 50 ? 'Abertura baixa: hora de testar a mensagem sem preço.' : 'Abertura boa: pode manter o preço na mensagem.'}</small>`; };
+
 async function telaResumo() {
   const hoje = hojeISO(), atual = hoje.slice(0, 7), mes = FRES.mes || atual;
   const de = mes + '-01', fimMes = rsFim(mes), ate = fimMes > hoje ? hoje : fimMes, parcial = ate < fimMes;
@@ -41,7 +48,7 @@ async function telaResumo() {
   const [rv, rp, ro, rr] = await Promise.all([
     sb.from('vendas').select('id, data, valor_total, valor_liquido, venda_itens(produto_id, descricao, qtd, valor, custo_unit, devolvido_em)').gte('data', dA).lte('data', ate).limit(5000),
     sb.from('pagar').select('valor, categoria, vencimento, pago_em').or(`and(vencimento.gte.${de},vencimento.lte.${fimMes}),and(pago_em.gte.${de},pago_em.lte.${ate})`).limit(5000),
-    sb.from('orcamentos').select('id, status').gte('data', de).lte('data', ate).limit(5000),
+    sb.from('orcamentos').select('id, status, enviado_em, visualizacoes').gte('data', de).lte('data', ate).limit(5000),
     sb.from('receber').select('valor').gte('recebido_em', de).lte('recebido_em', ate).limit(5000)]);
   for (const r of [rv, rp, ro, rr]) if (r.error) return falhou(r.error);
 
@@ -87,5 +94,5 @@ async function telaResumo() {
     <div class="rs-c"><h3>Orçamentos e recebimentos</h3><div class="rs-3">
       <div><b>${O.length}</b><span>orçamentos feitos</span></div>
       <div><b>${venda}</b><span>viraram venda (${O.length ? (venda / O.length * 100).toFixed(0) : 0}%)</span></div>
-      <div><b>R$ ${rsMil(receb)}</b><span>parcelas recebidas</span></div></div></div>`;
+      <div><b>R$ ${rsMil(receb)}</b><span>parcelas recebidas</span></div></div>${linkAb(O)}</div>`;
 }
