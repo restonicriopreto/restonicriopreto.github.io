@@ -39,12 +39,12 @@ body.horiz #tit,body.horiz #marca{display:none}
 <div id="tit"></div>
 <div id="dica">OK abre o menu de vídeos</div>
 <div id="menu"><h1>ESCOLHA O VÍDEO<small>setas para andar · OK para passar · voltar para fechar</small></h1><div id="grade"></div></div>
-<div id="start" onclick="go()">▶ Aperte OK no controle para começar<b>Restonic TV · v9</b></div>
+<div id="start" onclick="go()">▶ Aperte OK no controle para começar<b>Restonic TV · v10</b></div>
 <script>
 const B='https://mveavzfakdloidewlxox.supabase.co/storage/v1/object/public/fotos/videos/';
 const G=[
 ['Produtos',[['rolled-1796693517585','Rolled'],['coopercooling-1796693515541','CooperCooling'],['nanocooling-1796832821016','NanoCooling'],['glacier-1796693516889','Glacier']]],
-['Restonic',[['2026-05-15-abertura-descanso','Além do Conforto: descanso'],['2026-05-15-abertura-performance','Além do Conforto: performance'],['2026-06-15-restonic-orbhes-2011','Restonic e Orbhes desde 2011'],['2026-08-28-autentico-americano','Autêntico americano']]],
+['Restonic',[['2026-05-15-abertura-descanso','Além do Conforto'],['2026-06-15-restonic-orbhes-2011','Restonic e Orbhes desde 2011'],['2026-08-28-autentico-americano','Autêntico americano']]],
 ['Látex',[['2026-06-03-latex-x-espuma','Látex x espuma'],['2026-06-12-latex-natural-x-sintetico','Látex natural x sintético'],['2026-09-11-como-e-feito-o-talalay','Como é feito o Talalay'],['2026-10-09-dunlop-talalay-pulse','Dunlop, Talalay e Pulse'],['2026-10-16-latex-natural-sintetico-tipo-latex','Natural, sintético e "tipo látex"'],['2026-10-23-firme-ou-macio-latex','Látex firme ou macio']]],
 ['Molas e molejo',[['2026-07-10-duplo-molejo','Duplo molejo'],['2026-11-06-dois-molejos','Dois molejos'],['2026-07-31-icore-ccore-tpe','iCore, cCore e TPE'],['2026-07-03-centro-mais-firme','Centro mais firme'],['2026-10-30-rolled-lado-x-centro','Rolled: lado x centro'],['2026-09-04-ombros-e-quadris','Ombros e quadris']]],
 ['Temperatura',[['2026-08-14-colchao-esquenta','Colchão que esquenta'],['2026-10-02-calor-cobre-nanocarbono','Calor, cobre e nanocarbono'],['2026-08-07-violet','Violet']]],
@@ -84,6 +84,6 @@ if(k==39||k==427||k==228||k==90){e.preventDefault();avancar();return;}
 if(k==37||k==428||k==227||k==89){e.preventDefault();irPara(i-1);return;}
 },true);
 document.addEventListener('click',e=>{if(!rodando||Date.now()-ini<1500||menuAberto)return;abrirMenu();});
-const VER='v9';setInterval(async()=>{try{const t=await (await fetch(location.pathname+'?chk='+Date.now(),{cache:'no-store'})).text();if(t.indexOf("const VER='"+VER+"'")<0&&t.indexOf('const VER=')>0)location.replace(location.pathname+'?r='+Date.now());}catch(e){}},300000);
+const VER='v10';setInterval(async()=>{try{const t=await (await fetch(location.pathname+'?chk='+Date.now(),{cache:'no-store'})).text();if(t.indexOf("const VER='"+VER+"'")<0&&t.indexOf('const VER=')>0)location.replace(location.pathname+'?r='+Date.now());}catch(e){}},300000);
 if(window.fully||/Fully/i.test(navigator.userAgent))setTimeout(go,800);
 </script></body></html>
