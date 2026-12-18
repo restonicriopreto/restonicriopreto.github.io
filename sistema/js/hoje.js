@@ -54,6 +54,7 @@ async function telaHoje() {
   const deHoje = itens.filter(x => !repesca(x) && !velho(x) && x.p.quando === hoje);
   const resp = itens.filter(x => repesca(x) && x.p.quando <= hoje).sort((a, b) => (a.p.quando || '').localeCompare(b.p.quando || ''));
   const tgR = x => x.p.tipo === 'adiou' ? 'ADIOU' : x.p.tipo === 'reeng' ? 'CONCORRÊNCIA' : '5 TOQUES';
+  const naoEnv = orcs.filter(o => !o.enviado_em && o.data >= '2026-12-18' && o.status === 'Pesquisando');
   const viram = orcs.filter(o => o.ultima_visualizacao && (Date.now() - new Date(o.ultima_visualizacao)) < 48 * 3600e3).sort((a, b) => b.ultima_visualizacao.localeCompare(a.ultima_visualizacao));
   const cOp = (x, tg, txt) => { let h = cartaoTarefa(x.o, x.p, tg, txt);
     if (x.p.tipo === 'decidir') h = h.replace('<a class="btn lnk peq"', `<button class="btn sec peq" data-adiar="${x.o.id}">📅 Adiar</button><button class="btn sec peq" data-encerrar="${x.o.id}">✖ Encerrar</button><a class="btn lnk peq"`);
@@ -65,6 +66,7 @@ async function telaHoje() {
     { k: 'hoje', t: 'Pra hoje', n: deHoje.length, html: deHoje.map(x => cOp(x, 'hj', 'HOJE')).join('') },
     { k: 'resp', t: '🔁 Repescagem (adiou, concorrência, 5 toques)', n: 0, extra: resp.length, html: resp.map(x => cOp(x, 'pr', tgR(x))).join('') },
     { k: 'parou', t: '🔁 Repescagem · sem toque final (orçamento +30 dias)', n: 0, extra: parou.length, html: parou.map(x => cOp(x, 'pr', fmtDataCurta(x.o.data))).join('') },
+    ...(naoEnv.length ? [{ k: 'naoenv', t: '📤 Orçamentos não enviados', n: naoEnv.length, html: naoEnv.map(o => linhaT('NÃO ENVIADO', 'hj', `${esc(o.cliente_nome)} · nº ${o.numero}`, `feito ${fmtData(o.data)} · ${brl(o.valor_favorita)}`, `<a class="btn sec peq" href="#orc/${o.id}">Abrir e enviar</a>`)).join('') }] : []),
     ...(viram.length ? [{ k: 'viram', t: '👀 Abriram o orçamento (48h)', n: 0, extra: viram.length, html: viram.map(cVi).join('') }] : [])] });
 
   // ---------- Pedidos ----------
