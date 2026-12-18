@@ -85,11 +85,12 @@ async function iniciar() {
   rotear();
 }
 
-// 👁️ mostrar/esconder a senha enquanto digita
+// mostrar/esconder a senha enquanto digita (olho em traço, preto e branco)
+const OLHO_A = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>', OLHO_F = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path d="M3 3l18 18"/></svg>';
 function olhoSenha(el) {
   $$('input[type=password]', el).forEach(i => { const w = document.createElement('div'); w.style.cssText = 'position:relative'; i.parentNode.insertBefore(w, i); w.appendChild(i); i.style.paddingRight = '44px';
-    const b = document.createElement('button'); b.type = 'button'; b.textContent = '👁️'; b.title = 'Mostrar a senha'; b.style.cssText = 'position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0;background:none;font-size:18px;cursor:pointer;padding:4px;opacity:.6';
-    b.onclick = () => { const v = i.type === 'password'; i.type = v ? 'text' : 'password'; b.style.opacity = v ? '1' : '.6'; b.title = v ? 'Esconder a senha' : 'Mostrar a senha'; i.focus(); }; w.appendChild(b); });
+    const b = document.createElement('button'); b.type = 'button'; b.innerHTML = OLHO_A; b.title = 'Mostrar a senha'; b.style.cssText = 'position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0;background:none;cursor:pointer;padding:4px;color:#5d6780;display:flex';
+    b.onclick = () => { const v = i.type === 'password'; i.type = v ? 'text' : 'password'; b.innerHTML = v ? OLHO_F : OLHO_A; b.title = v ? 'Esconder a senha' : 'Mostrar a senha'; i.focus(); }; w.appendChild(b); });
 }
 function telaLogin(msg) {
   raiz.innerHTML = `<div class="login"><form class="card" id="fl" method="post" action="javascript:void(0)">
