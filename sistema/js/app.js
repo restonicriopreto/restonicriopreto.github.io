@@ -92,7 +92,7 @@ function olhoSenha(el) {
     b.onclick = () => { const v = i.type === 'password'; i.type = v ? 'text' : 'password'; b.style.opacity = v ? '1' : '.6'; b.title = v ? 'Esconder a senha' : 'Mostrar a senha'; i.focus(); }; w.appendChild(b); });
 }
 function telaLogin(msg) {
-  raiz.innerHTML = `<div class="login"><form class="card" id="fl">
+  raiz.innerHTML = `<div class="login"><form class="card" id="fl" method="post" action="javascript:void(0)">
     <div class="logo">RESTONIC<small>RIO PRETO · SISTEMA DA LOJA</small></div>
     ${msg ? `<p class="small" style="margin-bottom:10px;color:#16803f">${esc(msg)}</p>` : ''}
     <label class="l">E-mail</label><input class="in" type="email" name="email" required autocomplete="username">
@@ -118,7 +118,7 @@ function telaLogin(msg) {
 }
 
 function telaCriarSenha() {
-  raiz.innerHTML = `<div class="login"><form class="card" id="fs">
+  raiz.innerHTML = `<div class="login"><form method="post" action="javascript:void(0)" class="card" id="fs">
     <div class="logo">RESTONIC<small>RIO PRETO · SISTEMA DA LOJA</small></div>
     <p class="small muted" style="margin-bottom:12px">Crie sua senha de acesso (mínimo 8 caracteres).</p>
     <label class="l">Nova senha</label><input class="in" type="password" name="s1" minlength="8" required autocomplete="new-password">
