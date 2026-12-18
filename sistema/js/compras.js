@@ -22,7 +22,7 @@ async function carregarCustos(forcar) {
 // custo por medida e, quando o fornecedor cobra por tecido/faixa (Sergio, Bonan, Noa), por tecido
 const custoDe = (pid, med, tec) => (tec && (S.custos || {})[pid + '|' + med + '|' + tec]) || (S.custos || {})[pid + '|' + med] || null;
 // tecido do item vendido: o campo tecido ou, nas vendas antigas, o tecido escrito na observação (ex.: "Suede Caramelo 48")
-const tecidoItem = i => { const p = produto(i.produto_id), tx = semEsp((i.tecido || '') + ' ' + (i.obs || ''));
+const tecidoItem = i => { const p = produto(i.produto_id), tx = semEsp((i.tecido || '') + ' ' + (i.obs || '')).replace(/suede/g, 'veludocorino'); // Suede do Sergio virou "Veludo/Corino" (18/12)
   return (p?.tecs || []).find(t => t && semEsp(t) === semEsp(i.tecido || '')) || (p?.tecs || []).filter(t => t && t.length > 2).find(t => tx.includes(semEsp(t))) || i.tecido || ''; };
 // caixas de compra (travesseiros, pillow tops): a fábrica vende por caixa; qtd = peças na caixa
 const caixasDe = (pid, med) => (produto(pid)?.caixas || []).filter(c => !c.medida || c.medida === med).sort((a, b) => a.qtd - b.qtd);
