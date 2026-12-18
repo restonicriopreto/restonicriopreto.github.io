@@ -85,6 +85,12 @@ async function iniciar() {
   rotear();
 }
 
+// 👁️ mostrar/esconder a senha enquanto digita
+function olhoSenha(el) {
+  $('input[type=password]', el).forEach(i => { const w = document.createElement('div'); w.style.cssText = 'position:relative'; i.parentNode.insertBefore(w, i); w.appendChild(i); i.style.paddingRight = '44px';
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = '👁️'; b.title = 'Mostrar a senha'; b.style.cssText = 'position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0;background:none;font-size:18px;cursor:pointer;padding:4px;opacity:.6';
+    b.onclick = () => { const v = i.type === 'password'; i.type = v ? 'text' : 'password'; b.style.opacity = v ? '1' : '.6'; b.title = v ? 'Esconder a senha' : 'Mostrar a senha'; i.focus(); }; w.appendChild(b); });
+}
 function telaLogin(msg) {
   raiz.innerHTML = `<div class="login"><form class="card" id="fl">
     <div class="logo">RESTONIC<small>RIO PRETO · SISTEMA DA LOJA</small></div>
@@ -94,6 +100,7 @@ function telaLogin(msg) {
     <button class="btn" style="width:100%;margin-top:16px">Entrar</button>
     <button type="button" class="btn lnk" id="esq" style="width:100%;margin-top:8px">Esqueci a senha</button>
   </form></div>`;
+  olhoSenha($('#fl'));
   $('#fl').onsubmit = async e => {
     e.preventDefault();
     const f = e.target;
@@ -118,6 +125,7 @@ function telaCriarSenha() {
     <label class="l" style="margin-top:10px">Repita a senha</label><input class="in" type="password" name="s2" minlength="8" required autocomplete="new-password">
     <button class="btn" style="width:100%;margin-top:16px">Salvar senha e entrar</button>
   </form></div>`;
+  olhoSenha($('#fs'));
   $('#fs').onsubmit = async e => {
     e.preventDefault();
     const f = e.target;
