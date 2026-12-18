@@ -15,7 +15,7 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;cursor:none;font-
 <video id="v" playsinline></video>
 <div id="marca">RESTONIC<small>RIO PRETO · ALÉM DO CONFORTO</small></div>
 <div id="tit"></div>
-<div id="start" onclick="go()">▶ Aperte OK no controle para começar<b>Restonic TV · teste</b></div>
+<div id="start" onclick="go()">▶ Aperte OK no controle para começar<b>Restonic TV · teste 2</b></div>
 <script>
 const B='https://mveavzfakdloidewlxox.supabase.co/storage/v1/object/public/fotos/videos/';
 const L=[
@@ -37,8 +37,12 @@ const v=document.getElementById('v'),bg=document.getElementById('bg'),tit=docume
 let i=0;
 function tocar(){const [f,t]=L[i];const u=B+f+'.mp4';v.src=u;bg.src=u;tit.textContent=t;v.play().catch(()=>{v.muted=true;v.play();});bg.play().catch(()=>{});}
 function prox(){i=(i+1)%L.length;tocar();}
-v.onended=prox; v.onerror=()=>setTimeout(prox,2000);
+let trocando=false;function avancar(){if(trocando)return;trocando=true;setTimeout(()=>trocando=false,1500);prox();}
+v.onended=avancar; v.onerror=()=>setTimeout(avancar,2000);
+setInterval(()=>{if(v.duration&&v.currentTime>=v.duration-0.4)avancar();},500);
+let ult=-1,parado=0;setInterval(()=>{if(document.getElementById('start').style.display==='none'){if(v.currentTime===ult){if(++parado>=8){parado=0;avancar();}}else{parado=0;ult=v.currentTime;}}},1000);
+let ini=0;document.addEventListener('click',e=>{if(document.getElementById('start').style.display!=='none'||Date.now()-ini<1500)return;if(e.clientX>innerWidth/2)avancar();else{i=(i-2+L.length)%L.length;avancar();}});
 v.ontimeupdate=()=>{if(Math.abs(bg.currentTime-v.currentTime)>.5)bg.currentTime=v.currentTime;};
-function go(){document.getElementById('start').style.display='none';const d=document.documentElement;(d.requestFullscreen||d.webkitRequestFullscreen||function(){}).call(d);tocar();}
-document.addEventListener('keydown',e=>{if(document.getElementById('start').style.display!=='none'){go();return;}if(e.keyCode==39)prox();if(e.keyCode==37){i=(i-2+L.length)%L.length;prox();}});
+function go(){ini=Date.now();document.getElementById('start').style.display='none';const d=document.documentElement;(d.requestFullscreen||d.webkitRequestFullscreen||function(){}).call(d);tocar();}
+document.addEventListener('keydown',e=>{if(document.getElementById('start').style.display!=='none'){go();return;}if(e.keyCode==39||e.keyCode==13||e.keyCode==427){e.preventDefault();avancar();}if(e.keyCode==37||e.keyCode==428){e.preventDefault();i=(i-2+L.length)%L.length;avancar();}});
 </script></body></html>
