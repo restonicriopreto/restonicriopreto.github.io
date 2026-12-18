@@ -600,7 +600,7 @@ function aplicarFicha(r) {
             for (const x of precosNa(b, medidaBase(b, m))) if (!total || pc.v + x.v === total) { if (!achou || (total && !achou.exato)) achou = { p, m, b, bv: x.v, exato: !!total }; } } } }
       if (!achou) { av.push(`Não entendi "${txt}"${total ? ' ' + brl(total) : ''}: monte pela busca.`); continue; }
       const op = novaOp(achou.p, achou.m, qtd); const l = porBase(op, achou.b, achou.bv, L.obs);
-      if (total && l) { op.preco_18x = total - l.preco_base_18x; op.preco_de = null; }
+      if (total && l) { op.preco_18x = total - l.preco_base_18x; if (!(op.preco_de > op.preco_18x)) op.preco_de = null; } // o "De" do catálogo continua (padrão da loja)
       if (!med) av.push(`"${txt}": a ficha não tem medida; pelo valor ${brl(total)} entendi ${achou.p.nome} ${achou.m} + ${achou.b.nome}. Confira.`);
       continue;
     }
