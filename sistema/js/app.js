@@ -87,7 +87,7 @@ async function iniciar() {
 
 // 👁️ mostrar/esconder a senha enquanto digita
 function olhoSenha(el) {
-  $('input[type=password]', el).forEach(i => { const w = document.createElement('div'); w.style.cssText = 'position:relative'; i.parentNode.insertBefore(w, i); w.appendChild(i); i.style.paddingRight = '44px';
+  $$('input[type=password]', el).forEach(i => { const w = document.createElement('div'); w.style.cssText = 'position:relative'; i.parentNode.insertBefore(w, i); w.appendChild(i); i.style.paddingRight = '44px';
     const b = document.createElement('button'); b.type = 'button'; b.textContent = '👁️'; b.title = 'Mostrar a senha'; b.style.cssText = 'position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0;background:none;font-size:18px;cursor:pointer;padding:4px;opacity:.6';
     b.onclick = () => { const v = i.type === 'password'; i.type = v ? 'text' : 'password'; b.style.opacity = v ? '1' : '.6'; b.title = v ? 'Esconder a senha' : 'Mostrar a senha'; i.focus(); }; w.appendChild(b); });
 }
