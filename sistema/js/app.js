@@ -204,6 +204,7 @@ function moldura(ativo, conteudo) {
         <a href="#pagar" class="${ativo === 'pagar' ? 'on' : ''}">Contas a pagar</a>
         <a href="#receber" class="${ativo === 'receber' ? 'on' : ''}">Contas a receber</a>
         <a href="#dre" class="${ativo === 'dre' ? 'on' : ''}">DRE</a>
+        <a href="#resumo" class="${ativo === 'resumo' ? 'on' : ''}">Resumo do mês</a>
         <a href="#relatorios" class="${ativo === 'rel' ? 'on' : ''}">Relatórios</a>
         <a href="#catalogo" class="${ativo === 'cat' ? 'on' : ''}" title="Produtos sem foto ou descrição">Catálogo ${contaFaltando() ? `<span class="badge">⚠️ ${contaFaltando()}</span>` : ''}</a>
         <a href="#ajustes" class="${ativo === 'aj' ? 'on' : ''}">Ajustes</a>
@@ -272,6 +273,7 @@ async function rotear() {
     if (h === '#pagar') return telaPagar();
     if (h === '#dre') return telaDRE();
     if (h === '#relatorios') return telaRelatorios();
+    if (h === '#resumo') return telaResumo();
     if (h === '#oportunidades') return telaOportunidades();
     if (h === '#catalogo') return telaCatalogo();
     if (h === '#ajustes') return telaAjustes();
