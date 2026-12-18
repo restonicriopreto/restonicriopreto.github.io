@@ -64,6 +64,16 @@ body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;back
 .vids{margin:0 14px;background:#fff;border-radius:14px;padding:12px 14px;box-shadow:0 1px 4px #0000001a}
 .vids h3{font-size:13px;color:#5d6780;text-transform:uppercase;letter-spacing:.6px;margin-bottom:6px}
 .vids a{display:block;padding:7px 0;color:#c1121f;font-weight:700;text-decoration:none;font-size:14px}
+.vids h3+.vr{margin-top:4px}.vids .vr+h3{margin-top:14px}
+.vr{display:flex;gap:10px;overflow-x:auto;scrollbar-width:none;padding-bottom:4px}.vr::-webkit-scrollbar{display:none}
+.vc{flex:0 0 132px;cursor:pointer}
+.vc .vp{position:relative;height:200px;border-radius:12px;overflow:hidden;background:linear-gradient(160deg,#24324b,#16295a);display:flex;align-items:center;justify-content:center}
+.vc .vp:after{content:"";width:0;height:0;border-left:20px solid #fff;border-top:13px solid transparent;border-bottom:13px solid transparent;margin-left:6px;opacity:.95}
+.vc .vp i{position:absolute;top:8px;left:8px;font-style:normal;font-size:10px;font-weight:800;letter-spacing:.6px;color:#ffffffb0}
+.vc .vp video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000}
+.vc .vp.on:after{display:none}
+.vc b{display:block;font-size:12.5px;line-height:1.3;margin-top:6px;color:#16295a}
+.vc small{display:block;font-size:11px;color:#5d6780;margin-top:2px}
 .val{font-size:12.5px;color:#5d6780;text-align:center;margin:16px 0 10px}
 .bw{display:block;margin:0 14px;background:#1fa855;color:#fff;border-radius:12px;text-align:center;padding:14px;font-weight:700;font-size:15px;text-decoration:none}
 .stars{text-align:center;font-size:12.5px;color:#5d6780;margin-top:12px}
@@ -74,7 +84,7 @@ body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;back
   .hd{background:#fff;color:#16295a;border-bottom:2px solid #16295a}
   .ic{box-shadow:none;border:1px solid #ddd;break-inside:avoid}
   .fotos{overflow:visible}.fotos .fi{width:48%}.fotos img{height:180px}
-  .desc.curta{max-height:none}.desc.curta:after,.mais,.bw,.lk,.dots{display:none}
+  .desc.curta{max-height:none}.desc.curta:after,.mais,.bw,.lk,.dots,.vids{display:none}
   .wrap{max-width:none}
 }
 </style>
@@ -138,12 +148,23 @@ body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;back
       <h1>Olá, ${esc(o.cliente)}!</h1>
       <p>Orçamento nº ${o.numero}${o.atendente ? ' · atendido por ' + esc(o.atendente) : ''}${nOp > 1 ? `<br>${nOp} produtos neste orçamento` : ''}</p></div>
     <div class="items">${o.opcoes.map(cartao).join('')}</div>
-    ${o.videos.length ? `<div class="vids"><h3>Vídeos</h3>${o.videos.map(v => `<a href="${esc(v.url)}" target="_blank" rel="noopener">▶ ${esc(v.titulo)}${v.de ? ` <span style="font-weight:400;color:#5d6780">— tecnologia do ${esc(v.de)}</span>` : ''}</a>`).join('')}</div>` : ''}
+    ${o.videos.length ? (() => {
+      // vídeos tocam na própria página; só baixam quando o cliente toca (economiza dados)
+      const mp4 = v => /\.mp4(\?|$)|\/storage\/v1\/object\//.test(v.url || '');
+      const cv = v => mp4(v) ? `<div class="vc" data-src="${esc(v.url)}"><div class="vp"><i>RESTONIC</i></div><b>${esc(v.titulo)}</b>${v.de ? `<small>tecnologia do ${esc(v.de)}</small>` : (v.grupo && v.grupo !== 'Restonic' ? `<small>${esc(v.grupo)}</small>` : '')}</div>`
+        : `<a href="${esc(v.url)}" target="_blank" rel="noopener">▶ ${esc(v.titulo)}</a>`;
+      const vt = o.videos.filter(v => v.uso !== 'restonic'), vr = o.videos.filter(v => v.uso === 'restonic');
+      return `<div class="vids">${vt.length ? `<h3>Tecnologia do seu colchão</h3><div class="vr">${vt.map(cv).join('')}</div>` : ''}${vr.length ? `<h3>Por que Restonic</h3><div class="vr">${vr.map(cv).join('')}</div>` : ''}</div>`; })() : ''}
     ${o.validade ? `<div class="val">Orçamento válido até ${fmtData(o.validade)}</div>` : '<div class="val"></div>'}
     ${zap ? `<a class="bw" href="https://wa.me/${zap}?text=${encodeURIComponent('Olá! Sobre o orçamento nº ' + o.numero + '…')}">💬 Falar com ${esc(o.atendente || 'a loja')} no WhatsApp</a>` : ''}
     <div class="lk"><a href="https://www.instagram.com/restonic.riopreto/" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor"/></svg>@restonic.riopreto</a><a href="/">🏬 Conheça a loja</a></div>
     <div class="stars"><b>★★★★★</b> 160+ avaliações 5 estrelas no Google</div>`;
 
+  document.querySelectorAll('.vc[data-src]').forEach(c => c.onclick = () => {
+    const p = c.querySelector('.vp'); if (p.classList.contains('on')) return;
+    document.querySelectorAll('.vc video').forEach(x => x.pause());
+    p.classList.add('on'); p.insertAdjacentHTML('beforeend', `<video src="${c.dataset.src}" controls autoplay playsinline></video>`);
+  });
   document.querySelectorAll('.mais').forEach(b => b.onclick = () => {
     const d = document.getElementById('d' + b.dataset.m);
     const curta = d.classList.toggle('curta'); b.textContent = curta ? 'ler mais' : 'ler menos';
