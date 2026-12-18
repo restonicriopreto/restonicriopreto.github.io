@@ -885,7 +885,8 @@ function garantirFavorita() {
 
 function textoOpcoes(o) {
   // curto de propósito: o WhatsApp corta mensagem longa com "Ler mais"
-  const minus = s => s.charAt(0).toLowerCase() + s.slice(1);
+  // peças sempre em minúsculo ("box tradicional"), menos siglas e números — igual à página do cliente
+  const minus = s => String(s || '').split(' ').map(w => /\d/.test(w) || (w.length > 1 && w === w.toUpperCase()) ? w : w.toLowerCase()).join(' ');
   return o.opcoes.filter(op => op.medida).map((op, i) => {
     const p = produto(op.produto_id);
     const med = op.medida === 'Único' ? '' : op.medida;
@@ -906,7 +907,7 @@ function textoOpcoes(o) {
     });
     if (linhas.length === 1) {
       const l = linhas[0];
-      const tit = [(op.qtd > 1 ? op.qtd + 'x ' : '') + op.produto_nome + (med ? ' – ' + med : ''), l.base.startsWith('+') ? l.base : (l.base ? `(${l.base})` : '')].filter(Boolean).join(' ');
+      const tit = [(op.qtd > 1 ? op.qtd + 'x ' : '') + op.produto_nome + (med ? ' – ' + med : ''), l.base.startsWith('+') ? l.base.replace(/^\+ /, 'com ') : (l.base ? `(${l.base})` : '')].filter(Boolean).join(' ');
       return `*${i + 1}) ${tit}*\n${l.preco}${l.sep}\n`;
     }
     return `*${i + 1}) ${op.qtd > 1 ? op.qtd + 'x ' : ''}${op.produto_nome}${med ? ' – ' + med : ''}*\n` + linhas.map(l => `• ${l.base.replace(/^\+ /, 'com ')}: ${l.preco}${l.sep}`).join('\n') + '\n';
