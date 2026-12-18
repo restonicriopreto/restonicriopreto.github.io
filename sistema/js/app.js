@@ -309,7 +309,7 @@ function msgToque(o, toque) {
 async function atualizarBadge() {
   const { data } = await sb.from('orcamentos').select('id,data,status,retomar_em,toque2_feito,toque3_feito,toque4_feito,toque5_feito,reeng_feito').not('status', 'in', '("Venda Efetuada","Desistência")');
   const hoje = hojeISO();
-  const n = (data || []).filter(o => { const p = proximoPasso(o); return p.quando && p.quando <= hoje && p.tipo !== 'fechado'; }).length;
+  const n = (data || []).filter(o => { const p = proximoPasso(o); return p.quando && p.quando <= hoje && !['fechado', 'adiou', 'reeng', 'decidir'].includes(p.tipo); }).length;
   const b = $('#bHoje'); if (b) { b.textContent = n; b.classList.toggle('hide', !n); }
 }
 
