@@ -378,7 +378,7 @@ function novoOrc() {
   return {
     id: null, numero: null, token: null, data: hojeISO(), cliente_nome: '', chamar_de: '', telefone: '', cidade: '',
     interesse: null, padrao: null, comentarios: '', arquiteto: false, validade: somaDias(hojeISO(), dias),
-    video_ids: [], faixas: [...FX_PADRAO], entrada: null, entrada_parcelas: null, entradas: [], chamar_em: null, status: 'Pesquisando', retomar_em: null, pedido: '', opcoes: [], visualizacoes: 0
+    video_ids: S.videos.filter(v => v.uso === 'restonic' && v.titulo === 'Além do Conforto').map(v => v.id), faixas: [...FX_PADRAO], entrada: null, entrada_parcelas: null, entradas: [], chamar_em: null, status: 'Pesquisando', retomar_em: null, pedido: '', opcoes: [], visualizacoes: 0
   };
 }
 
@@ -437,6 +437,8 @@ function desenharOrc() {
         </div></div>` : ''}
       <div class="card"><h3>Vídeos que vão no link</h3>
         ${S.videos.filter(v => v.uso === 'tecnologia').map(v => `<label class="vid"><input type="checkbox" data-vid="${v.id}" ${o.video_ids.includes(v.id) ? 'checked' : ''}> ${esc(v.titulo)}</label>`).join('') || '<p class="small muted">Cadastre vídeos em Ajustes.</p>'}
+        ${(() => { const rv = S.videos.filter(v => v.uso === 'restonic').sort((a, b) => (a.ordem || 0) - (b.ordem || 0)), gs = [...new Set(rv.map(v => v.grupo || ''))], n = rv.filter(v => o.video_ids.includes(v.id)).length;
+          return rv.length ? `<details style="margin-top:8px"><summary style="cursor:pointer;font-weight:700;padding:6px 0">Por que Restonic <span class="small muted">(${n} marcado${n === 1 ? '' : 's'})</span></summary>${gs.map(g => `<div class="small" style="font-weight:700;margin-top:8px;color:var(--cinza)">${esc(g)}</div>` + rv.filter(v => (v.grupo || '') === g).map(v => `<label class="vid"><input type="checkbox" data-vid="${v.id}" ${o.video_ids.includes(v.id) ? 'checked' : ''}> ${esc(v.titulo)}</label>`).join('')).join('')}</details>` : ''; })()}
         <p class="small muted" style="margin-top:6px">O Rolled vai sozinho na mensagem do 2º toque.</p>
       </div>
       <div class="card">
@@ -1280,7 +1282,7 @@ async function telaAjustes() {
     ${campos.map(([k, t, h]) => `<div class="card"><h3>${t}</h3><textarea class="in" data-k="${k}" rows="${k === 'msg_orcamento' ? 10 : 6}">${esc(c[k] || '')}</textarea><p class="small muted" style="margin-top:4px">${h}</p></div>`).join('')}
     <button class="btn" id="aSalvar">Salvar ajustes</button>`);
   const desenharVids = () => {
-    $('#vids').innerHTML = S.videos.map(v => `<div class="row" style="padding:5px 0;border-bottom:1px solid #f1f3f8"><b style="min-width:200px">${esc(v.titulo)}</b><a class="small sp" href="${esc(v.url)}" target="_blank">${esc(v.url)}</a><span class="st">${v.uso === 'toque2' ? '2º toque' : 'tecnologia'}</span><button class="x" data-rv="${v.id}">×</button></div>`).join('') || '<p class="muted small">Nenhum vídeo.</p>';
+    $('#vids').innerHTML = S.videos.map(v => `<div class="row" style="padding:5px 0;border-bottom:1px solid #f1f3f8"><b style="min-width:200px">${esc(v.titulo)}</b><a class="small sp" href="${esc(v.url)}" target="_blank">${esc(v.url)}</a><span class="st">${v.uso === 'toque2' ? '2º toque' : v.uso === 'restonic' ? 'Restonic · ' + esc(v.grupo || '') : 'tecnologia'}</span><button class="x" data-rv="${v.id}">×</button></div>`).join('') || '<p class="muted small">Nenhum vídeo.</p>';
     $$('[data-rv]').forEach(b => b.onclick = async () => { if (!confirm('Remover este vídeo?')) return; await sb.from('videos').delete().eq('id', b.dataset.rv); S.videos = S.videos.filter(v => v.id != b.dataset.rv); desenharVids(); });
   };
   desenharVids();
