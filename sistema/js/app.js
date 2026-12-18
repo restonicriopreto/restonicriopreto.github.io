@@ -390,6 +390,8 @@ function desenharOrc() {
   const o = E;
   const main = moldura(o.id ? 'oport' : 'novo', `
   <h1>${o.id ? 'Orçamento' : 'Novo orçamento'} <span>${o.numero ? 'nº ' + o.numero + ' · ' : ''}${fmtData(o.data)}${o.atendente_nome ? ' · ' + esc(o.atendente_nome) : ''}${o.visualizacoes ? ` · 👀 cliente abriu ${o.visualizacoes}x` : ''}</span></h1>
+  ${!o.id ? `<div class="row" style="margin:-4px 0 10px;gap:8px;flex-wrap:wrap"><button class="btn sec" id="bFicha">📷 Ler ficha</button><span class="small muted">Tire a foto do orçamento feito à mão: o sistema preenche e você confere antes de salvar.</span><input type="file" accept="image/*" capture="environment" id="fFicha" hidden></div>` : ''}
+  ${o._avisos && o._avisos.length ? `<div class="card" style="background:#fff7d6;border:1px solid #e9c46a"><div class="row"><h3 class="sp" style="margin:0">📷 Lido da ficha${o.numero_ficha ? ' nº ' + esc(o.numero_ficha) : ''}: confira</h3><button class="x" id="bAvX" title="Fechar avisos">×</button></div><ul style="margin:6px 0 0 18px;padding:0">${o._avisos.map(a => `<li class="small">${esc(a)}</li>`).join('')}</ul></div>` : ''}
   <div class="cols">
     <div class="colL">
       <div class="card">
@@ -479,6 +481,8 @@ function desenharOrc() {
     if (!o.id) { await salvarOrc('salvar'); if (!E.id) return; }
     try { await navigator.clipboard.writeText($('#nContato').value); toast('Nome copiado: ' + $('#nContato').value); } catch (e) { toast('Salvo. Toque em Copiar de novo', true); }
   };
+  const bF = $('#bFicha'); if (bF) { bF.onclick = () => $('#fFicha').click(); $('#fFicha').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) lerFicha(f); }; }
+  const bAvX = $('#bAvX'); if (bAvX) bAvX.onclick = () => { o._avisos = []; desenharOrc(); };
   $('#bSalvar').onclick = () => salvarOrc('salvar');
   $('#bEnviar').onclick = () => salvarOrc('enviar');
   const bVenda = $('#bVenda'); if (bVenda) bVenda.onclick = () => { if (window.__sujo) return toast('Você mudou o orçamento: toque em "Só salvar" antes de virar venda', true); fecharVenda(E); };
@@ -486,6 +490,84 @@ function desenharOrc() {
   ligarBusca();
   desenharOpcoes();
   atualizaContato();
+}
+
+// ===== 📷 Ler ficha: foto do orçamento feito à mão → preenche a tela (nada é salvo sozinho) =====
+async function fotoBase64(file, max = 1800) {
+  const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = URL.createObjectURL(file); });
+  const k = Math.min(1, max / Math.max(img.width, img.height)), c = document.createElement('canvas');
+  c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  URL.revokeObjectURL(img.src); return c.toDataURL('image/jpeg', 0.82).split(',')[1];
+}
+async function lerFicha(file) {
+  const m = document.createElement('div'); m.className = 'modal'; document.body.appendChild(m);
+  m.innerHTML = '<div class="painel" style="max-width:360px;text-align:center"><p style="font-size:28px;margin:0">📷</p><p><b>Lendo a ficha…</b></p><p class="small muted">Leva uns 20 a 40 segundos.</p></div>';
+  try {
+    const imagem = await fotoBase64(file);
+    const r = await sb.functions.invoke('ler-ficha', { body: { imagem, mime: 'image/jpeg' } });
+    if (r.error) throw r.error;
+    if (r.data?.erro) throw new Error(r.data.erro);
+    aplicarFicha(r.data);
+  } catch (e) { falhou(e); } finally { m.remove(); }
+}
+function aplicarFicha(r) {
+  const o = E, av = [], ch = x => Math.round(Number(x) || 0);
+  const dif = (rot, ficha, sis) => { if (ficha > 0 && sis > 0 && Math.abs(ficha - sis) / sis > 0.1) av.push(`${rot}: na ficha ${brl(ficha)}, no sistema ${brl(sis)} (ficou o da ficha)`); };
+  const c = r.cliente || {};
+  if (c.nome) o.cliente_nome = c.nome.trim();
+  if (c.telefone) { let d = soDigitos(c.telefone); if (d.length === 8 || d.length === 9) d = '17' + d; o.telefone = fmtTel(d); }
+  if (c.cidade) o.cidade = normCidade(c.cidade);
+  if (o.cliente_nome && !o.chamar_de) o.chamar_de = o.cliente_nome.split(' ')[0];
+  if (/^\d{4}-\d{2}-\d{2}$/.test(r.data || '') && r.data <= hojeISO()) o.data = r.data;
+  if (r.numero && Number(r.numero) > 0) { o.numero_ficha = String(Number(r.numero)); o._numPrev = Number(r.numero); }
+  const com = [c.referencia, ...(r.conjuntos_fichados || []).map(t => 'Conjunto: ' + t), ...(r.anotacoes || [])].filter(Boolean);
+  if (com.length) o.comentarios = [o.comentarios, ...com].filter(Boolean).join('\n');
+  let novas = 0;
+  for (const x of r.opcoes || []) {
+    const p = produto(x.produto_id);
+    if (!p) { av.push(`Não achei no catálogo: "${x.produto_escrito || '?'}"${x.medida ? ' ' + x.medida : ''}${x.preco_18x ? ' ' + brl(x.preco_18x) : ''}. Adicione pela busca.`); continue; }
+    const op = { produto_id: p.id, produto_nome: p.nome, medida: null, tecido: tecPadrao(p, null, x.tecido || ''), preco_18x: 0, preco_de: null, qtd: Math.max(1, ch(x.qtd) || 1), linhas: [] };
+    const med = ORDEM_MEDIDAS.find(mm => mm === x.medida) || null;
+    if (med && p.precos[med]) definirMedida(op, med); else if (ORDEM_MEDIDAS.filter(mm => p.precos[mm]).length === 1) definirMedida(op, ORDEM_MEDIDAS.find(mm => p.precos[mm]));
+    else av.push(`${p.nome}: escolha a medida (na ficha: "${x.medida || 'sem medida'}")`);
+    const sisCol = op.preco_18x;
+    for (const cb of (x.combinacoes && x.combinacoes.length ? x.combinacoes : [{}])) {
+      const l = novaLinha(); l.favorita = !!cb.favorita;
+      const b = produto(cb.base_id);
+      if (b && op.medida) {
+        const mb = medidaBase(b, op.medida); l.tecido = b.tecs.length ? tecPadrao(b, mb, cb.base_tecido || '') : '';
+        const bp = precoDe(b, mb, l.tecido) || b.precos[mb];
+        if (bp) { Object.assign(l, { base_id: b.id, base_nome: b.nome, preco_base_18x: Number(bp.preco_18x), preco_base_de: bp.preco_de ? Number(bp.preco_de) : null });
+          if (ch(cb.preco_base_18x) > 0) { dif(b.nome + (l.tecido ? ' ' + l.tecido : ''), ch(cb.preco_base_18x), l.preco_base_18x); l.preco_base_18x = ch(cb.preco_base_18x); } }
+        else av.push(`${b.nome} não tem a medida ${op.medida}`);
+      }
+      for (const ex of cb.extras || []) { const pe = produto(ex.produto_id); if (!pe || !op.medida) continue;
+        const xx = { produto_id: pe.id, nome: pe.nome, medida: null, tecido: ex.tecido || '', preco_18x: 0, preco_de: null };
+        if (precoExtra(op, xx)) { if (ch(ex.preco_18x) > 0) { dif(pe.nome, ch(ex.preco_18x), xx.preco_18x); xx.preco_18x = ch(ex.preco_18x); } l.extras.push(xx); o.video_ids = [...new Set([...o.video_ids, ...videosDoProduto(pe)])]; } }
+      op.linhas.push(l);
+    }
+    // preço escrito na ficha (regra: vale o da ficha; avisa se for muito diferente do sistema)
+    if (op.medida) {
+      if (ch(x.preco_18x) > 0) { dif(p.nome + ' ' + op.medida, ch(x.preco_18x), sisCol); op.preco_18x = ch(x.preco_18x); }
+      if (ch(x.preco_de) > 0) op.preco_de = ch(x.preco_de);
+      else if (ch(x.preco_18x) > 0 && op.preco_de && op.preco_de <= op.preco_18x) op.preco_de = null;
+      if (ch(x.total_conjunto) > 0 && !(ch(x.preco_18x) > 0)) { // um valor só para colchão + base: a base fica com o preço do sistema e o colchão com o resto
+        const l0 = op.linhas[0], resto = ch(x.total_conjunto) - (l0.preco_base_18x || 0) - (l0.extras || []).reduce((s, e) => s + (e.preco_18x || 0), 0);
+        const sisTot = sisCol + (l0.preco_base_18x || 0) + (l0.extras || []).reduce((s, e) => s + (e.preco_18x || 0), 0);
+        dif(p.nome + ' ' + op.medida + ' (conjunto)', ch(x.total_conjunto), sisTot);
+        if (resto > 0) { op.preco_18x = resto; op.preco_de = null; }
+      }
+    }
+    o.video_ids = [...new Set([...o.video_ids, ...videosDoProduto(p), ...op.linhas.filter(l => l.base_id).flatMap(l => videosDoProduto(produto(l.base_id)))])];
+    o.opcoes.push(op); novas++;
+  }
+  (r.avisos || []).forEach(a => av.push(a));
+  if (!novas) av.push('Nenhum produto da ficha foi reconhecido: adicione pela busca.');
+  av.push('Marque o interesse e o padrão do cliente antes de salvar.');
+  let favJa = false; o.opcoes.forEach(x => { x._ab = false; x.linhas.forEach(l => { if (l.favorita) { if (favJa) l.favorita = false; favJa = true; } }); }); garantirFavorita();
+  o._avisos = av; window.__sujo = true;
+  desenharOrc(); window.scrollTo(0, 0);
+  toast('Ficha lida ✔ Confira antes de salvar');
 }
 
 function atualizaContato() {
@@ -826,10 +908,14 @@ async function salvarOrc(acao) {
         return Object.fromEntries(Object.entries(rot).map(([k, s]) => [k, [...s].join(', ')])); })()
     };
     if (!o.id) { registro.atendente_id = S.perfil.id; registro.atendente_nome = S.perfil.nome; registro.data = o.data; }
+    // orçamento lido da ficha de papel: usa o nº impresso no talão, se estiver livre
+    if (!o.id && o.numero_ficha) { const nf = Number(o.numero_ficha); const { data: ja } = await sb.from('orcamentos').select('id').eq('numero', nf).limit(1);
+      if (ja && ja.length) toast('O nº ' + nf + ' da ficha já existe no sistema: o orçamento vai ganhar outro número', true); else registro.numero = nf; }
     if (acao === 'enviar') registro.enviado_em = new Date().toISOString();
     const q = o.id ? sb.from('orcamentos').update(registro).eq('id', o.id) : sb.from('orcamentos').insert(registro);
     const { data: salvo, error } = await q.select('*').single();
     if (error) throw error;
+    if (registro.numero) await sb.rpc('ajustar_seq_orcamento');
     // opções e linhas (regrava tudo)
     await sb.from('orcamento_opcoes').delete().eq('orcamento_id', salvo.id);
     for (const [i, op] of o.opcoes.entries()) {
