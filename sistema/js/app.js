@@ -927,7 +927,7 @@ function montarMensagem(o) {
     .replaceAll('{nome}', nome)
     .replaceAll('{voce}', voce(nome + ' ' + (o.cliente_nome || '')))
     .replaceAll('{numero}', o.numero)
-    .replaceAll('{opcoes}', textoOpcoes(o) + (String(o.obs_cliente || '').trim() ? '\n\n📝 ' + String(o.obs_cliente).trim() : ''))
+    .replaceAll('{opcoes}', textoOpcoes(o) + (String(o.obs_cliente || '').trim() ? '\n\n📝 ' + String(o.obs_cliente).trim() + '\n' : ''))
     .replaceAll('{link}', urlCliente(o.token))
     .replaceAll('{validade}', fmtData(o.validade).slice(0, 5))
     .replaceAll('{atendente}', o.atendente_nome || S.perfil.nome);
