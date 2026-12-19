@@ -311,6 +311,10 @@ async function fecharVenda(o) {
     else if (V.forma === 'a_prazo') { const n = Math.max(1, V.parcelas || 1), vp = Math.round(rest / n * 100) / 100; for (let i = 1; i <= n; i++) parc.push({ parcela: i, vencimento: somaDias(V.data, V.intervalo_dias * i), valor: i < n ? vp : Math.round((rest - vp * (n - 1)) * 100) / 100 }); }
     const itens = sel.map((x, n) => ({ ordem: n, produto_id: x.produto_id, descricao: x.descricao, tipo: x.tipo, medida: x.medida, tecido: x.tecido, obs: x.obs, qtd: x.qtd, valor: x.valor, origem: x.origem, data_pedido: x.origem === 'pedido' ? x.data_pedido : null, compra_item_id: x.compra_item_id || null, unidade_ids: x.origem === 'showroom' ? x.unidade_ids : null, entregue_em: x.origem !== 'pedido' && x.levou ? V.data : null, entregue_por: x.origem !== 'pedido' && x.levou ? (S.perfil?.nome || '') : null }));
     $('#vfOk', m).disabled = true;
+    // regra: todo item tem custo. O que o sistema não acha, pede aqui antes de gravar
+    const { data: cps } = await sb.rpc('custo_previsto', { itens });
+    const semC = itens.filter((it, k) => !(Number(cps?.[k]) > 0));
+    if (semC.length && !(await pedirCustos(semC))) { $('#vfOk', m).disabled = false; return; }
     const pagamentos = V.multi ? V.pags.map(p => ({ forma: p.forma, parcelas: Number(p.parcelas) || 1, bandeira: p.forma === 'cartao' || p.forma === 'debito' ? p.bandeira : null, valor: Number(p.valor), taxa_pct: taxaDe(p.bandeira, p.forma, p.parcelas), credito_id: p.credito_id || null })) : null;
     const vv = V.multi ? { ...V, forma: 'varios', parcelas: 1, entrada: 0, entrada_forma: '', bandeira: '', taxa_pct: tot ? Math.round((tot - liq) / tot * 10000) / 100 : 0, pagamentos } : { ...V, bandeira: V.forma === 'cartao' ? V.bandeira + (V.debito ? ' débito' : '') : '' };
     delete vv.pags;
@@ -325,6 +329,24 @@ async function fecharVenda(o) {
     location.hash = '#venda/' + data.id;
   };
   aplicarSug(sugestoes()[0]); desenhar(); // abre na condição mais cara que foi cotada
+}
+
+// janela que pede o custo unitário dos itens sem custo (grava em it.custo_unit). Devolve true se tudo foi preenchido
+function pedirCustos(lista, alterar) {
+  return new Promise(ok => {
+    const m = document.createElement('div'); m.className = 'modal'; document.body.appendChild(m);
+    const sair = v => { m.remove(); ok(v); }; m.__fechar = () => sair(false);
+    m.innerHTML = `<div class="painel" style="max-width:480px"><h2 style="margin:0 0 6px">${alterar ? 'Custo do item' : 'Item sem custo'}</h2>
+      <p class="small muted" style="margin-bottom:10px">${alterar ? 'Custo unitário (o que a loja paga por uma peça).' : 'Todo item da venda precisa de custo. Informe o custo unitário (o que a loja paga por uma peça) de:'}</p>
+      ${lista.map((it, k) => `<label class="l">${esc(it.descricao || 'Item')}${it.medida ? ' · ' + esc(medidaTxt(it.medida) || it.medida) : ''}${it.qtd > 1 ? ` (${it.qtd} peças)` : ''}</label>
+        <input class="in" data-k="${k}" inputmode="decimal" placeholder="R$ 0,00" value="${Number(it.custo_unit) > 0 ? String(it.custo_unit).replace('.', ',') : ''}" style="margin-bottom:8px">`).join('')}
+      <div class="row" style="margin-top:8px"><button class="btn sec" data-n>Cancelar</button><span class="sp"></span><button class="btn" data-s>✔ Gravar custo</button></div></div>`;
+    const num = s => Number(String(s).replace(/[^\d,.-]/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.'));
+    $('[data-n]', m).onclick = () => sair(false);
+    $('[data-s]', m).onclick = () => { const vs = $$('[data-k]', m).map(i => num(i.value)); if (vs.some(v => !(v > 0))) return toast('Informe o custo de todos os itens', true);
+      lista.forEach((it, k) => it.custo_unit = Math.round(vs[k] * 100) / 100); sair(true); };
+    setTimeout(() => $('[data-k]', m)?.focus(), 50);
+  });
 }
 
 // ---------- lista de vendas ----------
@@ -361,12 +383,12 @@ async function telaVenda(id) {
   const { data: creds } = await sb.from('creditos').select('*').eq('venda_id', id);
   try { await carregarCustos(); } catch (e) { } // código da fábrica para o termo e o registro
   const its = (v.venda_itens || []).sort((a, b) => a.ordem - b.ordem), rec = (v.receber || []).sort((a, b) => a.parcela - b.parcela);
-  const cmv = its.reduce((s, i) => s + (i.custo_unit != null ? i.custo_unit * i.qtd : 0), 0), semCusto = its.some(i => i.custo_unit == null);
+  const cmv = its.filter(i => !i.devolvido_em).reduce((s, i) => s + (Number(i.custo_unit) || 0) * i.qtd, 0), semCusto = its.filter(i => !i.devolvido_em && !(Number(i.custo_unit) > 0)).length;
   const main = moldura('vendas', `<h1>Venda nº ${v.numero} <span>${fmtData(v.data)} · ${esc(v.vendedor || '')}${v.orcamento_id ? ` · <a href="#orc/${v.orcamento_id}">ver orçamento</a>` : ''}</span></h1>
    <div class="cols"><div class="colL">
     <div class="card"><h3>Itens</h3>
      <table class="t" style="box-shadow:none"><tr><th>Item</th><th>Qtd</th><th style="text-align:right">Valor</th><th>Origem</th><th></th></tr>
-     ${its.map(i => `<tr style="${i.devolvido_em ? 'opacity:.55' : ''}"><td><b>${lnkProd(i.produto_id, i.descricao)}</b><div class="small muted">${esc(medidaTxt(i.medida) || '')}${i.tecido ? ' · ' + esc(i.tecido) : ''}${i.obs ? ' · ' + esc(i.obs) : ''}${i.serie ? ' · série ' + esc(i.serie) : ''}</div></td><td>${i.qtd}</td><td style="text-align:right">${brl(i.valor)}</td>
+     ${its.map(i => `<tr style="${i.devolvido_em ? 'opacity:.55' : ''}"><td><b>${lnkProd(i.produto_id, i.descricao)}</b><div class="small muted">${esc(medidaTxt(i.medida) || '')}${i.tecido ? ' · ' + esc(i.tecido) : ''}${i.obs ? ' · ' + esc(i.obs) : ''}${i.serie ? ' · série ' + esc(i.serie) : ''}</div>${i.devolvido_em ? '' : Number(i.custo_unit) > 0 ? `<div class="small cu" hidden style="color:#5d6780">Custo ${brl2(i.custo_unit)}${i.qtd > 1 ? ` × ${i.qtd} = ${brl2(i.custo_unit * i.qtd)}` : ''} <button class="btn lnk peq" data-cu="${i.id}">alterar</button></div>` : `<div class="small" style="color:var(--verm);font-weight:700">⚠ Sem custo <button class="btn peq" data-cu="${i.id}">Informar custo</button></div>`}</td><td>${i.qtd}</td><td style="text-align:right">${brl(i.valor)}</td>
        <td>${i.origem === 'estoque' ? 'Estoque da loja' : i.origem === 'showroom' ? 'Peça do showroom' : `Pedido em ${fmtData(i.data_pedido)}`}</td>
        <td style="white-space:nowrap">${i.devolvido_em ? `<span class="vtag a" title="${esc(i.devolvido_por || '')}">Devolvido ${fmtDataCurta(i.devolvido_em)}</span>` : i.entregue_em ? `<span class="vtag v" title="${esc(i.entregue_por || '')}">Entregue ${fmtDataCurta(i.entregue_em)}${i.entregue_por ? ' · ' + esc(i.entregue_por.split(' ')[0]) : ''}</span>`
          : i.origem === 'pedido' && !i.chegou_em && i.triangulada ? `<span class="vtag c" title="Venda triangulada: a fábrica entrega direto no cliente">🚚 Fábrica entrega <button class="x" data-trioff="${i.id}" title="Desfazer: vai chegar na loja">×</button></span> <button class="btn peq" data-tri="${i.id}">✔ Entregue</button>`
@@ -374,7 +396,7 @@ async function telaVenda(id) {
          : `${i.origem === 'pedido' ? `<span class="vtag c" title="${esc(i.chegou_por || '')}">Chegou ${fmtDataCurta(i.chegou_em)}</span> ` : ''}<button class="btn peq" data-ent="${i.id}">Entregar</button>`}</td></tr>`).join('')}
      </table>
      ${its.filter(i => !i.devolvido_em && !i.entregue_em && (i.origem !== 'pedido' || i.chegou_em)).length > 1 ? '<div class="row" style="margin-top:8px"><span class="sp"></span><button class="btn sec peq" id="vdEntTodos">Entregar todos os que estão na loja</button></div>' : ''}
-     <div class="row" style="margin-top:10px"><span class="sp muted small">CMV ${semCusto ? '(parcial: itens pedidos ganham custo na entrada da nota)' : ''}</span><b>${brl(cmv)}</b></div>
+     <div class="row" style="margin-top:10px"><span class="sp muted small">CMV ${semCusto ? `<b style="color:var(--verm)">(incompleto: ${semCusto} item${semCusto > 1 ? 's' : ''} sem custo)</b>` : ''} <button class="btn lnk peq" id="vdCustos">ver custo por item</button></span><b>${brl(cmv)}</b></div>
     </div>
     <div class="card"><h3>Cliente</h3><p>${lnkCli(v.cliente_id, v.cliente_nome)}${v.arquiteto_id ? ` · arq. <a href="#arquiteto/${v.arquiteto_id}">${esc((S.arquitetos || []).find(a => a.id === v.arquiteto_id)?.nome || 'arquiteto')}</a>` : ''}${v.cpf ? ' · CPF ' + esc(v.cpf) : ''}<br>${esc([v.endereco, v.numero_end, v.complemento].filter(Boolean).join(', '))}${v.bairro ? ' · ' + esc(v.bairro) : ''}<br>${esc([v.cidade, v.uf].filter(Boolean).join('/'))}${v.cep ? ' · CEP ' + esc(v.cep) : ''}${v.referencia ? '<br>Ref.: ' + esc(v.referencia) : ''}<br>${esc(v.telefone || '')}${v.email ? ' · ' + esc(v.email) : ''}</p></div>
    </div><div class="colR">
@@ -421,6 +443,9 @@ async function telaVenda(id) {
     const { error } = await sb.rpc('entregar_triangulada', { ids: [Number(b.dataset.tri)], dia, quem: S.perfil?.nome || '' }); if (error) return falhou(error); toast('Entrega registrada ✔'); telaVenda(v.id); });
   const entregar = async (ids, txt) => { const dia = await confirmarData('Entregue ao cliente', txt); if (!dia) return;
     const { error } = await sb.rpc('entregar_itens', { ids, dia, quem: S.perfil?.nome || '' }); if (error) return falhou(error); toast('Entrega registrada ✔'); telaVenda(v.id); };
+  $('#vdCustos').onclick = e => { const ab = e.target.textContent.startsWith('ver'); $$('.cu').forEach(d => d.hidden = !ab); e.target.textContent = ab ? 'esconder custos' : 'ver custo por item'; };
+  $$('[data-cu]').forEach(b => b.onclick = async () => { const it = its.find(x => x.id == b.dataset.cu); const ok = await pedirCustos([it], true); if (!ok) return;
+    const { error } = await sb.from('venda_itens').update({ custo_unit: it.custo_unit }).eq('id', it.id); if (error) return falhou(error); toast('Custo gravado ✔'); telaVenda(id); });
   $$('[data-ent]').forEach(b => b.onclick = () => entregar([Number(b.dataset.ent)], esc(nomeIt(b.dataset.ent))));
   const et = $('#vdEntTodos'); if (et) et.onclick = () => { const ids = its.filter(i => !i.entregue_em && (i.origem !== 'pedido' || i.chegou_em)).map(i => i.id); entregar(ids, ids.map(id => esc(nomeIt(id))).join('<br>')); };
   $$('[data-rec]').forEach(b => b.onclick = async () => { const r = rec.find(x => x.id === Number(b.dataset.rec)); const dia = await confirmarData('Parcela recebida', `${r.parcela}ª parcela · ${brl(r.valor)}`); if (!dia) return;
