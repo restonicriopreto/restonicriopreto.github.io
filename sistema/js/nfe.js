@@ -144,7 +144,9 @@ async function inutilizarNumero(amb) {
 async function cardsRecebidas(el) {
   if (!el || nfeAmb() !== 'producao') return;
   let r; try { r = await focus({ acao: 'recebidas', amb: 'producao', pendente_ciencia: 1 }); } catch (e) { return; }
-  const l = (Array.isArray(r.dados) ? r.dados : []).filter(n => n.situacao === 'autorizada'); if (!l.length) return;
+  let l = (Array.isArray(r.dados) ? r.dados : []).filter(n => n.situacao === 'autorizada'); if (!l.length) return;
+  // nota que já entrou no sistema (mesma chave) não precisa aparecer aqui
+  const { data: ja } = await sb.from('notas_entrada').select('chave').in('chave', l.map(n => n.chave_nfe)); const conh = new Set((ja || []).map(x => x.chave)); l = l.filter(n => !conh.has(n.chave_nfe)); if (!l.length) return;
   const h = document.createElement('div');
   h.innerHTML = `<h2>🧾 Notas emitidas contra a loja <span class="muted small">(${l.length})</span></h2>` + l.map(n => `<div class="tarefa"><span class="tg hj">NOVA</span><div class="info"><b>${esc(n.nome_emitente)} · ${brl2(n.valor_total)}</b><small>emitida ${fmtData(String(n.data_emissao).slice(0, 10))} · chave …${esc(String(n.chave_nfe).slice(-8))}</small></div>
     <button class="btn sec peq" data-cie="${esc(n.chave_nfe)}">✔ Ok, ciente</button><button class="btn lnk peq" data-des="${esc(n.chave_nfe)}">✖ Não reconheço</button></div>`).join('');
