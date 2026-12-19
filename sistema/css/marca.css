@@ -30,3 +30,5 @@ h1{font-weight:700;color:var(--azul)}
 
 /* zoom grande (125%+): o menu rola em vez de espremer o logo e os itens */
 .side>*{flex-shrink:0}
+/* Edge: esconde o olhinho próprio do navegador (o sistema já tem o dele) */
+input[type=password]::-ms-reveal,input[type=password]::-ms-clear{display:none}
