@@ -55,19 +55,23 @@ async function telaHoje() {
   const resp = itens.filter(x => repesca(x) && x.p.quando <= hoje).sort((a, b) => (a.p.quando || '').localeCompare(b.p.quando || ''));
   const tgR = x => x.p.tipo === 'adiou' ? 'ADIOU' : x.p.tipo === 'reeng' ? 'CONCORRÊNCIA' : '5 TOQUES';
   const naoEnv = orcs.filter(o => !o.enviado_em && o.data >= '2026-12-18' && o.status === 'Pesquisando');
-  const viram = orcs.filter(o => o.ultima_visualizacao && (Date.now() - new Date(o.ultima_visualizacao)) < 48 * 3600e3).sort((a, b) => b.ultima_visualizacao.localeCompare(a.ultima_visualizacao));
+  // voltou a olhar: abriu 48h ou mais depois do envio (regra do Vitor 19/12) -> vermelho, no topo
+  const voltou = o => !!o.enviado_em && (new Date(o.ultima_visualizacao) - new Date(o.enviado_em)) >= 48 * 3600e3;
+  const viram = orcs.filter(o => o.ultima_visualizacao && (Date.now() - new Date(o.ultima_visualizacao)) < 48 * 3600e3)
+    .sort((a, b) => (voltou(b) - voltou(a)) || b.ultima_visualizacao.localeCompare(a.ultima_visualizacao));
+  const nVolta = viram.filter(voltou).length;
   const cOp = (x, tg, txt) => { let h = cartaoTarefa(x.o, x.p, tg, txt);
     if (x.p.tipo === 'decidir') h = h.replace('<a class="btn lnk peq"', `<button class="btn sec peq" data-adiar="${x.o.id}">📅 Adiar</button><button class="btn sec peq" data-encerrar="${x.o.id}">✖ Encerrar</button><a class="btn lnk peq"`);
     return h; };
-  const cVi = o => linhaT(`ABRIU ${o.visualizacoes}x`, 'vi', `${esc(o.cliente_nome)} · nº ${o.numero}`,
-    `última vez ${new Date(o.ultima_visualizacao).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · ${brl(o.valor_favorita)} · bom momento pra chamar`, `<a class="btn sec peq" href="#orc/${o.id}">Abrir</a>`);
+  const cVi = o => linhaT(voltou(o) ? 'VOLTOU A OLHAR' : `ABRIU ${o.visualizacoes}x`, voltou(o) ? 'atr' : 'vi', `${esc(o.cliente_nome)} · nº ${o.numero}`,
+    `última vez ${new Date(o.ultima_visualizacao).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · ${brl(o.valor_favorita)} · ${voltou(o) ? '<b style="color:#d64545">enviado em ' + new Date(o.enviado_em).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) + ' · chama agora</b>' : 'bom momento pra chamar'}`, `<a class="btn sec peq" href="#orc/${o.id}">Abrir</a>`);
   G.push({ k: 'op', t: '🎯 Oportunidades', subs: [
     { k: 'atras', t: 'Atrasadas', n: atras.length, verm: atras.length > 0, html: atras.map(x => cOp(x, 'atr', 'ATRASADO')).join('') },
     { k: 'hoje', t: 'Pra hoje', n: deHoje.length, html: deHoje.map(x => cOp(x, 'hj', 'HOJE')).join('') },
     { k: 'resp', t: '🔁 Repescagem (adiou, concorrência, 5 toques)', n: 0, extra: resp.length, html: resp.map(x => cOp(x, 'pr', tgR(x))).join('') },
     { k: 'parou', t: '🔁 Repescagem · sem toque final (orçamento +30 dias)', n: 0, extra: parou.length, html: parou.map(x => cOp(x, 'pr', fmtDataCurta(x.o.data))).join('') },
     ...(naoEnv.length ? [{ k: 'naoenv', t: '📤 Orçamentos não enviados', n: naoEnv.length, html: naoEnv.map(o => linhaT('NÃO ENVIADO', 'hj', `${esc(o.cliente_nome)} · nº ${o.numero}`, `feito ${fmtData(o.data)} · ${brl(o.valor_favorita)}`, `<a class="btn sec peq" href="#orc/${o.id}">Abrir e enviar</a>`)).join('') }] : []),
-    ...(viram.length ? [{ k: 'viram', t: '👀 Abriram o orçamento (48h)', n: 0, extra: viram.length, html: viram.map(cVi).join('') }] : [])] });
+    ...(viram.length ? [{ k: 'viram', t: '👀 Abriram o orçamento (48h)', n: nVolta, verm: nVolta > 0, extra: viram.length, html: viram.map(cVi).join('') }] : [])] });
 
   // ---------- Pedidos ----------
   let naoComp = []; try { naoComp = await itensNaoComprados(); } catch (e) { }
