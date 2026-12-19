@@ -432,6 +432,7 @@ function desenharOrc() {
           ${(o.entradas || []).map((e, k) => `<span class="chip on" style="cursor:default">✔ Entrada ${brl(e.v)} + ${e.n}x <button class="x" data-entx="${k}" title="Tirar esta condição" style="margin-left:4px">×</button></span>`).join('')}</div>
         <div id="opcoes"></div>
         <div class="busca" style="margin-top:12px"><input class="in" id="busca" placeholder="+ Adicionar colchão ou outro produto (digite: sharon, michigan, travesseiro…)" autocomplete="off"><div class="drop hide" id="drop"></div></div>
+        <div style="margin-top:14px"><label class="l">💬 Comentário ao cliente <span class="muted">(vai na mensagem do WhatsApp e no link do orçamento)</span></label><textarea class="in" id="cObsCli" rows="2" placeholder="Ex.: a entrega em Rio Preto é por nossa conta">${esc(o.obs_cliente || '')}</textarea></div>
       </div>
     </div>
     <div class="colR">
@@ -468,7 +469,7 @@ function desenharOrc() {
 
   // eventos do cliente
   const liga = (sel, campo) => $(sel).oninput = e => { o[campo] = e.target.value; atualizaContato(); };
-  liga('#cNome', 'cliente_nome'); liga('#cTel', 'telefone'); liga('#cCid', 'cidade'); liga('#cCham', 'chamar_de'); liga('#cCom', 'comentarios'); liga('#cVal', 'validade');
+  liga('#cNome', 'cliente_nome'); liga('#cTel', 'telefone'); liga('#cCid', 'cidade'); liga('#cCham', 'chamar_de'); liga('#cCom', 'comentarios'); liga('#cObsCli', 'obs_cliente'); liga('#cVal', 'validade');
   $('#cNome').onblur = () => { if (!o.chamar_de && o.cliente_nome) { o.chamar_de = o.cliente_nome.trim().split(' ')[0]; $('#cCham').value = o.chamar_de; } };
   $('#cTel').onblur = () => { o.telefone = fmtTel(o.telefone); $('#cTel').value = o.telefone; buscarCliente(); };
   $('#cCid').onblur = () => { o.cidade = normCidade(o.cidade); $('#cCid').value = o.cidade; atualizaContato(); };
@@ -926,7 +927,7 @@ function montarMensagem(o) {
     .replaceAll('{nome}', nome)
     .replaceAll('{voce}', voce(nome + ' ' + (o.cliente_nome || '')))
     .replaceAll('{numero}', o.numero)
-    .replaceAll('{opcoes}', textoOpcoes(o))
+    .replaceAll('{opcoes}', textoOpcoes(o) + (String(o.obs_cliente || '').trim() ? '\n\n📝 ' + String(o.obs_cliente).trim() : ''))
     .replaceAll('{link}', urlCliente(o.token))
     .replaceAll('{validade}', fmtData(o.validade).slice(0, 5))
     .replaceAll('{atendente}', o.atendente_nome || S.perfil.nome);
@@ -970,7 +971,7 @@ async function salvarOrc(acao) {
     const fav = o.opcoes.flatMap(op => op.linhas.map(l => ({ op, l }))).find(x => x.l.favorita);
     const registro = {
       cliente_id, cliente_nome: o.cliente_nome.trim(), chamar_de: o.chamar_de, telefone: o.telefone, cidade: o.cidade,
-      interesse: o.interesse, padrao: o.padrao, comentarios: o.comentarios, arquiteto: o.arquiteto, arquiteto_id: o.arquiteto ? (o.arquiteto_id || null) : null, faixas: o.faixas || FX_PADRAO, validade: o.validade || null, entradas: (o.entradas || []).length ? o.entradas : null, entrada: (o.entradas || [])[0]?.v || null, entrada_parcelas: (o.entradas || [])[0]?.n || null, chamar_em: o.chamar_em || null,
+      interesse: o.interesse, padrao: o.padrao, comentarios: o.comentarios, obs_cliente: String(o.obs_cliente || '').trim() || null, arquiteto: o.arquiteto, arquiteto_id: o.arquiteto ? (o.arquiteto_id || null) : null, faixas: o.faixas || FX_PADRAO, validade: o.validade || null, entradas: (o.entradas || []).length ? o.entradas : null, entrada: (o.entradas || [])[0]?.v || null, entrada_parcelas: (o.entradas || [])[0]?.n || null, chamar_em: o.chamar_em || null,
       video_ids: o.video_ids, status: o.status, retomar_em: o.retomar_em || null, pedido: o.pedido || null,
       toque2_feito: o.toque2_feito || null, toque3_feito: o.toque3_feito || null, toque4_feito: o.toque4_feito || null, toque5_feito: o.toque5_feito || null,
       valor_favorita: fav ? calcLinha(fav.op, fav.l, o.arquiteto).total : null,
