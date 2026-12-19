@@ -76,6 +76,7 @@ body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;back
 .vc b{display:block;font-size:14.5px;line-height:1.3;margin-top:6px;color:#16295a}
 .vc small{display:block;font-size:11px;color:#5d6780;margin-top:2px}
 .val{font-size:12.5px;color:#5d6780;text-align:center;margin:16px 0 10px}
+.obs{background:#fff;border-left:4px solid #1fa855;border-radius:12px;padding:14px 16px;margin:16px 0;box-shadow:0 1px 4px #0001;font-size:15px;line-height:1.45;color:#16295a}.obs b{display:block;font-size:11.5px;letter-spacing:.1em;text-transform:uppercase;color:#5d6780;margin-bottom:4px}
 .bw{display:block;margin:0 14px;background:#1fa855;color:#fff;border-radius:12px;text-align:center;padding:14px;font-weight:700;font-size:15px;text-decoration:none}
 .stars{text-align:center;font-size:12.5px;color:#5d6780;margin-top:12px}
 .stars b{color:#e8a200}
@@ -150,6 +151,7 @@ body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;back
       <h1>Olá, ${esc(o.cliente)}!</h1>
       <p>Orçamento nº ${o.numero}${o.atendente ? ' · atendido por ' + esc(o.atendente) : ''}${nOp > 1 ? `<br>${nOp} produtos neste orçamento` : ''}</p></div>
     <div class="items">${o.opcoes.map(cartao).join('')}</div>
+    ${o.obs_cliente ? `<div class="obs"><b>Observações</b>${esc(o.obs_cliente).replace(/\n/g, '<br>')}</div>` : ''}
     ${o.videos.length ? (() => {
       // vídeos tocam na própria página; só baixam quando o cliente toca (economiza dados)
       const mp4 = v => /\.mp4(\?|$)|\/storage\/v1\/object\//.test(v.url || '');
