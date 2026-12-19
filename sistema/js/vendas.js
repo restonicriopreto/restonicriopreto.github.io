@@ -671,6 +671,7 @@ function dadosRestonic(v, i) {
 }
 // documentos guardados (termo, comprovante do registro): abre com link temporário
 async function abrirDoc(path) {
+  if (/^https?:/.test(path)) return window.open(path, '_blank'); // documento que ficou no Drive da loja
   const w = window.open('', '_blank');
   const { data, error } = await sb.storage.from('documentos').createSignedUrl(path, 3600);
   if (error) { if (w) w.close(); return falhou(error); }
