@@ -84,6 +84,12 @@ if(k==39||k==427||k==228||k==90){e.preventDefault();avancar();return;}
 if(k==37||k==428||k==227||k==89){e.preventDefault();irPara(i-1);return;}
 },true);
 document.addEventListener('click',e=>{if(!rodando||Date.now()-ini<1500||menuAberto)return;abrirMenu();});
-const VER='v10';setInterval(async()=>{try{const t=await (await fetch(location.pathname+'?chk='+Date.now(),{cache:'no-store'})).text();if(t.indexOf("const VER='"+VER+"'")<0&&t.indexOf('const VER=')>0)location.replace(location.pathname+'?r='+Date.now());}catch(e){}},300000);
+// controle pelo sistema (tela TV da loja): pedido "Passar agora" gravado em tv_comando; confere a cada 3 s
+const SBU='https://mveavzfakdloidewlxox.supabase.co',AK='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im12ZWF2emZha2Rsb2lkZXdseG94Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY2ODUwODAsImV4cCI6MjExMjI2MTA4MH0.7Kc_41da1_vNdDMSQmpYe-X99pr8AYQ9sSN2yuC1Ebc';let cmdUlt=null;
+async function verCmd(){try{const r=await fetch(SBU+'/rest/v1/tv_comando?select=id,arquivo,titulo,em&order=id.desc&limit=1',{headers:{apikey:AK,Authorization:'Bearer '+AK},cache:'no-store'});if(!r.ok)return;const d=await r.json();const c=d&&d[0];if(cmdUlt===null){cmdUlt=c?c.id:0;return;}if(!c||c.id<=cmdUlt)return;cmdUlt=c.id;if(Date.now()-new Date(c.em).getTime()>120000)return;passarAgora(c);}catch(e){}}
+async function passarAgora(c){if(!rodando)go();if(menuAberto)fecharMenu();const n=L.findIndex(x=>x.f===c.arquivo);trocando=false;if(n>=0){irPara(n);return;}
+tit.innerHTML='<small>Restonic</small>'+(c.titulo||'');const s=await fonte(c.arquivo);if(blobAtual)URL.revokeObjectURL(blobAtual);blobAtual=s.startsWith('blob:')?s:null;v.src=s;v.muted=false;v.play().catch(()=>{v.muted=true;v.play();});}
+setInterval(verCmd,3000);verCmd();
+const VER='v11';setInterval(async()=>{try{const t=await (await fetch(location.pathname+'?chk='+Date.now(),{cache:'no-store'})).text();if(t.indexOf("const VER='"+VER+"'")<0&&t.indexOf('const VER=')>0)location.replace(location.pathname+'?r='+Date.now());}catch(e){}},300000);
 if(window.fully||/Fully/i.test(navigator.userAgent))setTimeout(go,800);
 </script></body></html>
