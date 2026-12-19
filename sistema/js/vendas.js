@@ -332,7 +332,7 @@ async function fecharVenda(o) {
 }
 
 // item com custo conhecido (custo zero só para peça do estoque que entrou sem custo, ex.: VP)
-const temCusto = i => i.custo_unit != null && (Number(i.custo_unit) > 0 || i.origem === 'estoque');
+const temCusto = (i, dia) => i.custo_unit != null && (Number(i.custo_unit) > 0 || i.origem === 'estoque' || (dia || '9') < '2026-12-19'); // venda antiga (antes da regra): custo zero fica como está
 // janela que pede o custo unitário dos itens sem custo (grava em it.custo_unit). Devolve true se tudo foi preenchido
 function pedirCustos(lista, alterar) {
   return new Promise(ok => {
@@ -385,12 +385,12 @@ async function telaVenda(id) {
   const { data: creds } = await sb.from('creditos').select('*').eq('venda_id', id);
   try { await carregarCustos(); } catch (e) { } // código da fábrica para o termo e o registro
   const its = (v.venda_itens || []).sort((a, b) => a.ordem - b.ordem), rec = (v.receber || []).sort((a, b) => a.parcela - b.parcela);
-  const cmv = its.filter(i => !i.devolvido_em).reduce((s, i) => s + (Number(i.custo_unit) || 0) * i.qtd, 0), semCusto = its.filter(i => !i.devolvido_em && !temCusto(i)).length;
+  const cmv = its.filter(i => !i.devolvido_em).reduce((s, i) => s + (Number(i.custo_unit) || 0) * i.qtd, 0), semCusto = its.filter(i => !i.devolvido_em && !temCusto(i, v.data)).length;
   const main = moldura('vendas', `<h1>Venda nº ${v.numero} <span>${fmtData(v.data)} · ${esc(v.vendedor || '')}${v.orcamento_id ? ` · <a href="#orc/${v.orcamento_id}">ver orçamento</a>` : ''}</span></h1>
    <div class="cols"><div class="colL">
     <div class="card"><h3>Itens</h3>
      <table class="t" style="box-shadow:none"><tr><th>Item</th><th>Qtd</th><th style="text-align:right">Valor</th><th>Origem</th><th></th></tr>
-     ${its.map(i => `<tr style="${i.devolvido_em ? 'opacity:.55' : ''}"><td><b>${lnkProd(i.produto_id, i.descricao)}</b><div class="small muted">${esc(medidaTxt(i.medida) || '')}${i.tecido ? ' · ' + esc(i.tecido) : ''}${i.obs ? ' · ' + esc(i.obs) : ''}${i.serie ? ' · série ' + esc(i.serie) : ''}</div>${i.devolvido_em ? '' : temCusto(i) ? `<div class="small cu" hidden style="color:#5d6780">Custo ${brl2(i.custo_unit)}${i.qtd > 1 ? ` × ${i.qtd} = ${brl2(i.custo_unit * i.qtd)}` : ''} <button class="btn lnk peq" data-cu="${i.id}">alterar</button></div>` : `<div class="small" style="color:var(--verm);font-weight:700">⚠ Sem custo <button class="btn peq" data-cu="${i.id}">Informar custo</button></div>`}</td><td>${i.qtd}</td><td style="text-align:right">${brl(i.valor)}</td>
+     ${its.map(i => `<tr style="${i.devolvido_em ? 'opacity:.55' : ''}"><td><b>${lnkProd(i.produto_id, i.descricao)}</b><div class="small muted">${esc(medidaTxt(i.medida) || '')}${i.tecido ? ' · ' + esc(i.tecido) : ''}${i.obs ? ' · ' + esc(i.obs) : ''}${i.serie ? ' · série ' + esc(i.serie) : ''}</div>${i.devolvido_em ? '' : temCusto(i, v.data) ? `<div class="small cu" hidden style="color:#5d6780">Custo ${brl2(i.custo_unit)}${i.qtd > 1 ? ` × ${i.qtd} = ${brl2(i.custo_unit * i.qtd)}` : ''} <button class="btn lnk peq" data-cu="${i.id}">alterar</button></div>` : `<div class="small" style="color:var(--verm);font-weight:700">⚠ Sem custo <button class="btn peq" data-cu="${i.id}">Informar custo</button></div>`}</td><td>${i.qtd}</td><td style="text-align:right">${brl(i.valor)}</td>
        <td>${i.origem === 'estoque' ? 'Estoque da loja' : i.origem === 'showroom' ? 'Peça do showroom' : `Pedido em ${fmtData(i.data_pedido)}`}</td>
        <td style="white-space:nowrap">${i.devolvido_em ? `<span class="vtag a" title="${esc(i.devolvido_por || '')}">Devolvido ${fmtDataCurta(i.devolvido_em)}</span>` : i.entregue_em ? `<span class="vtag v" title="${esc(i.entregue_por || '')}">Entregue ${fmtDataCurta(i.entregue_em)}${i.entregue_por ? ' · ' + esc(i.entregue_por.split(' ')[0]) : ''}</span>`
          : i.origem === 'pedido' && !i.chegou_em && i.triangulada ? `<span class="vtag c" title="Venda triangulada: a fábrica entrega direto no cliente">🚚 Fábrica entrega <button class="x" data-trioff="${i.id}" title="Desfazer: vai chegar na loja">×</button></span> <button class="btn peq" data-tri="${i.id}">✔ Entregue</button>`
