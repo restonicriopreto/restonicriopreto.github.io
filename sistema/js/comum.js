@@ -105,8 +105,14 @@ function linkWA(tel, texto) {
   const fone = foneWA(tel);
   const t = encodeURIComponent(texto || '');
   const celular = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
+  if (!celular && waApp()) return `whatsapp://send?phone=${fone}&text=${t}`; // aplicativo do WhatsApp instalado neste PC
   return celular ? `https://wa.me/${fone}?text=${t}` : `https://web.whatsapp.com/send?phone=${fone}&text=${t}`;
 }
+// WhatsApp neste computador: 'app' (aplicativo do Windows) ou WhatsApp Web (padrão). Fica guardado só neste PC.
+function waApp() { try { return localStorage.getItem('wa_modo') === 'app'; } catch (e) { return false; } }
+function waModo(m) { try { localStorage.setItem('wa_modo', m); } catch (e) {} }
+// link do aplicativo abre direto no WhatsApp, sem aba em branco
+(function () { const wo = window.open; window.open = function (u, ...r) { if (typeof u === 'string' && u.startsWith('whatsapp:')) { location.href = u; return window; } return wo.call(window, u, ...r); }; })();
 function urlCliente(token) {
   // link curto: 12 primeiros caracteres do código (impossível de adivinhar)
   return `${location.origin}/orcamento/?t=${String(token).replace(/-/g, '').slice(0, 12)}`;
