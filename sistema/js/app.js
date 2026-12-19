@@ -933,7 +933,7 @@ function montarMensagem(o) {
 // quando o navegador bloqueia a aba nova: mostra um botão para abrir
 function abrirLink(url, rot) {
   const m = document.createElement('div'); m.className = 'modal'; document.body.appendChild(m); m.__fechar = () => m.remove();
-  m.innerHTML = `<div class="painel" style="max-width:420px;text-align:center"><p>Orçamento salvo ✔</p><a class="btn wa" href="${esc(url)}" target="_blank" rel="noopener" style="display:block;margin:12px 0">${rot}</a><button class="btn lnk" data-x>Fechar</button></div>`;
+  m.innerHTML = `<div class="painel" style="max-width:420px;text-align:center"><p>Orçamento salvo ✔</p><a class="btn wa" href="${esc(url)}" ${url.startsWith('whatsapp:') ? '' : 'target="_blank" rel="noopener"'} style="display:block;margin:12px 0">${rot}</a><button class="btn lnk" data-x>Fechar</button></div>`;
   $('a', m).onclick = () => setTimeout(() => m.remove(), 300); $('[data-x]', m).onclick = m.__fechar;
 }
 async function salvarOrc(acao) {
@@ -949,7 +949,7 @@ async function salvarOrc(acao) {
   if (window.__salvandoOrc) return; // evita gravar duas vezes com clique duplo
   window.__salvandoOrc = true; $$('#bEnviar,#bSalvar,#bImp').forEach(b => b.disabled = true);
   o.cidade = normCidade(o.cidade);
-  const janela = acao !== 'salvar' ? window.open('', '_blank') : null; // abre já (evita bloqueio de pop-up)
+  const janela = acao !== 'salvar' && !(acao === 'enviar' && waApp()) ? window.open('', '_blank') : null; // abre já (evita bloqueio de pop-up); aplicativo do WhatsApp não precisa
   try {
     // cliente
     let cliente_id = o.cliente_id || null;
@@ -996,6 +996,7 @@ async function salvarOrc(acao) {
     Object.assign(o, salvo);
     const destino = acao === 'enviar' ? linkWA(o.telefone, montarMensagem(o)) : acao === 'imprimir' ? urlCliente(o.token) + '&nv=1&print=1' : null;
     if (destino && janela) janela.location = destino;
+    else if (destino && destino.startsWith('whatsapp:') && (!navigator.userActivation || navigator.userActivation.isActive)) location.href = destino;
     else if (destino) abrirLink(destino, acao === 'enviar' ? '💬 Abrir o WhatsApp' : '🖨️ Abrir para imprimir');
     toast(`Orçamento nº ${o.numero} salvo ✔`); window.__sujo = false;
     if (location.hash !== '#orc/' + o.id) history.replaceState(null, '', '#orc/' + o.id);
@@ -1284,6 +1285,10 @@ async function telaAjustes() {
       <div class="row" style="margin-top:10px"><input class="in" id="vT" placeholder="Título (ex.: Látex natural)"><input class="in" id="vU" placeholder="Link do vídeo"><select class="in" id="vUso" style="width:auto"><option value="tecnologia">Tecnologia (vai no link)</option><option value="toque2">2º toque (Rolled)</option></select><button class="btn peq" id="vAdd">Adicionar</button></div>
       <div class="row" style="margin-top:10px"><label class="btn sec peq">📹 Enviar vídeos do computador<input type="file" id="vArq" accept="video/*" multiple hidden></label>
       <span class="small muted">O nome do arquivo vira o nome da tecnologia (ex.: VIDEO COOPER COOLING.mp4 → Cooper Cooling). O vídeo vai sozinho no orçamento de todo colchão que tem esse nome na descrição.</span></div></div>
+    <div class="card"><h3>WhatsApp neste computador</h3><div class="row">
+      <label class="vid"><input type="radio" name="waM" value="app" ${waApp() ? 'checked' : ''}> Aplicativo do WhatsApp (instalado no Windows): abre na hora, sem carregar</label>
+      <label class="vid"><input type="radio" name="waM" value="web" ${waApp() ? '' : 'checked'}> WhatsApp Web (navegador)</label></div>
+      <p class="small muted" style="margin-top:4px">Vale só para este computador e já fica salvo ao clicar. No celular continua abrindo o WhatsApp normal.</p></div>
     <div class="card"><h3>Geral</h3><div class="grid" style="grid-template-columns:1fr 1fr">
       <div><label class="l">WhatsApp da loja (botão da página do cliente)</label><input class="in" id="aWa" value="${esc(c.whatsapp_loja || '')}"></div>
       <div><label class="l">Validade padrão do orçamento (dias)</label><input class="in" id="aVal" value="${esc(c.validade_dias || 7)}"></div></div></div>
@@ -1293,6 +1298,7 @@ async function telaAjustes() {
     $('#vids').innerHTML = S.videos.map(v => `<div class="row" style="padding:5px 0;border-bottom:1px solid #f1f3f8"><b style="min-width:200px">${esc(v.titulo)}</b><a class="small sp" href="${esc(v.url)}" target="_blank">${esc(v.url)}</a><span class="st">${v.uso === 'toque2' ? '2º toque' : v.uso === 'restonic' ? 'Restonic · ' + esc(v.grupo || '') : 'tecnologia'}</span><button class="x" data-rv="${v.id}">×</button></div>`).join('') || '<p class="muted small">Nenhum vídeo.</p>';
     $$('[data-rv]').forEach(b => b.onclick = async () => { if (!confirm('Remover este vídeo?')) return; await sb.from('videos').delete().eq('id', b.dataset.rv); S.videos = S.videos.filter(v => v.id != b.dataset.rv); desenharVids(); });
   };
+  $$('[name=waM]').forEach(r => r.onchange = () => { waModo(r.value); toast(r.value === 'app' ? 'Este computador vai abrir o aplicativo do WhatsApp ✔' : 'Este computador vai abrir o WhatsApp Web ✔'); });
   desenharVids();
   $('#vAdd').onclick = async () => {
     const titulo = $('#vT').value.trim(), url = $('#vU').value.trim(), uso = $('#vUso').value;
