@@ -1,5 +1,5 @@
 // ===== Restonic Rio Preto – celular: barra de baixo, menu, Preço rápido e dica do rolled =====
-const BBAR = [['hoje', '#hoje', '🏠', 'Hoje'], ['preco', '#preco', '💲', 'Preço'], ['vendas', '#vendas', '🧾', 'Vendas'], ['estoque', '#estoque', '📦', 'Estoque']];
+const BBAR = [['hoje', '#hoje', '🏠', 'Hoje'], ['preco', '#preco', '💲', 'Preço'], ['vendas', '#vendas', '🧾', 'Vendas'], ['estoque', '#estoque', '📦', 'Estoque'], ['tv', '#tv', '📺', 'TV']];
 (function () {
   const orig = moldura;
   moldura = function (ativo, conteudo) {
