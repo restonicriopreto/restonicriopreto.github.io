@@ -1119,6 +1119,7 @@ function editarProduto(p0) {
     <div class="row" style="margin-top:18px"><button class="btn sp" id="pSalvar">Salvar produto</button><button class="btn sec" id="pCanc">Cancelar</button></div>
   </div>`;
   document.body.appendChild(m);
+  listaBusca($('#pForn', m), () => S.produtos.map(x => x.fornecedor));
   // só sai sem salvar depois de confirmar (clicar fora da janela não fecha mais)
   let mexeu = false;
   m.addEventListener('input', () => mexeu = true); m.addEventListener('change', () => mexeu = true);
