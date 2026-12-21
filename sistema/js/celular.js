@@ -43,6 +43,9 @@ function telaPreco() {
     $$('[data-p]').forEach(d => d.onclick = () => { PR.id = Number(d.dataset.p); const p = produto(PR.id); const ms = ordenar(Object.keys(p.precos));
       PR.med = ms.includes('Queen') ? 'Queen' : ms[0]; PR.tec = tecPadrao(p, PR.med, ''); PR.base = null; mostrar(); });
   };
+  const voltaLista = () => { PR.id = null; PR.base = null; lista(); busca.focus(); };
+  // Esc com um produto aberto volta para a lista (não sai da tela)
+  window.__escPreco = () => { if (location.hash !== '#preco' || !PR.id || !$('#prVolta')) return false; voltaLista(); return true; };
   const mostrar = () => {
     const p = produto(PR.id); if (!p) return lista();
     const ms = ordenar(Object.keys(p.precos)); if (!ms.includes(PR.med)) PR.med = ms[0];
@@ -64,7 +67,8 @@ function telaPreco() {
     const c = calcLinha({ preco_18x: pc.preco_18x, preco_de: pc.preco_de, qtd: 1 }, bp && bpc ? { base_nome: bp.nome, preco_base_18x: bpc.preco_18x, preco_base_de: bpc.preco_de } : null, false);
     const f18 = c.faixas.find(x => x.k === '18x');
     $('#prC').innerHTML = `<div class="pr-card">
-      <div class="row"><b style="font-size:18px" class="sp">${esc(p.nome)}${bp ? ' + ' + esc(nomeB(bp)) + (tecBase(bp) ? ` <span class="small muted">(${esc(/^\d+$|^[A-Z]\+?$/.test(tecBase(bp)) ? 'faixa ' + tecBase(bp) : tecBase(bp))})</span>` : '') : ''}</b><button class="btn lnk peq" id="prVolta">trocar</button></div>
+      <button class="btn sec peq" id="prVolta" style="margin-bottom:10px">← Trocar produto <span class="small muted">(Esc)</span></button>
+      <div class="row"><b style="font-size:18px" class="sp">${esc(p.nome)}${bp ? ' + ' + esc(nomeB(bp)) + (tecBase(bp) ? ` <span class="small muted">(${esc(/^\d+$|^[A-Z]\+?$/.test(tecBase(bp)) ? 'faixa ' + tecBase(bp) : tecBase(bp))})</span>` : '') : ''}</b></div>
       ${ms.length > 1 ? `<div class="pr-chips">${ms.map(m => `<span class="${m === PR.med ? 'on' : ''}" data-m="${esc(m)}">${esc(m)}${MEDIDAS[m] ? ' <small>' + MEDIDAS[m] + '</small>' : ''}</span>`).join('')}</div>` : ''}
       ${p.tecs.length > 1 ? `<div class="pr-chips">${p.tecs.filter(t => p.precosT[t]?.[PR.med]).map(t => `<span class="${t === PR.tec ? 'on' : ''}" data-t="${esc(t)}">${esc(t)}</span>`).join('')}</div>` : ''}
       ${c.de ? `<div class="pr-de">De ${brl(c.de)}</div>` : ''}
@@ -72,7 +76,7 @@ function telaPreco() {
       <div class="pr-fx">${c.faixas.filter(x => x.k !== '18x' && x.k !== 'pixg').map(x => `<span class="n ${x.k === 'pix' ? 'pr-pix' : ''}">${x.k === 'pix' ? 'PIX / débito' : x.rot}</span><span class="small muted">${x.k === 'pix' ? 'à vista' : x.n + 'x de ' + brl(x.parcela)}</span><span class="v ${x.k === 'pix' ? 'pr-pix' : ''}">${brl(x.total)}</span>`).join('')}</div>
       ${bases.length ? `<div style="margin-top:14px"><b>${bp ? 'Base' : '+ base'}</b><div class="pr-chips"><span class="${!bp ? 'on' : ''}" data-b="">sem base</span>${bases.map(b => `<span class="${b.id === PR.base ? 'on' : ''}" data-b="${b.id}">${esc(nomeB(b))}</span>`).join('')}</div></div>` : ''}
     </div>`;
-    $('#prVolta').onclick = () => { PR.id = null; PR.base = null; lista(); busca.focus(); };
+    $('#prVolta').onclick = voltaLista;
     $$('[data-m]').forEach(s => s.onclick = () => { PR.med = s.dataset.m; mostrar(); });
     $$('[data-t]').forEach(s => s.onclick = () => { PR.tec = s.dataset.t; mostrar(); });
     $$('[data-b]').forEach(s => s.onclick = () => { PR.base = s.dataset.b ? Number(s.dataset.b) : null; mostrar(); });
