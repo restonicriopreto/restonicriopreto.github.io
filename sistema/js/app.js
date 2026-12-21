@@ -296,10 +296,14 @@ function proximoPasso(o) {
     if (!o.retomar_em) return { tipo: 'adiou', quando: hoje, txt: '⚠️ Falta data de retomada' };
     return { tipo: 'adiou', toque: 'adiou', quando: o.retomar_em, txt: 'Retomar contato' };
   }
-  const t2 = o.chamar_em || somaDias(o.data, 2);
-  const t3 = somaDias(o.toque2_feito || t2, 5);
-  const t4 = somaDias(o.toque3_feito || t3, 10);
-  const t5 = somaDias(o.toque4_feito || t4, 15);
+  // 2º toque: 2 dias depois do envio (ou da data do orçamento, o que for mais tarde); domingo passa para segunda (regra do Vitor 21/12)
+  const envio = o.enviado_em ? new Date(o.enviado_em).toLocaleDateString('sv-SE') : '';
+  const base = envio > (o.data || '') ? envio : o.data;
+  const semDom = iso => new Date(iso + 'T12:00:00').getDay() === 0 ? somaDias(iso, 1) : iso;
+  const t2 = o.chamar_em || semDom(somaDias(base, 2));
+  const t3 = semDom(somaDias(o.toque2_feito || t2, 5));
+  const t4 = semDom(somaDias(o.toque3_feito || t3, 10));
+  const t5 = semDom(somaDias(o.toque4_feito || t4, 15));
   if (!o.toque2_feito) return { tipo: 'toque', toque: 'toque2', n: 2, quando: t2, txt: '2º toque' };
   if (!o.toque3_feito) return { tipo: 'toque', toque: 'toque3', n: 3, quando: t3, txt: '3º toque' };
   if (!o.toque4_feito) return { tipo: 'toque', toque: 'toque4', n: 4, quando: t4, txt: '4º toque' };
@@ -314,7 +318,7 @@ function msgToque(o, toque) {
 }
 
 async function atualizarBadge() {
-  const { data } = await sb.from('orcamentos').select('id,data,status,retomar_em,toque2_feito,toque3_feito,toque4_feito,toque5_feito,reeng_feito').not('status', 'in', '("Venda Efetuada","Desistência")');
+  const { data } = await sb.from('orcamentos').select('id,data,status,retomar_em,enviado_em,chamar_em,toque2_feito,toque3_feito,toque4_feito,toque5_feito,reeng_feito').not('status', 'in', '("Venda Efetuada","Desistência")');
   const hoje = hojeISO();
   const n = (data || []).filter(o => { const p = proximoPasso(o); return p.quando && p.quando <= hoje && !['fechado', 'adiou', 'reeng', 'decidir'].includes(p.tipo) && (o.data || '') >= somaDias(hoje, -30); }).length;
   const b = $('#bHoje'); if (b) { b.textContent = n; b.classList.toggle('hide', !n); }
