@@ -394,6 +394,10 @@ function novoOrc() {
 }
 
 async function telaOrcamento(id) {
+  // peças expostas no showroom (para oferecer o preço de showroom no orçamento)
+  sb.from('unidades').select('produto_id, medida').eq('local', 'showroom').is('venda_item_id', null).then(({ data }) => {
+    S.srDisp = {}; (data || []).forEach(u => { const k = u.produto_id + '|' + (u.medida || 'Único'); S.srDisp[k] = (S.srDisp[k] || 0) + 1; });
+    if ($('#opcoes') && E && E.opcoes) desenharOpcoes(); });
   if (id) {
     const { data, error } = await sb.from('orcamentos').select('*, orcamento_opcoes(*, orcamento_linhas(*))').eq('id', id).single();
     if (error) return falhou(error);
@@ -789,7 +793,7 @@ function desenharOpcoes() {
               if (x.k === 'pix') return `<div class="p${off}" data-pix data-v="${brl(x.total)}" data-g="${brl(c.gaveta)}" style="user-select:none;cursor:default"><small>PIX (−10%)</small><b>${brl(x.total)}</b></div>`;
               return `<div class="p${off}"><small>${x.rot} (−${Math.round((1 - x.f) * 100)}%)</small><b>${brl(x.total)}</b><i>${x.n}x de ${num(x.parcela)}</i></div>`; }).join('')}
             ${entradasDe(E).map(e => { const en = calcEntrada(c, e.v, e.n); return en.invalida ? `<div class="p"><small>Entrada ${brl(e.v)}</small><b style="color:#c0392b">maior que o PIX</b></div>` : `<div class="p"><small>Entrada + ${en.n}x</small><b>${brl(en.entrada)}</b><i>+ ${en.n}x de ${num(en.parcela)}</i></div>`; }).join('')}
-          </div></div>`;
+          </div>${srBox(op, l, arq)}</div>`;
       }).join('')}
       ${op.medida && ehColchao && ehSolo(op) ? '<p class="small muted" style="margin-top:8px">Para montar o conjunto, adicione a base (ou cabeceira) pela busca abaixo e arraste para cima deste colchão.</p>' : ''}
       ${op.medida && E.opcoes.length > 1 ? `<button class="btn sec peq" data-pronta="${i}" style="margin-top:8px">✔ Pronto</button>` : ''}
@@ -842,9 +846,39 @@ function desenharOpcoes() {
         pix.oncontextmenu = e => e.preventDefault();
       }
       $$('[data-segm] span', le).forEach(s => s.onclick = () => { l.separado = s.dataset.s === '1'; desenharOpcoes(); });
+      // peça do showroom: marca as peças e o desconto adicional (padrão 15%)
+      $$('[data-srk]', le).forEach(cb => cb.onchange = () => {
+        const k = cb.dataset.srk, s = l.showroom || { pct: 15, c: false, b: false, x: [] };
+        if (k === 'c') s.c = cb.checked; else if (k === 'b') s.b = cb.checked; else { const n = Number(k.slice(1)); s.x = (s.x || []).filter(z => z !== n); if (cb.checked) s.x.push(n); }
+        const pc = srPecas(op, l, s).filter(x => x.k === 'c' ? s.c : x.k === 'b' ? s.b : s.x.includes(Number(x.k.slice(1))));
+        s.qtd = pc.length ? Math.min(...pc.map(x => x.n)) : 0;
+        l.showroom = pc.length ? s : null; window.__sujo = true; desenharOpcoes(); });
+      const srp = $('[data-srpct]', le); if (srp) srp.onchange = () => { l.showroom.pct = Math.max(0, Math.min(90, Number(String(srp.value).replace(',', '.')) || 0)); window.__sujo = true; desenharOpcoes(); };
       const rml = $('[data-rml]', le); if (rml) rml.onclick = () => { op.linhas.splice(Number(le.dataset.l), 1); garantirFavorita(); desenharOpcoes(); };
     });
   });
+}
+// ---------- peça do showroom no orçamento ----------
+const srQtd = (pid, med) => (S.srDisp || {})[pid + '|' + (med || 'Único')] || 0;
+// peças desta linha que estão no showroom (e as já marcadas, mesmo que tenham saído)
+function srPecas(op, l, s) {
+  s = s || l.showroom || {}; const r = [], p = produto(op.produto_id);
+  const n0 = srQtd(op.produto_id, op.medida); if (n0 || s.c) r.push({ k: 'c', nome: p?.tipo === 'colchao' ? 'colchão' : op.produto_nome, n: n0 });
+  if (l.base_id) { const b = produto(l.base_id), n1 = srQtd(l.base_id, medidaBase(b, op.medida)); if (n1 || s.b) r.push({ k: 'b', nome: l.base_nome, n: n1 }); }
+  (l.extras || []).forEach((x, i) => { const n2 = srQtd(x.produto_id, x.medida); if (n2 || (s.x || []).includes(i)) r.push({ k: 'x' + i, nome: x.nome, n: n2 }); });
+  return r;
+}
+function srBox(op, l, arq) {
+  const s = l.showroom, pc = srPecas(op, l);
+  if (!pc.length) return '';
+  const marc = k => !!s && (k === 'c' ? s.c : k === 'b' ? s.b : (s.x || []).includes(Number(k.slice(1))));
+  const sr = linhaShowroom(op, l), cs = sr && calcLinha(sr.op, sr.l, arq);
+  const fx = cs ? cs.faixas.filter(x => (E.faixas || FX_PADRAO).includes(x.k)) : [];
+  return `<div style="margin-top:8px;padding:8px 10px;border:1px dashed #b9c3d6;border-radius:8px;background:#f8fafc">
+    <div class="row" style="flex-wrap:wrap;gap:10px"><b class="small">🏬 Tem no showroom:</b>${pc.map(x => `<label class="small" style="display:inline-flex;gap:4px;align-items:center;cursor:pointer"><input type="checkbox" data-srk="${x.k}" ${marc(x.k) ? 'checked' : ''}> ${esc(x.nome)} <span class="muted">(${x.n || 'saiu'})</span></label>`).join('')}
+    ${s ? `<span class="sp"></span><span class="small muted">Desconto adicional</span><input class="in" data-srpct value="${s.pct}" inputmode="decimal" style="width:56px;text-align:center"><span class="small">%</span>` : '<span class="small muted">marque para mandar também o preço da peça do showroom</span>'}</div>
+    ${cs ? `<div class="small" style="margin-top:6px">Peça do showroom${sr.menos ? ` (${sr.qtd} un.)` : ''}: ${cs.de ? `<s class="muted">De ${brl(cs.de)}</s> ` : ''}${fx.map(x => `<b>${brl(x.total)}</b> ${ehPix(x) ? 'no PIX' : 'em ' + x.n + 'x'}`).join(' · ')}</div>` : ''}
+  </div>`;
 }
 const ehSolo = op => op.linhas.length === 1 && !op.linhas[0].base_id && !(op.linhas[0].extras || []).length;
 const novaLinha = () => ({ base_id: null, base_nome: null, tecido: '', preco_base_18x: 0, preco_base_de: null, separado: false, favorita: false, extras: [] });
@@ -903,13 +937,17 @@ function textoOpcoes(o) {
     const med = op.medida === 'Único' ? '' : op.medida;
     const linhas = op.linhas.map(l => {
       const c = calcLinha(op, l, o.arquiteto);
-      const sel = c.faixas.filter(x => (o.faixas || FX_PADRAO).includes(x.k));
-      // a mais cara marcada vai primeiro (com o "por"); a entrada no meio; o PIX sempre por último
-      const t0 = sel[0] || c.faixas[0], outros = sel.slice(1).filter(x => !ehPix(x)), px = sel.slice(1).find(ehPix);
-      const ens = entradasDe(o).map(e => calcEntrada(c, e.v, e.n)).filter(en => en && !en.invalida);
-      const partes = [ehPix(t0) ? `*${num(t0.total)}* no PIX` : `*${num(t0.total)}* em ${t0.n}x de ${num(t0.parcela)}`, ...outros.map(x => `${x.n}x de ${num(x.parcela)}`),
-        ...ens.map(en => `entrada de ${num(en.entrada)} + ${en.n}x de ${num(en.parcela)}`), px ? `*PIX ${num(px.total)}*` : ''].filter(Boolean);
-      const preco = `${c.de ? `De ${num(c.de)} por ` : ''}${partes.join(' · ')}`;
+      const txtPreco = c => {
+        const sel = c.faixas.filter(x => (o.faixas || FX_PADRAO).includes(x.k));
+        // a mais cara marcada vai primeiro (com o "por"); a entrada no meio; o PIX sempre por último
+        const t0 = sel[0] || c.faixas[0], outros = sel.slice(1).filter(x => !ehPix(x)), px = sel.slice(1).find(ehPix);
+        const ens = entradasDe(o).map(e => calcEntrada(c, e.v, e.n)).filter(en => en && !en.invalida);
+        const partes = [ehPix(t0) ? `*${num(t0.total)}* no PIX` : `*${num(t0.total)}* em ${t0.n}x de ${num(t0.parcela)}`, ...outros.map(x => `${x.n}x de ${num(x.parcela)}`),
+          ...ens.map(en => `entrada de ${num(en.entrada)} + ${en.n}x de ${num(en.parcela)}`), px ? `*PIX ${num(px.total)}*` : ''].filter(Boolean);
+        return `${c.de ? `De ${num(c.de)} por ` : ''}${partes.join(' · ')}`; };
+      // peça do showroom: segundo preço logo abaixo do da peça nova
+      const sr = linhaShowroom(op, l);
+      const preco = txtPreco(c) + (sr ? `\n🏬 Peça do showroom${sr.menos ? ` (${sr.qtd} un.)` : ''}: ${txtPreco(calcLinha(sr.op, sr.l, o.arquiteto))}` : '');
       const pecas = [l.base_nome, ...(l.extras || []).map(x => x.nome)].filter(Boolean);
       const fp = formaPrincipal(o.faixas), pp = c.pecas(fp.f);
       const sep = pecas.length && l.separado ? `\n(${[`${p?.tipo === 'colchao' ? 'colchão' : minus(op.produto_nome)} ${num(pp.colchao)}`, l.base_nome ? `${minus(l.base_nome)} ${num(pp.base)}` : '', ...pp.extras.map(e => `${minus(e.nome)} ${num(e.valor)}`)].filter(Boolean).join(' + ')} ${rotForma(fp)})` : '';
@@ -998,7 +1036,7 @@ async function salvarOrc(acao) {
     for (const [i, op] of o.opcoes.entries()) {
       const { data: no, error: e1 } = await sb.from('orcamento_opcoes').insert({ orcamento_id: salvo.id, ordem: i + 1, qtd: op.qtd || 1, produto_id: op.produto_id, produto_nome: op.produto_nome, medida: op.medida, tecido: op.tecido || '', preco_18x: op.preco_18x, preco_de: op.preco_de }).select('id').single();
       if (e1) throw e1;
-      const linhas = op.linhas.map((l, j) => ({ opcao_id: no.id, ordem: j + 1, base_id: l.base_id, base_nome: l.base_nome, tecido: l.tecido, preco_base_18x: l.preco_base_18x || 0, preco_base_de: l.preco_base_de, separado: !!l.separado, favorita: !!l.favorita, extras: l.extras || [] }));
+      const linhas = op.linhas.map((l, j) => ({ opcao_id: no.id, ordem: j + 1, base_id: l.base_id, base_nome: l.base_nome, tecido: l.tecido, preco_base_18x: l.preco_base_18x || 0, preco_base_de: l.preco_base_de, separado: !!l.separado, favorita: !!l.favorita, extras: l.extras || [], showroom: l.showroom || null }));
       const { error: e2 } = await sb.from('orcamento_linhas').insert(linhas);
       if (e2) throw e2;
     }
