@@ -183,17 +183,17 @@ async function cardsShowroom(el) {
     h2.innerHTML = `<h2>📦 Rolled perto da data de abrir <span class="muted small">(${rol.length})</span></h2>` + rol.map(u => `<div class="tarefa"><span class="tg ${u.abrir_ate < hoje ? 'atr' : 'hj'}">${u.abrir_ate < hoje ? 'VENCIDO' : 'ATÉ ' + fmtDataCurta(u.abrir_ate)}</span>
       <div class="info"><b>${esc(produto(u.produto_id)?.nome || '?')} ${esc(medidaTxt(u.medida) || '')}</b><small>abrir até ${fmtData(u.abrir_ate)}${u.serie ? ' · série ' + esc(u.serie) : ''}${u.local === 'showroom' ? ' · no showroom' : ''} · priorizar na venda ou desenrolar</small></div></div>`).join('');
     el.appendChild(h2); }
-  const { data } = await sb.from('unidades').select('id, produto_id, medida, serie, chegou_loja, oferta_em').eq('local', 'showroom').is('venda_item_id', null).lte('oferta_em', hojeISO()).order('oferta_em');
+  const { data } = await sb.from('unidades').select('id, produto_id, medida, serie, chegou_loja, oferta_em').eq('local', 'showroom').is('venda_item_id', null).is('liberado_em', null).lte('oferta_em', hojeISO()).order('oferta_em');
   if (!data?.length) return;
   const h = document.createElement('div');
   h.innerHTML = `<h2>🛏️ Showroom: já pode entrar em oferta <span class="muted small">(${data.length})</span></h2>` + data.map(u => `<div class="tarefa"><span class="tg pr">OFERTA</span>
     <div class="info"><b>${esc(produto(u.produto_id)?.nome || '?')} ${esc(medidaTxt(u.medida) || '')}</b><small>pode ir para oferta desde ${fmtData(u.oferta_em)}${u.serie ? ' · série ' + esc(u.serie) : ''}</small></div>
-    <button class="btn sec peq" data-lib="${u.id}">Liberar para venda</button></div>`).join('');
+    <button class="btn sec peq" data-lib="${u.id}">🏷️ Colocar em oferta</button></div>`).join('');
   el.appendChild(h);
   $$('[data-lib]', h).forEach(b => b.onclick = () => liberarShowroom(Number(b.dataset.lib), telaHoje));
 }
 async function liberarShowroom(id, depois) {
-  if (!confirm('Liberar esta peça do showroom para venda? Ela passa a contar no estoque disponível (como oferta de mostruário).')) return;
+  if (!confirm('Colocar esta peça em oferta? Ela continua no showroom, só fica marcada como em oferta (pode vender).')) return;
   const { error } = await sb.rpc('liberar_showroom', { p_unidade: id, quem: S.perfil?.nome || '' });
-  if (error) return falhou(error); toast('Peça liberada para venda ✔'); depois && depois();
+  if (error) return falhou(error); toast('Peça em oferta ✔'); depois && depois();
 }
