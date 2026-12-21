@@ -96,6 +96,13 @@ async function conferirNota(N, xml) {
     // sem pedido escolhido: usa o pedido da primeira peça ligada
     if (!compra) { const a = abertos().find(({ i }) => its.some(x => x.compra_item_id === i.id)); if (a) compra = a.c; } };
   ligar();
+  // contas que já existem para os pedidos (ex.: pago antecipado): não cria de novo
+  const { data: jaPg } = pedidos.length ? await sb.from('pagar').select('compra_id, valor, vencimento, pago_em, descricao').in('compra_id', pedidos.map(c => c.id)) : { data: [] };
+  const FORMAS = ['Boleto', 'PIX', 'Cartão', 'Dinheiro', 'Transferência'];
+  // fatura: duplicatas da nota, ou uma conta só com o total (dá para mudar forma, data, valor e dividir)
+  const fat = N.dups.length ? N.dups.map(d => ({ vencimento: d.vencimento, valor: Number(d.valor), forma: 'Boleto' })) : [{ vencimento: N.emissao, valor: Number(N.valor), forma: 'PIX' }];
+  const ligadas = () => [...new Set(its.map(x => x.compra_item_id).filter(Boolean).map(id => abertos().find(a => a.i.id === id)?.c).filter(Boolean))];
+  const existentes = () => { const ids = ligadas().map(c => c.id); return (jaPg || []).filter(p => ids.includes(p.compra_id)); };
   const m = document.createElement('div'); m.className = 'modal'; document.body.appendChild(m);
   m.__fechar = () => { if (confirm('Sair sem lançar a nota?')) m.remove(); };
   const prodOpts = S.produtos.filter(p => p.ativo).map(p => `<option value="${esc(rotLista(p))}">`).join('');
@@ -128,9 +135,11 @@ async function conferirNota(N, xml) {
       </div>
       <p class="small muted">As etiquetas (nº de série e foto) entram quando o produto chegar na loja, em <b>Chegadas</b>.</p>
       <div class="card"><h3>Contas</h3>
-       ${!compra || pg === 'prazo' ? `${N.dups.length ? N.dups.map(d => `<div>${fmtData(d.vencimento)} · ${brl2(d.valor)}</div>`).join('') : `<div>Sem duplicata na nota: uma conta de ${brl2(N.valor)} vencendo em ${fmtData(N.emissao)} (mude depois em Contas a pagar se precisar).</div>`}
-         ${its.some(x => calc(x).lr) ? '<div class="small muted" style="margin-top:4px">+ espelho LR Móveis (25% do custo) nos mesmos vencimentos.</div>' : ''}`
-         : `<div class="small">Pedido ${pg === 'antecipado' ? 'pago antecipado' : 'pago na retirada'}: as contas já existem, nada novo é criado.</div>`}
+       ${existentes().length ? `<div class="small">Este pedido já tem conta lançada, nada novo é criado:</div>${existentes().map(p => `<div class="small">${fmtData(p.vencimento)} · ${brl2(p.valor)} · ${esc(p.descricao || '')}${p.pago_em ? ' · <b style="color:#1e8449">pago</b>' : ''}</div>`).join('')}`
+         : `<div class="small muted" style="margin-bottom:6px">${N.dups.length ? 'Duplicatas da nota' : 'Nota sem duplicata'}: escolha a forma e a data de cada pagamento.</div>
+         ${fat.map((f, k) => `<div class="row" style="gap:6px;margin-top:4px" data-fk="${k}"><input type="date" class="in" data-fv value="${f.vencimento}" style="width:auto"><input class="in" data-fval value="${f.valor.toFixed(2)}" style="width:110px;text-align:right"><select class="in" data-ff style="width:auto">${FORMAS.map(o => `<option ${o === f.forma ? 'selected' : ''}>${o}</option>`).join('')}</select>${fat.length > 1 ? '<button class="btn sec peq" data-frm>×</button>' : ''}</div>`).join('')}
+         <div class="row" style="margin-top:6px"><button class="btn sec peq" id="fatMais">+ dividir em mais um pagamento</button><span class="sp"></span><span class="small ${Math.abs(fat.reduce((a, f) => a + f.valor, 0) - N.valor) > 0.009 ? '' : 'muted'}" style="${Math.abs(fat.reduce((a, f) => a + f.valor, 0) - N.valor) > 0.009 ? 'color:#b85b16' : ''}">Total ${brl2(fat.reduce((a, f) => a + f.valor, 0))} de ${brl2(N.valor)}</span></div>
+         ${its.some(x => calc(x).lr) ? '<div class="small muted" style="margin-top:4px">+ espelho LR Móveis (25% do custo) nos mesmos vencimentos.</div>' : ''}`}
       </div>
       <div class="row"><span class="sp"></span><button class="btn" id="enOk">✔ Registrar faturamento</button></div></div>`;
     $('[data-x]', m).onclick = m.__fechar;
@@ -140,6 +149,12 @@ async function conferirNota(N, xml) {
       $('[data-med]', tr).onchange = e => { x.medida = e.target.value; ligar(); desenhar(); };
       $('[data-fat]', tr).onchange = e => { x.fator = Number(e.target.value); desenhar(); };
       const ci = $('[data-ci]', tr); if (ci) ci.onchange = e => { x.compra_item_id = Number(e.target.value) || null; desenhar(); }; });
+    $$('[data-fk]', m).forEach(r => { const f = fat[Number(r.dataset.fk)];
+      $('[data-fv]', r).onchange = e => { f.vencimento = e.target.value; };
+      $('[data-fval]', r).onchange = e => { const t = String(e.target.value).trim(); f.valor = Number(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t) || 0; desenhar(); };
+      $('[data-ff]', r).onchange = e => { f.forma = e.target.value; };
+      const rm = $('[data-frm]', r); if (rm) rm.onclick = () => { fat.splice(Number(r.dataset.fk), 1); desenhar(); }; });
+    const fm = $('#fatMais', m); if (fm) fm.onclick = () => { const u = fat[fat.length - 1]; const met = Math.round(u.valor / 2 * 100) / 100; fat.push({ vencimento: u.vencimento, valor: Math.round((u.valor - met) * 100) / 100, forma: u.forma }); u.valor = met; desenhar(); };
     $('#enOk', m).onclick = lancar;
   };
 
@@ -147,11 +162,14 @@ async function conferirNota(N, xml) {
     if (its.some(x => !x.produto_id || !x.medida)) return toast('Escolha o produto e a medida de todos os itens', true);
     const acima = its.filter(x => (calc(x).pct || 0) > 1.005).length;
     if (acima && !confirm(`${acima} item(ns) vieram acima do esperado. Registrar mesmo assim? (Lembre de reclamar com a fábrica.)`)) return;
+    const criar = !existentes().length;
+    if (criar && Math.abs(fat.reduce((a, f) => a + f.valor, 0) - N.valor) > 0.009 && !confirm('A soma dos pagamentos é diferente do valor da nota. Registrar mesmo assim?')) return;
+    if (criar && fat.some(f => !f.vencimento || !(f.valor > 0))) return toast('Confira data e valor de cada pagamento', true);
     $('#enOk', m).disabled = true; $('#enOk', m).textContent = 'Registrando…';
     try {
       const itens = its.map(x => { const k = calc(x); return { codigo: x.codigo, ncm: x.ncm, produto_id: x.produto_id, medida: x.medida, tecido: x.tecido, fator: x.fator, qtd: k.qtd, nota_unit: k.unit, custo_real: k.lr ? Math.round(k.unit / 0.75 * 100) / 100 : k.unit, espelho_lr: k.lr, compra_item_id: x.compra_item_id, descricao: produto(x.produto_id)?.nome || x.xProd, xprod: x.xProd || '' }; });
-      const { error } = await sb.rpc('registrar_faturamento', { n: { chave: N.chave, numero: N.numero, serie: N.serie, fornecedor: N.fornecedor, cnpj: N.cnpj, emissao: N.emissao, valor: N.valor, compra_id: compra?.id || '', xml },
-        itens, dups: N.dups, quem: S.perfil?.nome || '' });
+      const { error } = await sb.rpc('registrar_faturamento', { n: { chave: N.chave, numero: N.numero, serie: N.serie, fornecedor: N.fornecedor, cnpj: N.cnpj, emissao: N.emissao, valor: N.valor, compra_id: compra?.id || '', xml, criar_contas: criar },
+        itens, dups: criar ? fat : [], quem: S.perfil?.nome || '' });
       if (error) throw error;
     } catch (er) { $('#enOk', m).disabled = false; $('#enOk', m).textContent = '✔ Registrar faturamento'; return falhou(er); }
     m.remove(); toast(`Nota ${N.numero} registrada: a caminho. Na chegada, use Chegadas ✔`);
