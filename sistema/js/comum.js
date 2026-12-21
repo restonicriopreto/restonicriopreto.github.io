@@ -68,6 +68,19 @@ function calcLinha(opcao, linha, arquiteto) {
     pecas: f => ({ colchao: ajuste(c18, f, rc), base: ajuste(b18, f, r0), extras: ex.map(e => ({ nome: e.nome, valor: ajuste(e.v18, f, e.r) })) })
   };
 }
+// peça do showroom: a linha com desconto adicional só nas peças marcadas (o "De" continua o da peça nova)
+// l.showroom = { pct, c (colchão/produto), b (base), x: [índices dos extras], qtd (peças disponíveis) }
+function linhaShowroom(op, l) {
+  const s = l && l.showroom; if (!s || !(s.c || (s.b && l.base_nome) || (s.x || []).length)) return null;
+  const f = 1 - (Number(s.pct) || 0) / 100, arr = v => (Number(v) % 10 === 0 ? r0 : r9);
+  const q0 = Math.max(1, Number(op.qtd) || 1), q = Math.max(1, Math.min(q0, Number(s.qtd) || 1));
+  const op2 = { ...op, qtd: q, preco_de: op.preco_de || op.preco_18x };
+  if (s.c) op2.preco_18x = ajuste(Number(op.preco_18x), f, arr(op.preco_18x));
+  const l2 = { ...l, preco_base_de: l.preco_base_de || l.preco_base_18x,
+    extras: (l.extras || []).map((x, k) => (s.x || []).includes(k) ? { ...x, preco_de: x.preco_de || x.preco_18x, preco_18x: ajuste(Number(x.preco_18x), f, arr(x.preco_18x)) } : { ...x, preco_de: x.preco_de || x.preco_18x }) };
+  if (s.b && l.base_nome) l2.preco_base_18x = ajuste(Number(l.preco_base_18x), f, r0);
+  return { op: op2, l: l2, qtd: q, menos: q < q0 };
+}
 // forma principal (a primeira marcada) e o rótulo dela, para mostrar o "Separado"
 function formaPrincipal(faixas) { return FAIXAS.find(x => (faixas || FX_PADRAO).includes(x.k)) || FAIXAS[0]; }
 function rotForma(x) { return ehPix(x) ? 'no PIX' : 'em ' + x.n + 'x'; }
