@@ -36,16 +36,18 @@ function itensDoOrcamento(o) {
       const c = calcLinha(op, l, o.arquiteto);
       const grupo = `Opção ${i + 1}${op.linhas.length > 1 ? '.' + (j + 1) : ''}`;
       const fav = !!l.favorita, q = Math.max(1, Number(op.qtd) || 1);
-      its.push({ grupo, fav, produto_id: op.produto_id, descricao: op.produto_nome, tipo: p?.tipo || 'colchao', medida: op.medida, tecido: op.tecido || '', obs: p?.tipo === 'colchao' ? '' : (l.tecido || ''), qtd: q, tabela: c.colchao / q });
-      if (l.base_id) { const b = produto(l.base_id); its.push({ grupo, fav, produto_id: l.base_id, descricao: l.base_nome, tipo: b?.tipo || 'base', medida: medidaBase(b, op.medida), tecido: b?.tecs.length ? (l.tecido || '') : '', obs: b?.tecs.length ? '' : (l.tecido || ''), qtd: q, tabela: c.base / q }); }
-      (l.extras || []).forEach((x, k) => { const xp = produto(x.produto_id); its.push({ grupo, fav, produto_id: x.produto_id, descricao: x.nome, tipo: xp?.tipo || 'acessorio', medida: x.medida, tecido: x.tecido || '', obs: '', qtd: q, tabela: (c.extras[k]?.valor || x.preco_18x * q) / q }); });
+      // preço de showroom das peças marcadas no orçamento (vale se a peça sair do showroom)
+      const s = l.showroom || {}, sr = linhaShowroom(op, l), cs = sr && calcLinha({ ...sr.op, qtd: q }, sr.l, o.arquiteto);
+      its.push({ grupo, fav, produto_id: op.produto_id, descricao: op.produto_nome, tipo: p?.tipo || 'colchao', medida: op.medida, tecido: op.tecido || '', obs: p?.tipo === 'colchao' ? '' : (l.tecido || ''), qtd: q, tabela: c.colchao / q, tabela_sr: cs && s.c ? cs.colchao / q : null });
+      if (l.base_id) { const b = produto(l.base_id); its.push({ grupo, fav, produto_id: l.base_id, descricao: l.base_nome, tipo: b?.tipo || 'base', medida: medidaBase(b, op.medida), tecido: b?.tecs.length ? (l.tecido || '') : '', obs: b?.tecs.length ? '' : (l.tecido || ''), qtd: q, tabela: c.base / q, tabela_sr: cs && s.b ? cs.base / q : null }); }
+      (l.extras || []).forEach((x, k) => { const xp = produto(x.produto_id); its.push({ grupo, fav, produto_id: x.produto_id, descricao: x.nome, tipo: xp?.tipo || 'acessorio', medida: x.medida, tecido: x.tecido || '', obs: '', qtd: q, tabela: (c.extras[k]?.valor || x.preco_18x * q) / q, tabela_sr: cs && (s.x || []).includes(k) ? cs.extras[k].valor / q : null }); });
     });
   });
   // mesma peça em duas opções (ex.: o colchão nas linhas de base) aparece uma vez só
   const vistos = {}, unicos = [];
   its.forEach(x => { const k = [x.grupo.split('.')[0], x.produto_id, x.medida, x.tecido].join('|'); if (vistos[k]) { if (x.fav) vistos[k].fav = true; return; } vistos[k] = x; unicos.push(x); });
   return unicos
-    .map((x, n) => ({ ...x, ordem: n, sel: x.fav, manual: false, origem: 'pedido', data_pedido: hojeISO(), valor: x.tabela * x.qtd }));
+    .map((x, n) => ({ ...x, tabela_novo: x.tabela, ordem: n, sel: x.fav, manual: false, origem: 'pedido', data_pedido: hojeISO(), valor: x.tabela * x.qtd }));
 }
 
 async function saldosEstoque(ids) {
@@ -234,7 +236,10 @@ async function fecharVenda(o) {
       $('[data-val]', el).onchange = e => { const v = Number(String(e.target.value).replace(/\./g, '').replace(',', '.')); if (!isNaN(v)) { x.valor = v; x.manual = true; } mexeu = true; desenhar(); };
       $$('[data-o]', el).forEach(s => s.onclick = () => { const o2 = s.dataset.o; x.levou = o2 === 'levou'; x.compra_item_id = null; x.unidade_ids = o2 === 'showroom' ? s.dataset.us.split(',').map(Number) : null;
         if (o2 === 'reserva') { const c = (caminho[chave(x)] || []).find(c => c.id === Number(s.dataset.ci)); x.origem = 'pedido'; x.compra_item_id = c.id; x.data_pedido = c.compras?.data || hojeISO(); }
-        else x.origem = x.levou ? 'estoque' : o2; mexeu = true; desenhar(); });
+        else x.origem = x.levou ? 'estoque' : o2;
+        // peça do showroom com preço próprio no orçamento: troca o preço junto com a origem
+        if (x.tabela_sr) { x.tabela = x.origem === 'showroom' ? x.tabela_sr : x.tabela_novo; x.manual = false; recalc(); }
+        mexeu = true; desenhar(); });
       const sl = $('[data-srlev]', el); if (sl) sl.onchange = e => { x.levou = e.target.checked; mexeu = true; };
       const dp = $('[data-dped]', el); if (dp) dp.onchange = e => { x.data_pedido = e.target.value; mexeu = true; };
       const ob = $('[data-obs]', el); if (ob) ob.oninput = e => { x.obs = e.target.value; mexeu = true; };
