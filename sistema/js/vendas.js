@@ -101,7 +101,7 @@ async function fecharVenda(o) {
   };
   // opções que foram para o cliente no orçamento
   const sugestoes = () => {
-    const s = (o.faixas || FX_PADRAO).filter(k => k !== 'pix').map(k => { const f = FAIXAS.find(x => x.k === k); return { k, rot: f.n + 'x', forma: 'cartao', parcelas: f.n, entrada: 0 }; });
+    const s = (o.faixas || FX_PADRAO).filter(k => k !== 'pix' && k !== 'pixg').map(k => { const f = FAIXAS.find(x => x.k === k); return { k, rot: f.n + 'x', forma: 'cartao', parcelas: f.n, entrada: 0 }; });
     entradasDe(o).forEach((e, i) => s.push({ k: 'ent' + i, rot: 'Entrada ' + brl(e.v) + ' + ' + e.n + 'x', forma: 'cartao', parcelas: e.n, entrada: e.v }));
     if ((o.faixas || FX_PADRAO).includes('pix')) s.push({ k: 'pix', rot: 'PIX', forma: 'pix', parcelas: 1, entrada: 0 });
     s.push({ k: 'gaveta', rot: 'Desc. Gaveta', forma: 'pix', parcelas: 1, entrada: 0, gaveta: true });
