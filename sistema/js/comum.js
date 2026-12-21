@@ -119,3 +119,38 @@ function urlCliente(token) {
   // link curto: 12 primeiros caracteres do código (impossível de adivinhar)
   return `${location.origin}/orcamento/?t=${String(token).replace(/-/g, '').slice(0, 12)}`;
 }
+// lista de escolha que filtra enquanto digita (no lugar do datalist do navegador, que é ruim)
+function listaBusca(inp, itens, onPick) {
+  if (!inp) return;
+  if (!document.getElementById('lbxCss')) document.head.insertAdjacentHTML('beforeend', `<style id="lbxCss">.lbx{position:absolute;left:0;right:0;top:100%;z-index:60;background:#fff;border:1px solid #d5dbe6;border-radius:8px;box-shadow:0 8px 22px rgba(20,30,60,.16);max-height:260px;overflow:auto;margin-top:3px}.lbi{padding:9px 12px;cursor:pointer;font-size:14px;color:#1c2333;line-height:1.3}.lbi.on,.lbi:hover{background:#eef2fa}.lbi.novo{color:#16295a;border-top:1px solid #edf0f5}.lbi mark{background:none;color:#16295a;font-weight:700}</style>`);
+  const norm = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  inp.removeAttribute('list'); inp.setAttribute('autocomplete', 'off');
+  const box = document.createElement('div'); box.className = 'lbx'; box.style.display = 'none';
+  inp.parentNode.style.position = 'relative'; inp.insertAdjacentElement('afterend', box);
+  let sel = 0, vis = [];
+  const fechar = () => { box.style.display = 'none'; };
+  const marcar = (t, q) => { const i = norm(t).indexOf(q); return !q || i < 0 ? esc(t) : esc(t.slice(0, i)) + '<mark>' + esc(t.slice(i, i + q.length)) + '</mark>' + esc(t.slice(i + q.length)); };
+  const abrir = () => {
+    const q = norm(inp.value).trim(), todos = [...new Set((typeof itens === 'function' ? itens() : itens).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    vis = (q ? todos.filter(t => norm(t).includes(q)).sort((a, b) => norm(a).indexOf(q) - norm(b).indexOf(q)) : todos).slice(0, 40);
+    const exato = todos.some(t => norm(t) === q);
+    if (sel >= vis.length) sel = Math.max(0, vis.length - 1);
+    const html = vis.map((t, k) => `<div class="lbi${k === sel ? ' on' : ''}" data-k="${k}">${marcar(t, q)}</div>`).join('') + (q && !exato ? `<div class="lbi novo" data-novo="1">+ Novo: <b>${esc(inp.value.trim())}</b></div>` : '');
+    if (!html) return fechar();
+    box.innerHTML = html; box.style.display = 'block';
+    box.querySelectorAll('.lbi').forEach(d => d.onmousedown = e => { e.preventDefault(); escolher(d.dataset.novo ? inp.value.trim() : vis[Number(d.dataset.k)]); });
+    const on = box.querySelector('.lbi.on'); if (on) on.scrollIntoView({ block: 'nearest' });
+  };
+  const escolher = t => { inp.value = t; fechar(); inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true })); if (onPick) onPick(t); };
+  inp.addEventListener('input', e => { if (e.isTrusted) { sel = 0; abrir(); } });
+  inp.addEventListener('focus', () => { sel = 0; abrir(); });
+  inp.addEventListener('click', () => { if (box.style.display === 'none') abrir(); });
+  inp.addEventListener('blur', () => setTimeout(fechar, 150));
+  inp.addEventListener('keydown', e => {
+    if (box.style.display === 'none') return;
+    if (e.key === 'ArrowDown') { sel = Math.min(sel + 1, vis.length - 1); abrir(); e.preventDefault(); }
+    else if (e.key === 'ArrowUp') { sel = Math.max(sel - 1, 0); abrir(); e.preventDefault(); }
+    else if (e.key === 'Enter') { if (vis[sel]) { escolher(vis[sel]); e.preventDefault(); } }
+    else if (e.key === 'Escape') { fechar(); e.stopPropagation(); }
+  });
+}
