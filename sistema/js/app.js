@@ -229,6 +229,7 @@ document.addEventListener('keydown', e => {
   const modais = $$('.modal');
   if (modais.length) { const md = modais[modais.length - 1]; md.__fechar ? md.__fechar() : md.remove(); return; }
   const drop = $('#drop'); if (drop && !drop.classList.contains('hide')) { drop.classList.add('hide'); return; }
+  if (window.__escPreco && window.__escPreco()) return;
   if (!location.hash || location.hash === '#hoje') return;
   if (window.__sujo && !confirm('Voltar sem salvar o que você mudou?')) return;
   window.__voltando = true;
