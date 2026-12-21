@@ -76,6 +76,8 @@ async function telaHoje() {
   // ---------- Pedidos ----------
   let naoComp = []; try { naoComp = await itensNaoComprados(); } catch (e) { }
   let notas = []; try { notas = await notasACaminho(); } catch (e) { }
+  // andamento na fábrica (rastreio Orbhes): etapa que mudou e ainda não foi vista
+  let fab = []; try { const r = await sb.from('rastreio_hist').select('id, compra_id, em, resumo, anterior, itens, compras(numero_pedido, ref_loja, compra_itens(descricao, venda_itens(descricao, vendas(id, numero, cliente_nome, telefone))))').is('visto_em', null).order('em'); fab = r.data || []; } catch (e) { }
   const sexta = new Date().getDay() === 5 && new Date().getHours() >= 11;
   const vAbertas = (rv.data || []).map(v => ({ ...v, its: (v.venda_itens || []).filter(i => !i.devolvido_em) })).filter(v => v.its.some(i => !i.entregue_em));
   const prontas = vAbertas.filter(v => !v.entrega_prevista && v.its.every(i => i.entregue_em || i.origem !== 'pedido' || i.chegou_em || i.triangulada));
@@ -89,9 +91,15 @@ async function telaHoje() {
     return linhaT(atr ? 'MARCAR' : 'PRONTA', atr ? 'atr' : 'hj', `${esc(v.cliente_nome)} · pedido ${v.numero}`, `tudo na loja desde ${fmtData(ch)} · combinar a entrega com o cliente`, `<a class="btn sec peq" href="#venda/${v.id}">Abrir</a>`); };
   const cPg2 = v => linhaT(v.entrega_prevista < hoje ? 'ATRASADA' : v.entrega_prevista === hoje ? 'HOJE' : 'AMANHÃ', v.entrega_prevista < hoje ? 'atr' : 'hj', `${esc(v.cliente_nome)} · pedido ${v.numero}`,
     `entrega ${fmtData(v.entrega_prevista)} · ${v.its.filter(i => !i.entregue_em).map(i => esc(i.descricao) + (i.triangulada && !i.chegou_em ? ' (🚚 fábrica entrega)' : '')).join(', ')}`, `<a class="btn sec peq" href="#venda/${v.id}">Abrir</a>`);
+  const cFab = h => { const vs = vendasDaCompra(h.compras), v = vs[0];
+    const tit = v ? `${esc(v.cliente_nome)} · pedido ${v.numero}` : `${esc(h.compras?.ref_loja || 'Loja')} · Orbhes ${esc(h.compras?.numero_pedido || '')}`;
+    const its = (h.itens || []).map(i => `${esc(etapaCurta(i.etapa))}${i.dias != null ? ' (' + i.dias + 'd)' : ''}`).join(' · ');
+    return linhaT('FÁBRICA', 'hj', tit, `agora: <b>${its}</b>${h.anterior ? ' · antes: ' + esc(h.anterior.split(' · ').map(etapaCurta).join(' · ')) : ''} · ${fmtDataCurta(h.em.slice(0, 10))}`,
+      `${v && v.telefone ? `<button class="btn wa peq" data-fabwa="${h.id}">💬 Avisar cliente</button>` : ''}<button class="btn sec peq" data-fabok="${h.id}">✔ Visto</button>${v ? `<a class="btn lnk peq" href="#venda/${v.id}">Abrir</a>` : ''}`); };
   G.push({ k: 'ped', t: '📦 Pedidos', subs: [
     { k: 'pedir', t: 'A pedir à fábrica', n: naoComp.length, verm: naoComp.some(i => (i.vendas?.data || '') <= d2) || (sexta && naoComp.length > 0), html: naoComp.map(cNc).join('') },
     { k: 'cheg', t: 'Chegando da fábrica', n: notas.length, verm: notas.some(n => (n.faturada_em || n.emissao || '') < somaDias(hoje, -10)), html: notas.map(cNf).join(''), depois: el => window.cardsRecebidas && cardsRecebidas(el) },
+    ...(fab.length ? [{ k: 'fab', t: '🏭 Andamento na fábrica', n: fab.length, html: fab.map(cFab).join('') }] : []),
     { k: 'prontas', t: 'Prontas, sem data de entrega', n: prontas.length, verm: prontas.some(v => chegouEm(v) < somaDias(hoje, -3)), html: prontas.map(cPr).join('') },
     { k: 'progr', t: 'Programadas pra partir', n: progr.length, verm: progr.some(v => v.entrega_prevista < hoje), html: progr.map(cPg2).join('') }] });
 
@@ -149,6 +157,10 @@ async function telaHoje() {
   $$('[data-pg]', corpo).forEach(b => b.onclick = async () => { const dia = await confirmarData('Conta paga'); if (!dia) return; const { error } = await sb.from('pagar').update({ pago_em: dia, pago_por: S.perfil?.nome || null }).eq('id', b.dataset.pg); if (error) return falhou(error); toast('Paga ✔'); telaHoje(); });
   ligarReceber(corpo, rc, telaHoje);
   $$('[data-lib]', corpo).forEach(b => b.onclick = () => liberarShowroom(Number(b.dataset.lib), telaHoje));
+  const fabVisto = async id => { const { error } = await sb.from('rastreio_hist').update({ visto_em: new Date().toISOString(), visto_por: S.perfil?.id || null }).eq('id', id); if (error) return falhou(error); };
+  $$('[data-fabok]', corpo).forEach(b => b.onclick = async () => { await fabVisto(b.dataset.fabok); toast('Visto ✔'); telaHoje(); });
+  $$('[data-fabwa]', corpo).forEach(b => b.onclick = async () => { const h = fab.find(x => x.id == b.dataset.fabwa), v = vendasDaCompra(h.compras)[0];
+    window.open(linkWA(v.telefone, msgFabrica(v, h)), '_blank'); await fabVisto(h.id); telaHoje(); });
   if (window.atualizarBadge) try { atualizarBadge(); } catch (e) { }
 }
 
@@ -190,3 +202,22 @@ async function telaReceber() {
     : '<div class="vazio">Nada por aqui 👍</div>';
   ligarReceber($('#rLista'), l, telaReceber);
 }
+
+// ---------- rastreio da fábrica (Orbhes) ----------
+function vendasDaCompra(c) { const m = new Map(); (c?.compra_itens || []).forEach(ci => { const v = ci.venda_itens?.vendas; if (v && !m.has(v.id)) m.set(v.id, { ...v, itens: [] }); if (v) m.get(v.id).itens.push(ci.venda_itens.descricao || ci.descricao); }); return [...m.values()]; }
+// etapa da fábrica em texto curto (para a equipe)
+function etapaCurta(e) { e = String(e || '').trim(); if (!e || e === '?') return 'sem leitura';
+  const m = e.match(/^Aguardando\s+(.+)$/i); return m ? 'aguardando ' + m[1].toLowerCase().replace(/\//g, ' / ') : e.toLowerCase(); }
+// etapa da fábrica em linguagem de cliente
+function etapaCliente(e) { e = String(e || '').toLowerCase();
+  if (/não programado|nao programado/.test(e)) return 'já está na fila de produção da fábrica';
+  if (/fatur|expedi|carreg|embarq/.test(e)) return 'ficou pronto e está sendo preparado para sair da fábrica';
+  if (/finaliza|acabamento|embala/.test(e)) return 'já está na fase final de produção, no acabamento';
+  if (/produzid|pronto|conclu/.test(e)) return 'ficou pronto na fábrica';
+  const m = e.match(/aguardando\s+(.+)/); if (m) return 'está em produção, na etapa de ' + m[1].replace(/\//g, ' e ');
+  return 'está em produção na fábrica'; }
+function msgFabrica(v, h) { const nome = String(v.cliente_nome || '').trim().split(/\s+/)[0] || '';
+  const nomeC = nome ? nome[0].toUpperCase() + nome.slice(1).toLowerCase() : '';
+  const it = h.itens || [], prod = (v.itens || [])[0] || 'colchão';
+  const etapa = etapaCliente((it.find(i => i.etapa) || {}).etapa);
+  return `Olá${nomeC ? ', ' + nomeC : ''}! Passando para contar como está o seu ${prod}: ele ${etapa}. 🛏️\n\nAssim que chegar aqui na loja eu te aviso para combinarmos a entrega.\n\nRestonic Rio Preto`; }
