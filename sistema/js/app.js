@@ -373,7 +373,7 @@ function cartaoTarefa(o, p, tg, tgTxt) {
   return `<div class="tarefa">
     <span class="tg ${p.tipo === 'adiou' ? 'ad' : tg}">${quando}</span>
     <div class="info"><b>${esc(p.txt)} · ${esc(o.cliente_nome)}</b>
-      <small>nº ${o.numero} · ${esc(o.cidade || '')} · ${brl(o.valor_favorita)} · ${esc(o.status)}${o.comentarios ? ' · ' + esc(o.comentarios.slice(0, 80)) : ''}</small></div>
+      <small>nº ${o.numero} · ${esc(o.cidade || '')} · ${brl(o.valor_favorita)} · ${esc(o.status)}${o.comentarios ? '<br>💬 ' + esc(o.comentarios) : ''}</small></div>
     ${p.toque && o.telefone ? `<button class="btn wa peq" data-wa="${o.id}" data-toque="${p.toque}">💬 WhatsApp</button>` : ''}
     ${campo ? `<button class="btn sec peq" data-feito="${o.id}" data-campo="${campo}">✔ Feito</button>` : ''}
     <a class="btn lnk peq" href="#orc/${o.id}">Abrir</a>
