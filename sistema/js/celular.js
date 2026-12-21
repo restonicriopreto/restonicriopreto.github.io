@@ -69,7 +69,7 @@ function telaPreco() {
       ${p.tecs.length > 1 ? `<div class="pr-chips">${p.tecs.filter(t => p.precosT[t]?.[PR.med]).map(t => `<span class="${t === PR.tec ? 'on' : ''}" data-t="${esc(t)}">${esc(t)}</span>`).join('')}</div>` : ''}
       ${c.de ? `<div class="pr-de">De ${brl(c.de)}</div>` : ''}
       <div class="pr-18">18x de ${brl(f18.parcela)}</div><div class="pr-tot">total ${brl(c.total)}</div>
-      <div class="pr-fx">${c.faixas.filter(x => x.k !== '18x').map(x => `<span class="n ${x.k === 'pix' ? 'pr-pix' : ''}">${x.k === 'pix' ? 'PIX / débito' : x.rot}</span><span class="small muted">${x.k === 'pix' ? 'à vista' : x.n + 'x de ' + brl(x.parcela)}</span><span class="v ${x.k === 'pix' ? 'pr-pix' : ''}">${brl(x.total)}</span>`).join('')}</div>
+      <div class="pr-fx">${c.faixas.filter(x => x.k !== '18x' && x.k !== 'pixg').map(x => `<span class="n ${x.k === 'pix' ? 'pr-pix' : ''}">${x.k === 'pix' ? 'PIX / débito' : x.rot}</span><span class="small muted">${x.k === 'pix' ? 'à vista' : x.n + 'x de ' + brl(x.parcela)}</span><span class="v ${x.k === 'pix' ? 'pr-pix' : ''}">${brl(x.total)}</span>`).join('')}</div>
       ${bases.length ? `<div style="margin-top:14px"><b>${bp ? 'Base' : '+ base'}</b><div class="pr-chips"><span class="${!bp ? 'on' : ''}" data-b="">sem base</span>${bases.map(b => `<span class="${b.id === PR.base ? 'on' : ''}" data-b="${b.id}">${esc(nomeB(b))}</span>`).join('')}</div></div>` : ''}
     </div>`;
     $('#prVolta').onclick = () => { PR.id = null; PR.base = null; lista(); busca.focus(); };
