@@ -63,9 +63,13 @@ async function conferirNota(N, xml) {
   await carregarCustos();
   const [{ data: cods }, { data: abertas }] = await Promise.all([
     sb.from('codigos_fornecedor').select('*'),
-    sb.from('compras').select('*, compra_itens(*, venda_itens(venda_id, vendas(numero, cliente_nome)))').in('fornecedor', GRUPO_RESTONIC.includes(N.fornecedor) ? GRUPO_RESTONIC : [N.fornecedor]).order('data', { ascending: false }).limit(60)]);
+    sb.from('compras').select('*, compra_itens(*, venda_itens(venda_id, vendas(numero, cliente_nome)))').order('data', { ascending: false }).limit(300)]);
   const mapa = {}; (cods || []).forEach(c => mapa[c.codigo] = c);
-  const pedidos = (abertas || []).filter(c => (c.compra_itens || []).some(i => !i.chegou_em));
+  // fornecedor da nota vem com razão social ("ESTILO CAPITONE COMERCIO ELETRONICO LTDA"); no pedido está "Estilo Capitone"
+  const nrm = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(w => w.length > 2 && !['ltda', 'eireli', 'comercio', 'industria', 'moveis'].includes(w));
+  const fN = nrm(N.fornecedor);
+  const mesmoForn = f => GRUPO_RESTONIC.includes(N.fornecedor) ? GRUPO_RESTONIC.includes(f) : (f === N.fornecedor || (nrm(f).length > 0 && nrm(f).every(w => fN.includes(w))));
+  const pedidos = (abertas || []).filter(c => mesmoForn(c.fornecedor) && (c.compra_itens || []).some(i => !i.chegou_em));
   const xPeds = [...new Set(N.itens.map(i => i.xPed).filter(Boolean))];
   let compra = pedidos.find(c => xPeds.includes(String(c.numero_pedido || '').trim())) || null;
   const usados = new Set();
