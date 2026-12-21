@@ -144,15 +144,22 @@ async function conferirNota(N, xml) {
 // ---------- Chegadas: o que foi faturado e está a caminho; a foto da etiqueta dá a entrada ----------
 async function notasACaminho() {
   const { data, error } = await sb.from('notas_entrada').select('id, numero, fornecedor, emissao, valor, itens, compra_id, faturada_em').eq('status', 'faturada').order('emissao');
-  if (error) throw error; return data || [];
+  if (error) throw error;
+  // pedido de cada item (compra_item -> venda_item -> venda), para mostrar de quem é
+  const ids = [...new Set((data || []).flatMap(n => (n.itens || []).map(i => i.compra_item_id)).filter(Boolean))];
+  if (ids.length) { const { data: ci } = await sb.from('compra_itens').select('id, venda_itens(vendas(numero, cliente_nome))').in('id', ids);
+    const m = Object.fromEntries((ci || []).map(c => [c.id, c.venda_itens?.vendas || null]));
+    (data || []).forEach(n => (n.itens || []).forEach(i => { i.ped = m[i.compra_item_id] || null; })); }
+  return data || [];
 }
+const pedTxt = i => i.ped ? `pedido ${esc(i.ped.numero)} · ${esc(i.ped.cliente_nome || '')}` : 'para o estoque';
 // Hoje: aviso das notas faturadas que ainda não chegaram
 async function cardsChegadas(el) {
   let l; try { l = await notasACaminho(); } catch (e) { return; }
   if (!l.length || !el) return;
   const h = document.createElement('div');
   h.innerHTML = `<h2>📦 Faturado, a caminho <span class="muted small">(${l.length})</span></h2>` + l.map(n => { const p = n.itens.filter(i => (i.recebido || 0) < i.qtd);
-    return `<div class="tarefa"><span class="tg pr">NF ${esc(n.numero)}</span><div class="info"><b>${esc(n.fornecedor)} · faturada ${fmtDataCurta(n.emissao)} · ${brl2(n.valor)}</b><small>${p.map(i => `${esc(i.descricao || '')} ${esc(medidaTxt(i.medida) || '')} × ${i.qtd - (i.recebido || 0)}`).join(' · ')}</small></div><a class="btn sec peq" href="#chegadas">Chegou?</a></div>`; }).join('');
+    return `<div class="tarefa"><span class="tg pr">NF ${esc(n.numero)}</span><div class="info"><b>${esc(n.fornecedor)} · faturada ${fmtDataCurta(n.emissao)} · ${brl2(n.valor)}</b><small>${p.map(i => `${esc(i.descricao || '')} ${esc(medidaTxt(i.medida) || '')} × ${i.qtd - (i.recebido || 0)} (${pedTxt(i)})`).join(' · ')}</small></div><a class="btn sec peq" href="#chegadas">Chegou?</a></div>`; }).join('');
   el.prepend(h);
 }
 // reduz a foto (celular tira 4000px) para enviar rápido e ler a etiqueta
@@ -172,7 +179,7 @@ async function telaChegadas() {
   const render = async () => {
     try { notas = await notasACaminho(); } catch (e) { return falhou(e); }
     $('#chL').innerHTML = notas.length ? notas.map(n => `<div class="card"><div class="row"><b class="sp">NF ${esc(n.numero)} · ${esc(n.fornecedor)}</b><span class="small muted">faturada ${fmtData(n.emissao)}</span></div>
-      ${n.itens.map((i, idx) => { const falta = i.qtd - (i.recebido || 0); return `<div class="row small" style="margin-top:6px;${falta <= 0 ? 'opacity:.5' : ''}"><span class="sp"><b>${esc(i.descricao || '')}</b> ${esc(medidaTxt(i.medida) || '')}${i.fator > 1 ? ` · caixa com ${i.fator}` : ''}<br>${falta <= 0 ? '✔ chegou tudo' : `chegou ${i.recebido || 0} de ${i.qtd}`}</span>${falta > 0 ? `<button class="btn sec peq" data-man="${n.id}|${idx}">Chegou sem foto</button>` : ''}</div>`; }).join('')}</div>`).join('')
+      ${n.itens.map((i, idx) => { const falta = i.qtd - (i.recebido || 0); return `<div class="row small" style="margin-top:6px;${falta <= 0 ? 'opacity:.5' : ''}"><span class="sp"><b>${esc(i.descricao || '')}</b> ${esc(medidaTxt(i.medida) || '')}${i.fator > 1 ? ` · caixa com ${i.fator}` : ''} · ${pedTxt(i)}<br>${falta <= 0 ? '✔ chegou tudo' : `chegou ${i.recebido || 0} de ${i.qtd}`}</span>${falta > 0 ? `<button class="btn sec peq" data-man="${n.id}|${idx}">Chegou sem foto</button>` : ''}</div>`; }).join('')}</div>`).join('')
       : '<div class="vazio">Nada a caminho. Quando a fábrica faturar, lance o XML em Compras → Entrada de nota.</div>';
     // retornos de conserto: só conferir a chegada (não entra no estoque)
     const { data: cs } = await sb.from('consertos').select('*, vendas(numero, cliente_nome)').not('nota_retorno_id', 'is', null).is('chegou_em', null);
@@ -219,6 +226,13 @@ async function telaChegadas() {
     } catch (er) { return msg('Não consegui ler a foto: ' + esc(er.message || er) + '. Tente de novo ou use "Chegou sem foto".', '#c0392b'); }
     // a etiqueta amarela traz a NF: o colchão só entra na nota que a etiqueta diz
     const nfLida = String(lido.nf || '').replace(/\D/g, '').replace(/^0+/, ''), soNum = s => String(s || '').replace(/\D/g, '').replace(/^0+/, '');
+    // etiqueta de colchão voltando do conserto: confere pela NF de retorno ou pela série (não entra no estoque)
+    if (nfLida || lido.serie) { const { data: csp } = await sb.from('consertos').select('id, descricao, serie, nf_retorno, vendas(numero, cliente_nome)').not('nota_retorno_id', 'is', null).is('chegou_em', null);
+      const c = (csp || []).find(c => (nfLida && soNum(c.nf_retorno) === nfLida) || (lido.serie && c.serie && soNum(c.serie) === soNum(lido.serie)));
+      if (c) { const d = new Date(), hj = new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+        const { error } = await sb.from('consertos').update({ chegou_em: hj, chegou_por: S.perfil?.nome || '' }).eq('id', c.id); if (error) return falhou(error);
+        msg(`✔ <b>Conserto conferido:</b> ${esc(c.descricao || '')}${c.vendas ? ` · pedido ${esc(c.vendas.numero)} · ${esc(c.vendas.cliente_nome || '')}` : ''}<br><span class="small">NF de retorno ${esc(c.nf_retorno || '')}${lido.serie ? ' · série ' + esc(lido.serie) : ''}. Não entra no estoque: é o colchão do cliente.</span>`, '#1e8449');
+        return render(); } }
     let l = pend();
     if (nfLida) { const daNf = l.filter(x => soNum(x.n.numero) === nfLida);
       if (!daNf.length) return msg(`⛔ Esta etiqueta é da <b>NF ${esc(nfLida)}</b>${lido.serie ? ' (série ' + esc(lido.serie) + ')' : ''}, que não está a caminho${notas.some(n => soNum(n.numero) === nfLida) ? ' ou já chegou toda' : ''}.<br><span class="small">Não dei entrada. Confira a peça; se for nota nova, lance o XML em Compras → Entrada de nota.</span>`, '#c0392b');
