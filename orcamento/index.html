@@ -42,6 +42,7 @@ body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;back
 .m{font-size:13px;color:#5d6780;margin-top:2px}
 .specs{display:flex;gap:6px;margin-top:9px;flex-wrap:wrap}
 .specs span{background:#eef2fb;color:#16295a;border-radius:7px;padding:4px 8px;font-size:12px;font-weight:600}
+.dsl{font-size:11.5px;font-weight:700;color:#16295a;margin-top:10px;letter-spacing:.3px}.dsl:empty{display:none}
 .desc{font-size:13.5px;color:#3d4556;margin-top:10px;line-height:1.55;white-space:pre-line}
 .desc.curta{max-height:4.6em;overflow:hidden;position:relative}
 .desc.curta:after{content:"";position:absolute;left:0;right:0;bottom:0;height:1.6em;background:linear-gradient(transparent,#fff)}
@@ -106,14 +107,17 @@ body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;back
   if (error || !o) { app.innerHTML = '<div class="msg">Orçamento não encontrado. Fale com a gente pelo WhatsApp 😊</div>'; return; }
 
   const nOp = o.opcoes.length;
+  const DESC = {}; // descrição de cada foto (colchão, base, extra): troca junto com a foto
   const cartao = (op, i) => {
     // nome das peças sempre no mesmo padrão: "box tradicional" (minúsculo, menos siglas e números)
     const peca = s => String(s || '').split(' ').map(w => /\d/.test(w) || (w.length > 1 && w === w.toUpperCase()) ? w : w.toLowerCase()).join(' ');
     const Peca = s => { const t = peca(s); return t.charAt(0).toUpperCase() + t.slice(1); };
     // cada foto leva uma etiqueta dizendo o que é (colchão x box x extra)
     const labP = op.tipo === 'colchao' ? 'Colchão ' + op.produto : op.produto;
-    const fotos = (op.fotos || []).map(f => ({ f, t: labP }));
-    (op.linhas || []).forEach(l => { (l.fotos_base || []).slice(0, 1).forEach(f => fotos.push({ f, t: Peca(l.base) })); (l.extras || []).forEach(x => (x.fotos || []).slice(0, 1).forEach(f => fotos.push({ f, t: Peca(x.nome) }))); });
+    const fotos = (op.fotos || []).map(f => ({ f, t: labP, d: op.descricao }));
+    (op.linhas || []).forEach(l => { (l.fotos_base || []).slice(0, 1).forEach(f => fotos.push({ f, t: Peca(l.base), d: l.descricao_base })); (l.extras || []).forEach(x => (x.fotos || []).slice(0, 1).forEach(f => fotos.push({ f, t: Peca(x.nome), d: x.descricao }))); });
+    DESC[i] = fotos.map(x => ({ t: x.t, d: x.d || '' }));
+    const variaD = fotos.some(x => (x.d || '') !== (op.descricao || ''));
     const specs = [op.conforto, op.suporte_peso && ('Suporte ' + op.suporte_peso), op.altura].filter(Boolean);
     const precos = (op.linhas || []).map(l => {
       const c = calcLinha(op, { ...l, base_nome: l.base }, o.arquiteto);
@@ -141,7 +145,7 @@ body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;back
       ${fotos.length > 1 ? `<div class="dots" data-d="${i}">${fotos.map((_, k) => `<i class="${k ? '' : 'on'}"></i>`).join('')}</div>` : ''}
       <div class="ib"><h2>${esc(op.produto)}</h2><div class="m">${op.qtd > 1 ? op.qtd + ' unidades · ' : ''}${esc(medidaTxt(op.medida))}</div>
         ${specs.length ? `<div class="specs">${specs.map(s => `<span>${esc(s)}</span>`).join('')}</div>` : ''}
-        ${op.descricao ? `<div class="desc curta" id="d${i}">${esc(op.descricao)}</div><button class="mais" data-m="${i}">ler mais</button>` : ''}
+        ${(op.descricao || fotos.some(x => x.d)) ? `<div class="dsl" id="dl${i}">${variaD && fotos.length ? 'Sobre: ' + esc(fotos[0].t) : ''}</div><div class="desc curta" id="d${i}">${esc(op.descricao || (fotos[0] || {}).d || '')}</div><button class="mais" data-m="${i}">ler mais</button>` : ''}
         ${precos}
       </div></div>`;
   };
@@ -178,6 +182,9 @@ body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;back
     const k = Math.round(f.scrollLeft / f.clientWidth);
     const d = document.querySelector(`[data-d="${f.dataset.f}"]`);
     if (d) [...d.children].forEach((x, j) => x.classList.toggle('on', j === k));
+    // a descrição acompanha a foto (colchão, base, cabeceira…)
+    const D = DESC[f.dataset.f], el = document.getElementById('d' + f.dataset.f), lb = document.getElementById('dl' + f.dataset.f);
+    if (D && D[k] && el && lb && lb.textContent) { el.textContent = D[k].d; lb.textContent = 'Sobre: ' + D[k].t; }
   });
   if (qs.get('print')) setTimeout(() => window.print(), 800);
 })();
