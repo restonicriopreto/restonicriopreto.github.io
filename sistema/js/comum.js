@@ -4,10 +4,10 @@ const SUPABASE_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFz
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
 
 const MEDIDAS = {
-  'Solteiro': '88x188', 'Solt. Americano': '96x203', 'Casal': '138x188',
+  'Solteiro': '88x188', 'Solt. Americano': '96x203', 'Solt. Especial': '98x198', 'Casal': '138x188',
   'Viúva': '128x188', 'Queen': '158x198', 'King': '193x203', 'Único': ''
 };
-const ORDEM_MEDIDAS = ['Solteiro', 'Solt. Americano', 'Casal', 'Viúva', 'Queen', 'King', 'Único'];
+const ORDEM_MEDIDAS = ['Solteiro', 'Solt. Americano', 'Solt. Especial', 'Casal', 'Viúva', 'Queen', 'King', 'Único'];
 const medidaTxt = m => !m || m === 'Único' ? '' : (MEDIDAS[m] ? `${m} ${MEDIDAS[m]}` : m);
 
 // ---------- regras de preço da loja ----------
@@ -17,7 +17,9 @@ const r0 = v => { v = Math.round(v * 100) / 100; return Math.ceil(v / 10) * 10; 
 const ajuste = (v, f, arred) => (v ? arred(v * f) : 0);
 // faixas de pagamento: 18x cheio; 12x −4%; 10x −5%; 6x −7%; 4x −8%; PIX (e débito/crédito 1x) −10%
 const FAIXAS = [{ k: '18x', n: 18, f: 1, rot: '18x' }, { k: '12x', n: 12, f: 0.96, rot: '12x' }, { k: '10x', n: 10, f: 0.95, rot: '10x' },
-  { k: '6x', n: 6, f: 0.93, rot: '6x' }, { k: '4x', n: 4, f: 0.92, rot: '4x' }, { k: 'pix', n: 1, f: 0.90, rot: 'PIX' }];
+  { k: '6x', n: 6, f: 0.93, rot: '6x' }, { k: '4x', n: 4, f: 0.92, rot: '4x' }, { k: 'pix', n: 1, f: 0.90, rot: 'PIX' },
+  { k: 'pixg', n: 1, f: 0.85, rot: 'PIX 15%' }]; // pixg = PIX com o desconto gaveta (−15%), só vai ao cliente se marcado
+const ehPix = x => !!x && (x.k === 'pix' || x.k === 'pixg');
 const FX_PADRAO = ['18x', '10x', 'pix'];
 // entrada no PIX + resto em 18x: a entrada vale com o desconto do PIX (cobre entrada/0,9 da tabela); o resto fica no preço de tabela
 // fator da política pelo nº de parcelas: 18x tabela · 12x −4% · 10x −5% · 6x −7% · 4x −8% · à vista −10%
@@ -68,7 +70,7 @@ function calcLinha(opcao, linha, arquiteto) {
 }
 // forma principal (a primeira marcada) e o rótulo dela, para mostrar o "Separado"
 function formaPrincipal(faixas) { return FAIXAS.find(x => (faixas || FX_PADRAO).includes(x.k)) || FAIXAS[0]; }
-function rotForma(x) { return x.k === 'pix' ? 'no PIX' : 'em ' + x.n + 'x'; }
+function rotForma(x) { return ehPix(x) ? 'no PIX' : 'em ' + x.n + 'x'; }
 // "Rio Preto", "RP", "SJRP", "S. J. do Rio Preto" viram o nome oficial
 function normCidade(c) {
   const t = String(c || '').trim();
