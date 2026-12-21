@@ -43,6 +43,7 @@ body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;back
 .specs{display:flex;gap:6px;margin-top:9px;flex-wrap:wrap}
 .specs span{background:#eef2fb;color:#16295a;border-radius:7px;padding:4px 8px;font-size:12px;font-weight:600}
 .dsl{font-size:11.5px;font-weight:700;color:#16295a;margin-top:10px;letter-spacing:.3px}.dsl:empty{display:none}
+.srp{margin-top:12px;padding-top:10px;border-top:1px dashed #c9d1e0}
 .desc{font-size:13.5px;color:#3d4556;margin-top:10px;line-height:1.55;white-space:pre-line}
 .desc.curta{max-height:4.6em;overflow:hidden;position:relative}
 .desc.curta:after{content:"";position:absolute;left:0;right:0;bottom:0;height:1.6em;background:linear-gradient(transparent,#fff)}
@@ -96,7 +97,7 @@ body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;back
 </head>
 <body>
 <div class="wrap" id="app"><div class="msg">Carregando seu orçamento…</div></div>
-<script src="../sistema/js/comum.js?v=45"></script>
+<script src="../sistema/js/comum.js?v=46"></script>
 <script>
 (async () => {
   const qs = new URLSearchParams(location.search);
@@ -127,9 +128,8 @@ body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;back
       const rot = op.linhas.length > 1 ? `Opção ${String.fromCharCode(65 + op.linhas.indexOf(l))} · ${rot0}` : (rot0 ? rot0.charAt(0).toUpperCase() + rot0.slice(1) : '');
       const fp = formaPrincipal(o.faixas), pp = c.pecas(fp.f);
       const sep = [`${op.tipo === 'colchao' ? 'Colchão' : op.produto} ${brl(pp.colchao)}`, l.base ? `${peca(l.base)} ${brl(pp.base)}` : '', ...pp.extras.map(e => `${peca(e.nome)} ${brl(e.valor)}`)].filter(Boolean).join(' + ') + ' ' + rotForma(fp);
-      return `<div class="pr">${rot ? `<div class="lb">${esc(rot)}</div>` : ''}
-        ${pecas.length && l.separado ? `<div class="sep">${esc(sep)}</div>` : ''}
-        ${c.de ? `<s>De ${brl(c.de)}</s>` : ''}
+      // preço (De/por/condições) de um cálculo: a peça nova e, se marcada, a peça do showroom
+      const blocoP = c => `${c.de ? `<s>De ${brl(c.de)}</s>` : ''}
         ${(() => { const sel = c.faixas.filter(x => (o.faixas || FX_PADRAO).includes(x.k)), t = sel[0] || c.faixas[0];
           return `<div class="big">${c.de ? '<span style="font-size:.55em;font-weight:600">por </span>' : ''}${brl(t.total)} <span>${ehPix(t) ? 'no PIX' : `em até ${t.n}x de ${num(t.parcela)}`}</span></div>
         ${(() => { const outros = sel.slice(1).filter(x => !ehPix(x)), px = sel.slice(1).find(ehPix), ens = entradasDe(o).map(e => calcEntrada(c, e.v, e.n)).filter(e => e && !e.invalida);
@@ -137,7 +137,12 @@ body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;back
           const rows = [...outros.map(x => `<b>${brl(x.total)}</b> em ${x.n}x de ${num(x.parcela)}`),
             ...ens.map(en => `<b>${brl(en.pago)}</b> com entrada de ${brl(en.entrada)} no PIX + ${en.n}x de ${num(en.parcela)}`),
             ...(px ? [`<b>${brl(px.total)}</b> no PIX`] : [])];
-          return rows.length ? `<div class="ou">ou</div><ul class="cond">${rows.map(r => `<li>${r}</li>`).join('')}</ul>` : ''; })()}`; })()}</div>`;
+          return rows.length ? `<div class="ou">ou</div><ul class="cond">${rows.map(r => `<li>${r}</li>`).join('')}</ul>` : ''; })()}`; })()}`;
+      const sr = linhaShowroom(op, { ...l, base_nome: l.base }), cs = sr && calcLinha(sr.op, sr.l, o.arquiteto);
+      return `<div class="pr">${rot ? `<div class="lb">${esc(rot)}</div>` : ''}
+        ${pecas.length && l.separado ? `<div class="sep">${esc(sep)}</div>` : ''}
+        ${blocoP(c)}
+        ${cs ? `<div class="srp"><div class="lb">🏬 Peça do showroom${sr.menos ? ` (${sr.qtd} un.)` : ''}</div>${blocoP(cs)}</div>` : ''}</div>`;
     }).join('<div class="oub"><span>ou</span></div>');
     return `<div class="ic">
       <div class="fotos" data-f="${i}">${nOp > 1 ? `<span class="olab">PRODUTO ${i + 1}</span>` : ''}
