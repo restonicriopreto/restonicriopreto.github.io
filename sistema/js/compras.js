@@ -391,6 +391,7 @@ function editarConta(p, cats, fechados) {
     ${p?.compra_id ? `<p class="small muted" style="margin-top:8px">Conta de um pedido à fábrica: <a href="#compra/${p.compra_id}">abrir pedido</a>.</p>` : ''}
   </div>`;
   $('[data-x]', m).onclick = m.__fechar;
+  listaBusca($('[data-p="fornecedor"]', m), () => (S.fornPagar || []).filter(f => f.ativo).map(f => f.nome));
   // categoria: vem travada do cadastro do fornecedor; fornecedor novo escolhe uma vez e fica salvo
   const origForn = p?.fornecedor || '';
   const catBox = () => {
