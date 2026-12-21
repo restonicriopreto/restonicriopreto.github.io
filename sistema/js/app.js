@@ -479,8 +479,9 @@ function desenharOrc() {
   const ca = $('#cArqId'); if (ca) ca.onchange = async () => { if (ca.value === 'novo') { const a = await novoArquiteto(); if (a) { S.arquitetos.push(a); S.arquitetos.sort((x, y) => x.nome.localeCompare(y.nome)); o.arquiteto_id = a.id; } desenharOrc(); return; }
     o.arquiteto_id = ca.value ? Number(ca.value) : null; window.__sujo = true; };
   $$('#cFx .chip').forEach(c => c.onclick = () => { const k = c.dataset.k; let f = o.faixas || [...FX_PADRAO]; f = f.includes(k) ? f.filter(x => x !== k) : [...f, k];
+    if (f.includes(k) && (k === 'pix' || k === 'pixg')) f = f.filter(x => x !== (k === 'pix' ? 'pixg' : 'pix')); // PIX 10% ou PIX 15%, um só
     if (!f.length) return toast('Deixe pelo menos uma forma de pagamento', true);
-    o.faixas = FAIXAS.map(x => x.k).filter(x => f.includes(x)); window.__sujo = true; c.classList.toggle('on', o.faixas.includes(k)); desenharOpcoes(); });
+    o.faixas = FAIXAS.map(x => x.k).filter(x => f.includes(x)); window.__sujo = true; $$('#cFx .chip').forEach(z => z.classList.toggle('on', o.faixas.includes(z.dataset.k))); desenharOpcoes(); });
   $('#cDias').oninput = e => { const n = parseInt(String(e.target.value).replace(/\D/g, '')); o.chamar_em = n >= 1 ? somaDias(o.data, n) : null; $('#cDiasD').textContent = o.chamar_em ? fmtData(o.chamar_em).slice(0, 5) : ''; window.__sujo = true; };
   $('#cEntG').onclick = () => { const v = numBR($('#cEnt').value); if (!(v > 0)) return toast('Digite o valor da entrada', true);
     const n = Number($('#cEntN').value) || 18; o.entradas = o.entradas || [];
@@ -529,7 +530,7 @@ async function lerFicha(file) {
   } catch (e) { falhou(e); } finally { m.remove(); }
 }
 // a ficha vem transcrita (texto e números); aqui o sistema acha os produtos pelo nome e, principalmente, pelos PREÇOS escritos
-const MED_CM = { 78: 'Solteiro', 80: 'Solteiro', 88: 'Solteiro', 96: 'Solt. Americano', 97: 'Solt. Americano', 128: 'Viúva', 138: 'Casal', 158: 'Queen', 193: 'King' };
+const MED_CM = { 78: 'Solteiro', 80: 'Solteiro', 88: 'Solteiro', 96: 'Solt. Americano', 97: 'Solt. Americano', 98: 'Solt. Especial', 128: 'Viúva', 138: 'Casal', 158: 'Queen', 193: 'King' };
 function medDaFicha(t) {
   let n = parseInt(String(t || '').replace(/\D/g, '')); if (!n) return null; if (n < 10) return null;
   let best = null, d = 99; for (const k in MED_CM) { const dd = Math.abs(k - n); if (dd < d) { d = dd; best = MED_CM[k]; } } return d <= 6 ? best : null;
@@ -780,6 +781,7 @@ function desenharOpcoes() {
             ${c.de ? `<div class="p de"><small>"De"</small><b>${brl(c.de)}</b></div>` : ''}
             ${c.faixas.filter(x => (E.faixas || FX_PADRAO).includes(x.k)).map(x => { const off = '';
               if (x.k === '18x') return `<div class="p main${off}"><small>18x</small><b>${brl(x.total)}</b><i>18x de ${num(x.parcela)}</i></div>`;
+              if (x.k === 'pixg') return `<div class="p${off}"><small>PIX (−15%)</small><b>${brl(x.total)}</b></div>`;
               if (x.k === 'pix') return `<div class="p${off}" data-pix data-v="${brl(x.total)}" data-g="${brl(c.gaveta)}" style="user-select:none;cursor:default"><small>PIX (−10%)</small><b>${brl(x.total)}</b></div>`;
               return `<div class="p${off}"><small>${x.rot} (−${Math.round((1 - x.f) * 100)}%)</small><b>${brl(x.total)}</b><i>${x.n}x de ${num(x.parcela)}</i></div>`; }).join('')}
             ${entradasDe(E).map(e => { const en = calcEntrada(c, e.v, e.n); return en.invalida ? `<div class="p"><small>Entrada ${brl(e.v)}</small><b style="color:#c0392b">maior que o PIX</b></div>` : `<div class="p"><small>Entrada + ${en.n}x</small><b>${brl(en.entrada)}</b><i>+ ${en.n}x de ${num(en.parcela)}</i></div>`; }).join('')}
@@ -899,9 +901,9 @@ function textoOpcoes(o) {
       const c = calcLinha(op, l, o.arquiteto);
       const sel = c.faixas.filter(x => (o.faixas || FX_PADRAO).includes(x.k));
       // a mais cara marcada vai primeiro (com o "por"); a entrada no meio; o PIX sempre por último
-      const t0 = sel[0] || c.faixas[0], outros = sel.slice(1).filter(x => x.k !== 'pix'), px = sel.slice(1).find(x => x.k === 'pix');
+      const t0 = sel[0] || c.faixas[0], outros = sel.slice(1).filter(x => !ehPix(x)), px = sel.slice(1).find(ehPix);
       const ens = entradasDe(o).map(e => calcEntrada(c, e.v, e.n)).filter(en => en && !en.invalida);
-      const partes = [t0.k === 'pix' ? `*${num(t0.total)}* no PIX` : `*${num(t0.total)}* em ${t0.n}x de ${num(t0.parcela)}`, ...outros.map(x => `${x.n}x de ${num(x.parcela)}`),
+      const partes = [ehPix(t0) ? `*${num(t0.total)}* no PIX` : `*${num(t0.total)}* em ${t0.n}x de ${num(t0.parcela)}`, ...outros.map(x => `${x.n}x de ${num(x.parcela)}`),
         ...ens.map(en => `entrada de ${num(en.entrada)} + ${en.n}x de ${num(en.parcela)}`), px ? `*PIX ${num(px.total)}*` : ''].filter(Boolean);
       const preco = `${c.de ? `De ${num(c.de)} por ` : ''}${partes.join(' · ')}`;
       const pecas = [l.base_nome, ...(l.extras || []).map(x => x.nome)].filter(Boolean);
