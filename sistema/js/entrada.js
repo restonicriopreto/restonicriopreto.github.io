@@ -71,11 +71,26 @@ async function conferirNota(N, xml) {
   const usados = new Set();
   const its = N.itens.map(x => {
     const dig = x.cProd.replace(/\D/g, ''), c = mapa[dig] || mapa[dig.slice(0, 9)];
-    return { ...x, codigo: c ? c.codigo : dig, produto_id: c?.produto_id || null, medida: c?.medida || '', fator: Number(c?.fator || 1), tecido: '', compra_item_id: null, conhecido: !!c };
+    return { ...x, uid: Math.random(), codigo: c ? c.codigo : dig, produto_id: c?.produto_id || null, medida: c?.medida || '', fator: Number(c?.fator || 1), tecido: '', compra_item_id: null, conhecido: !!c };
   });
-  const ligar = () => { usados.clear(); its.forEach(x => { x.compra_item_id = null;
-    const ci = compra && compra.compra_itens.find(i => !i.chegou_em && !usados.has(i.id) && i.produto_id === x.produto_id && i.medida === x.medida);
-    if (ci) { x.compra_item_id = ci.id; x.tecido = ci.tecido || ''; usados.add(ci.id); } }); };
+  // itens em aberto de TODOS os pedidos do fornecedor (uma nota pode trazer peças de pedidos diferentes)
+  const abertos = () => { const ord = compra ? [compra, ...pedidos.filter(c => c !== compra)] : pedidos, l = [];
+    ord.forEach(c => c.compra_itens.filter(i => !i.chegou_em).forEach(i => l.push({ i, c }))); return l; };
+  const qtdDe = x => Math.round(x.qCom * x.fator * 1000) / 1000;
+  const ligar = () => { usados.clear();
+    // desfaz divisões anteriores
+    for (let k = its.length - 1; k >= 0; k--) { const x = its[k]; if (x.parte) { const o = its.find(y => y.uid === x.uid && !y.parte); if (o) o.qCom += x.qCom; its.splice(k, 1); } }
+    // linha com 2+ peças iguais que são de pedidos/itens diferentes: divide em uma linha por peça
+    its.slice().forEach(x => { const q = qtdDe(x); if (!x.produto_id || q < 2 || q !== Math.floor(q)) return;
+      const n = abertos().filter(({ i }) => i.produto_id === x.produto_id && i.medida === x.medida).length; if (n < 2) return;
+      const partes = Math.min(q, n), um = x.qCom / q, pos = its.indexOf(x);
+      for (let k = 1; k < partes; k++) its.splice(pos + k, 0, { ...x, qCom: um, parte: true });
+      x.qCom = x.qCom - um * (partes - 1); });
+    its.forEach(x => { x.compra_item_id = null;
+      const a = abertos().find(({ i }) => !usados.has(i.id) && i.produto_id === x.produto_id && i.medida === x.medida);
+      if (a) { x.compra_item_id = a.i.id; x.tecido = a.i.tecido || ''; usados.add(a.i.id); } });
+    // sem pedido escolhido: usa o pedido da primeira peça ligada
+    if (!compra) { const a = abertos().find(({ i }) => its.some(x => x.compra_item_id === i.id)); if (a) compra = a.c; } };
   ligar();
   const m = document.createElement('div'); m.className = 'modal'; document.body.appendChild(m);
   m.__fechar = () => { if (confirm('Sair sem lançar a nota?')) m.remove(); };
@@ -97,14 +112,14 @@ async function conferirNota(N, xml) {
       <div class="card"><h3>Itens</h3>
        <table class="t" style="box-shadow:none"><tr><th>Na nota</th><th>Produto no sistema</th><th>Fator</th><th>Entra</th><th style="text-align:right">Nota / un.</th><th style="text-align:right">Tabela</th><th>Vai para</th></tr>
        ${its.map((x, n) => { const k = calc(x); const p = produto(x.produto_id);
-         return `<tr data-n="${n}"><td class="small"><b>${esc(x.xProd)}</b><br>${esc(x.cProd)} · ${x.qCom} un. × ${brl2(x.vUn)}</td>
+         return `<tr data-n="${n}"><td class="small"><b>${esc(x.xProd)}</b><br>${esc(x.cProd)} · ${Math.round(x.qCom * 1000) / 1000} un. × ${brl2(x.vUn)}${x.parte ? '<br><span class="muted">(mesma linha da nota, outra peça)</span>' : ''}</td>
           <td><input class="in" data-prod list="enLista" value="${esc(p ? rotLista(p) : '')}" placeholder="Escolha o produto" style="min-width:200px">
             <select class="in" data-med style="width:auto;margin-top:4px">${['', ...ORDEM_MEDIDAS].map(md => `<option ${md === x.medida ? 'selected' : ''} value="${md}">${md || '— medida —'}</option>`).join('')}</select>${x.conhecido ? '' : '<div class="small" style="color:#b85b16">Código novo: o sistema aprende</div>'}</td>
           <td><select class="in" data-fat style="width:auto">${[[0.5, '÷2 (metades)'], [1, '1'], [2, '×2'], [4, '×4'], [5, '×5'], [6, '×6'], [8, '×8'], [10, '×10'], [12, '×12'], [18, '×18'], [36, '×36']].concat([0.5, 1, 2, 4, 5, 6, 8, 10, 12, 18, 36].includes(x.fator) ? [] : [[x.fator, '×' + x.fator]]).map(([v, t]) => `<option value="${v}" ${v === x.fator ? 'selected' : ''}>${t}</option>`).join('')}</select></td>
           <td><b>${k.qtd}</b></td>
           <td style="text-align:right">${brl2(k.unit)}${k.lr ? `<div class="small muted">+ LR ${brl2(k.unit / 3)}</div><div class="small"><b>custo ${brl2(k.unit / 0.75)}</b></div>` : ''}</td>
           <td style="text-align:right">${k.esperado ? `${brl2(k.esperado)}${k.lr ? '<div class="small muted">(75% da tabela)</div>' : ''}${k.pct > 1.005 ? `<div><span class="vtag a">⚠️ ${Math.round((k.pct - 1) * 100)}% acima</span></div>` : k.pct < 0.995 ? `<div class="small" style="color:#1e8449">✔ ${Math.round((1 - k.pct) * 100)}% abaixo</div>` : '<div class="small" style="color:#1e8449">✔ igual</div>'}` : '<span class="small muted">sem custo</span>'}</td>
-          <td>${compra ? `<select class="in" data-ci style="width:auto"><option value="">Fora do pedido (entra no estoque)</option>${compra.compra_itens.filter(i => !i.chegou_em).map(i => `<option value="${i.id}" ${x.compra_item_id === i.id ? 'selected' : ''}>Pedido ${esc(compra.numero_pedido || compra.ref_loja || '')} · ${esc(i.descricao)}${i.venda_itens ? ' (venda ' + i.venda_itens.vendas?.numero + ')' : ' (estoque)'}</option>`).join('')}</select>` : 'Estoque da loja'}</td></tr>`; }).join('')}
+          <td>${pedidos.length ? `<select class="in" data-ci style="width:auto"><option value="">Fora do pedido (entra no estoque)</option>${abertos().map(({ i, c }) => `<option value="${i.id}" ${x.compra_item_id === i.id ? 'selected' : ''}>Pedido ${esc(c.numero_pedido || c.ref_loja || '#' + c.id)} · ${esc(i.descricao)}${i.venda_itens ? ' (venda ' + i.venda_itens.vendas?.numero + ')' : ' (estoque)'}</option>`).join('')}</select>` : 'Estoque da loja'}</td></tr>`; }).join('')}
        </table><datalist id="enLista">${prodOpts}</datalist>
       </div>
       <p class="small muted">As etiquetas (nº de série e foto) entram quando o produto chegar na loja, em <b>Chegadas</b>.</p>
