@@ -366,16 +366,19 @@ function situacao(v) {
 }
 async function telaVendas() {
   const main = moldura('vendas', `<h1>Vendas</h1>
-    <div class="filtros"><div class="chips" id="fvf">${[['abertas', 'Em andamento'], ['chegar', 'A chegar'], ['entregar', 'A entregar'], ['entregue', 'Entregues'], ['todas', 'Todas']].map(([k, t]) => `<span class="chip ${FV.f === k ? 'on' : ''}" data-v="${k}">${t}</span>`).join('')}</div>
+    <div class="filtros"><div class="chips" id="fvf">${[['abertas', 'Em andamento'], ['chegar', 'A chegar'], ['entregar', 'A entregar'], ['entregue', 'Entregues'], ['todas', 'Todas'], ['assist', '🔧 Assistências']].map(([k, t]) => `<span class="chip ${FV.f === k ? 'on' : ''}" data-v="${k}">${t}<span id="fv_${k}"></span></span>`).join('')}</div>
     <input class="in" id="fvq" placeholder="Buscar cliente, nº, CPF ou telefone…" value="${esc(FV.q)}"></div><div id="lv"><p class="muted">Carregando…</p></div>`);
-  const { data, error } = await sb.from('vendas').select('*, venda_itens(origem, chegou_em, entregue_em, descricao, devolvido_em, triangulada)').order('numero', { ascending: false }).limit(1000);
+  const { data, error } = await sb.from('vendas').select('*, venda_itens(origem, chegou_em, entregue_em, descricao, devolvido_em, triangulada), consertos!consertos_venda_id_fkey(status)').order('numero', { ascending: false }).limit(1000);
   if (error) return falhou(error);
+  // assistência aberta: a venda aparece em andamento e no filtro 🔧 Assistências
+  const assAb = v => (v.consertos || []).some(c => c.status !== 'concluida');
+  const nAss = (data || []).filter(assAb).length; if (nAss && $('#fv_assist')) $('#fv_assist').textContent = ' (' + nAss + ')';
   const render = () => {
     const q = semEsp(FV.q);
-    const l = (data || []).filter(v => { const s = situacao(v); return (FV.f === 'todas' || (FV.f === 'abertas' ? s !== 'entregue' : FV.f === 'entregar' ? (s === 'entregar' || s === 'parcial') : s === FV.f)) && (!q || semEsp([v.numero, v.cliente_nome, v.cpf, v.telefone].join(' ')).includes(q)); });
+    const l = (data || []).filter(v => { const s = situacao(v); return (FV.f === 'todas' || (FV.f === 'assist' ? assAb(v) : FV.f === 'abertas' ? (s !== 'entregue' || assAb(v)) : FV.f === 'entregar' ? (s === 'entregar' || s === 'parcial') : s === FV.f)) && (!q || semEsp([v.numero, v.cliente_nome, v.cpf, v.telefone].join(' ')).includes(q)); });
     const tag = { chegar: '<span class="vtag a">A chegar</span>', entregar: '<span class="vtag c">A entregar</span>', entregue: '<span class="vtag v">Entregue</span>', parcial: '<span class="vtag c">Entregue parcial</span>' };
     $('#lv').innerHTML = l.length ? `<table class="t"><tr><th>Nº</th><th>Data</th><th>Cliente</th><th>Itens</th><th>Pagamento</th><th style="text-align:right">Total</th><th>Situação</th></tr>
-      ${l.map(v => `<tr class="lnk" data-id="${v.id}"><td><b>${v.numero}</b></td><td>${fmtData(v.data)}</td><td>${esc(v.cliente_nome)}</td><td class="small">${esc((v.venda_itens || []).map(i => i.descricao).join(' + '))}</td><td>${FORMAS_TXT[v.forma] || ''}${v.parcelas > 1 ? ' ' + v.parcelas + 'x' : ''}</td><td style="text-align:right">${brl(v.valor_total)}</td><td>${tag[situacao(v)]}</td></tr>`).join('')}</table>` : '<div class="vazio">Nenhuma venda aqui.</div>';
+      ${l.map(v => `<tr class="lnk" data-id="${v.id}"><td><b>${v.numero}</b></td><td>${fmtData(v.data)}</td><td>${esc(v.cliente_nome)}</td><td class="small">${esc((v.venda_itens || []).map(i => i.descricao).join(' + '))}</td><td>${FORMAS_TXT[v.forma] || ''}${v.parcelas > 1 ? ' ' + v.parcelas + 'x' : ''}</td><td style="text-align:right">${brl(v.valor_total)}</td><td>${tag[situacao(v)]}${assAb(v) ? ' <span class="vtag a">🔧 Assistência</span>' : ''}</td></tr>`).join('')}</table>` : '<div class="vazio">Nenhuma venda aqui.</div>';
     $$('#lv tr[data-id]').forEach(tr => tr.onclick = () => location.hash = '#venda/' + tr.dataset.id);
   };
   $$('#fvf .chip').forEach(c => c.onclick = () => { FV.f = c.dataset.v; $$('#fvf .chip').forEach(x => x.classList.toggle('on', x === c)); render(); });
