@@ -8,7 +8,8 @@
 
 const TV_ORDEM = ['Produtos', 'Restonic', 'Látex', 'Molas e molejo', 'Temperatura', 'Firmeza e conforto', 'Materiais'];
 const TV_EXTRA = [{ titulo: 'Rolled', arquivo: 'rolled-1796693517585', grupo: 'Produtos', ordem: 0 }];
-const arqVideo = u => (String(u || '').match(/\/videos\/([^\/?#]+)\.mp4/i) || [])[1] || null;
+// nome do arquivo (sem .mp4): /v/ do site, raiz ou o armazenamento antigo /videos/
+const arqVideo = u => (String(u || '').split('#')[0].match(/\/([^\/?#]+)\.mp4(?:\?|$)/i) || [])[1] || null;
 
 async function telaTV() {
   const vids = [...TV_EXTRA, ...S.videos.filter(v => arqVideo(v.url) && (v.uso === 'restonic' || v.uso === 'tecnologia'))
