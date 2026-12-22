@@ -233,7 +233,7 @@ async function telaChegadas() {
     const { data, error } = await sb.rpc('chegada_nota', { nid: x.n.id, idx: x.idx, p_serie: serie || null, p_foto: foto || null, quem: S.perfil?.nome || '' });
     if (error) return falhou(error);
     // dados da etiqueta amarela que a chegada não grava sozinha
-    if (serie) { const up = {}; if (lido.pedido) up.pedido_fabrica = lido.pedido; if (lido.pedido_cliente) up.pedido_loja = lido.pedido_cliente; if (lido.abrir_ate) up.abrir_ate = lido.abrir_ate;
+    if (serie) { const up = {}; if (lido.pedido) up.pedido_fabrica = lido.pedido; if (lido.pedido_cliente) up.pedido_loja = lido.pedido_cliente; if (lido.abrir_ate) up.abrir_ate = lido.abrir_ate; if (lido.fabricado_em) up.fabricado_em = lido.fabricado_em;
       if (Object.keys(up).length) await sb.from('unidades').update(up).eq('serie', serie); }
     // de quem é a peça: pedido e cliente, para escrever na etiqueta da loja
     let dono = '📦 <b>ESTOQUE</b> (livre para vender)';
