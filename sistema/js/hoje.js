@@ -106,10 +106,12 @@ async function telaHoje() {
   // ---------- Pós-venda (usa o mesmo bloco de antes, separado em dois) ----------
   const tmp = document.createElement('div'); try { if (window.posVendaHoje) await posVendaHoje(tmp); } catch (e) { }
   const tarefas = [...tmp.querySelectorAll('.tarefa')];
+  let ass = []; try { if (window.assistenciasHoje) ass = await assistenciasHoje(); } catch (e) { }
   const tPar = tarefas.filter(t => t.querySelector('[data-c="parabens_em"]')), tDoc = tarefas.filter(t => t.querySelector('[data-c="docs_em"]'));
   G.push({ k: 'pos', t: '🎁 Pós-venda', subs: [
     { k: 'par', t: 'Pedido + parabéns', n: tPar.length, verm: tPar.some(t => t.querySelector('.tg.atr')), nodes: tPar },
-    { k: 'docs', t: 'Notas fiscais, registro e avaliação', n: tDoc.length, verm: tDoc.some(t => t.querySelector('.tg.atr')), nodes: tDoc }] });
+    { k: 'docs', t: 'Notas fiscais, registro e avaliação', n: tDoc.length, verm: tDoc.some(t => t.querySelector('.tg.atr')), nodes: tDoc },
+    ...(ass.length ? [{ k: 'ass', t: '🔧 Assistências abertas', n: 0, extra: ass.length, verm: ass.some(a => a.verm), html: ass.map(a => a.html).join('') }] : [])] });
 
   // ---------- Estoque ----------
   const lim8 = new Date(); lim8.setMonth(lim8.getMonth() - 8); const em60 = somaDias(hoje, 60), em15 = somaDias(hoje, 15);
