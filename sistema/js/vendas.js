@@ -109,7 +109,7 @@ async function fecharVenda(o) {
     return Math.round(E + Math.max(0, T - E / 0.9) * fatorForma(V.forma, V.parcelas, V.debito)); };
   const AUT = () => S.config.autoriza_desconto || { nome: 'Vitor', abaixo_pct: 5, acima_pct: 30 };
   const linhaPolitica = () => { const r = refTotal(), d = r ? (total() - r) / r : 0, a = AUT(); if (Math.abs(d) < 0.005) return '';
-    return `<div class="small" style="margin-top:2px;color:${d < -a.abaixo_pct / 100 ? '#c0392b' : d > a.acima_pct / 100 ? '#b85b16' : '#555'}">Pela política: ${brl(r)} · ${d > 0 ? '+' : ''}${(d * 100).toFixed(1).replace('.', ',')}%${d < -a.abaixo_pct / 100 ? ' · precisa da senha do ' + esc(a.nome) : d > a.acima_pct / 100 ? ' · bem acima da tabela' : ''}</div>`; };
+    return `<div class="small" style="margin-top:2px;color:${d < -a.abaixo_pct / 100 ? '#c0392b' : d > a.acima_pct / 100 ? '#b85b16' : '#555'}">Pela política: ${brl(r)} · ${d > 0 ? '+' : ''}${(d * 100).toFixed(1).replace('.', ',')}%${d < -a.abaixo_pct / 100 ? ' · vai pedir confirmação' : d > a.acima_pct / 100 ? ' · bem acima da tabela' : ''}</div>`; };
   // opções que foram para o cliente no orçamento
   const sugestoes = () => {
     const s = (o.faixas || FX_PADRAO).filter(k => k !== 'pix' && k !== 'pixg').map(k => { const f = FAIXAS.find(x => x.k === k); return { k, rot: f.n + 'x', forma: 'cartao', parcelas: f.n, entrada: 0 }; });
@@ -317,9 +317,9 @@ async function fecharVenda(o) {
     const semSr = sel.filter(x => x.origem === 'showroom' && (x.unidade_ids || []).length < x.qtd);
     if (semSr.length) return toast(`Não tem peças suficientes no showroom: ${semSr.map(x => x.descricao).join(', ')}. Escolha a opção de novo.`, true);
     if (sel.some(x => !(Number(x.valor) > 0))) return toast('Tem item com valor zerado', true);
-    // política de preço: até 5% abaixo passa; mais que isso só com a senha do Vitor; mais de 30% acima pede confirmação
+    // política de preço: até 5% abaixo passa; mais que isso ou mais de 30% acima pede confirmação (qualquer um da equipe)
     let obsAut = ''; { const r = refTotal(), d = r ? (total() - r) / r : 0, a = AUT(), pc = (Math.abs(d) * 100).toFixed(1).replace('.', ',') + '%';
-      if (d < -a.abaixo_pct / 100) { if (!(await autorizarPreco(`Esta venda está <b>${pc} abaixo</b> da política (${brl(r)} → ${brl(total())}).`))) return; obsAut = `Preço ${pc} abaixo da política (${brl2(r)}) autorizado por ${a.nome}`; }
+      if (d < -a.abaixo_pct / 100) { if (!(await autorizarPreco(`Esta venda está <b>${pc} abaixo</b> da política (${brl(r)} → ${brl(total())}).`))) return; obsAut = `Preço ${pc} abaixo da política (${brl2(r)}) confirmado por ${S.perfil?.nome || ''}`; }
       else if (d > a.acima_pct / 100 && !confirm(`Atenção: o valor está ${pc} acima da tabela (${brl2(r)} → ${brl2(total())}). Confirma assim mesmo?`)) return; }
     const tot = total();
     const E = Number(V.entrada) || 0, rest = tot - E;
