@@ -101,6 +101,15 @@ async function fecharVenda(o) {
     let acum = 0;
     sel.forEach((x, k) => { x.manual = false; x.valor = k < sel.length - 1 ? Math.round(tot * x.tabela * x.qtd / T) : tot - acum; acum += x.valor; });
   };
+  // preço pela política para a forma escolhida (sem valores digitados): base da regra de desconto
+  const refTotal = () => { const sel = its.filter(x => x.sel), T = sel.reduce((s, x) => s + x.tabela * x.qtd, 0); if (!T) return 0;
+    if (V.multi) { const tp = somaPags() || 1; return Math.round(V.pags.reduce((s, p) => s + T * (Number(p.valor) || 0) / tp * (p.forma === 'cartao' ? fatorForma('cartao', p.parcelas, false) : p.forma === 'a_prazo' ? 1 : 0.9), 0)); }
+    const E = Number(V.entrada) || 0;
+    if (!E) { const fx = V.gaveta && V.forma === 'pix' ? 0.85 : fatorForma(V.forma, V.parcelas, V.debito); return sel.reduce((s, x) => s + arred(x.tabela * x.qtd * fx, x.tabela), 0); }
+    return Math.round(E + Math.max(0, T - E / 0.9) * fatorForma(V.forma, V.parcelas, V.debito)); };
+  const AUT = () => S.config.autoriza_desconto || { nome: 'Vitor', abaixo_pct: 5, acima_pct: 30 };
+  const linhaPolitica = () => { const r = refTotal(), d = r ? (total() - r) / r : 0, a = AUT(); if (Math.abs(d) < 0.005) return '';
+    return `<div class="small" style="margin-top:2px;color:${d < -a.abaixo_pct / 100 ? '#c0392b' : d > a.acima_pct / 100 ? '#b85b16' : '#555'}">Pela política: ${brl(r)} · ${d > 0 ? '+' : ''}${(d * 100).toFixed(1).replace('.', ',')}%${d < -a.abaixo_pct / 100 ? ' · precisa da senha do ' + esc(a.nome) : d > a.acima_pct / 100 ? ' · bem acima da tabela' : ''}</div>`; };
   // opções que foram para o cliente no orçamento
   const sugestoes = () => {
     const s = (o.faixas || FX_PADRAO).filter(k => k !== 'pix' && k !== 'pixg').map(k => { const f = FAIXAS.find(x => x.k === k); return { k, rot: f.n + 'x', forma: 'cartao', parcelas: f.n, entrada: 0 }; });
@@ -113,12 +122,12 @@ async function fecharVenda(o) {
   const somaPags = () => Math.round(V.pags.reduce((s, p) => s + (Number(p.valor) || 0), 0) * 100) / 100;
   const liqPags = () => Math.round(V.pags.reduce((s, p) => s + (Number(p.valor) || 0) * (1 - taxaDe(p.bandeira, p.forma, p.parcelas) / 100), 0) * 100) / 100;
   const descPag = () => {
-    if (V.multi) return V.pags.length ? V.pags.map(p => txtPag(p)).join(' + ') + `<div class="small muted" style="margin-top:2px">Total da venda: ${brl(total())}</div>` : 'Adicione os pagamentos abaixo';
+    if (V.multi) return V.pags.length ? V.pags.map(p => txtPag(p)).join(' + ') + `<div class="small muted" style="margin-top:2px">Total da venda: ${brl(total())}</div>` + linhaPolitica() : 'Adicione os pagamentos abaixo';
     const E = Number(V.entrada) || 0, tot = total(), rest = tot - E, n = Math.max(1, V.parcelas || 1);
     const f = V.forma === 'pix' ? (V.gaveta ? 'no PIX (desc. gaveta)' : 'no PIX') : V.forma === 'dinheiro' ? 'em dinheiro' : V.forma === 'cartao' ? (V.debito || n <= 1 ? 'no cartão à vista' : `em <b>${n}x de ${brl(Math.floor(rest / n))}</b> no cartão`) : `a prazo em <b>${n}x de ${brl(rest / n)}</b>`;
-    return (E ? `Entrada <b>${brl(E)}</b> ${V.entrada_forma === 'dinheiro' ? 'em dinheiro' : 'no PIX'} + restante ${brl(rest)} ${f}` : `<b>${brl(tot)}</b> ${f}`) + `<div class="small muted" style="margin-top:2px">Total da venda: ${brl(tot)}</div>`;
+    return (E ? `Entrada <b>${brl(E)}</b> ${V.entrada_forma === 'dinheiro' ? 'em dinheiro' : 'no PIX'} + restante ${brl(rest)} ${f}` : `<b>${brl(tot)}</b> ${f}`) + `<div class="small muted" style="margin-top:2px">Total da venda: ${brl(tot)}</div>` + linhaPolitica();
   };
-  const aplicarSug = g => { Object.assign(V, { multi: false, forma: g.forma, parcelas: g.parcelas, entrada: g.entrada, entrada_forma: 'pix', debito: false, sug: g.k, outro: false, totalFixo: null, gaveta: !!g.gaveta }); V.taxa_pct = V.forma === 'cartao' ? taxaAuto() : 0; its.forEach(x => x.manual = false); recalc(); };
+  const aplicarSug = g => { Object.assign(V, { multi: false, forma: g.forma, parcelas: g.parcelas, entrada: g.entrada, entrada_forma: 'pix', debito: false, sug: g.k, outro: false, totalFixo: null, gaveta: !!g.gaveta }); V.taxa_pct = V.forma === 'cartao' ? taxaAuto() : 0; its.forEach(x => x.manual = !!x.digitado); recalc(); };
   const total = () => its.filter(x => x.sel).reduce((s, x) => s + Number(x.valor || 0), 0);
   const chave = x => [x.produto_id, x.medida, x.tecido || ''].join('|');
 
@@ -141,7 +150,7 @@ async function fecharVenda(o) {
             return `<div class="vit ${x.sel ? '' : 'off'}" data-n="${n}">
              <div class="row"><input type="checkbox" data-sel ${x.sel ? 'checked' : ''}><div class="sp"><b>${esc(x.descricao)}</b><div class="small muted">${TIPO_TXT[x.tipo] || ''} · ${esc(medidaTxt(x.medida) || 'tamanho único')}${x.tecido ? ' · ' + esc(x.tecido) : ''}</div></div>
               <input class="in" data-qtd value="${x.qtd}" inputmode="numeric" style="width:52px;text-align:center" title="Quantidade">
-              <input class="in" data-val value="${num(x.valor)}" inputmode="decimal" style="width:110px;text-align:right;font-weight:700" title="Valor total do item"></div>
+              <input class="in" data-val value="${num(x.valor)}" inputmode="decimal" style="width:110px;text-align:right;font-weight:700${x.digitado ? ';border-color:#2e6bd6' : ''}" title="Valor total do item: pode digitar o valor combinado">${x.digitado ? '<a class="small" data-rst title="Voltar ao preço da tabela" style="cursor:pointer">↺</a>' : ''}</div>
              ${x.sel ? `<div class="row" style="margin:8px 0 0 26px;flex-wrap:wrap">
               <span class="estq ${tem > 0 ? 'ok' : ''}">${tem > 0 ? tem + ' na loja' : '0 na loja'}</span>${livres.length ? `<span class="estq" title="Pedido para o estoque, ainda não chegou">${livres.reduce((a, c) => a + c.qtd, 0)} a caminho</span>` : ''}${sr.length ? `<span class="estq ok" title="Peças expostas no showroom">${sr.length} no showroom</span>` : ''}
               <div class="seg" data-orig>${tem >= x.qtd ? `<span class="${x.origem === 'estoque' && x.levou ? 'on' : ''}" data-o="levou" title="Sai da loja agora com o cliente">Levou na hora</span><span class="${x.origem === 'estoque' && !x.levou ? 'on' : ''}" data-o="estoque">Entregar do estoque</span>` : ''}${cr && tem < x.qtd ? `<span class="${x.compra_item_id ? 'on' : ''}" data-o="reserva" data-ci="${cr.id}" title="Fica com o item que já foi pedido para o estoque">Reservar do pedido ${esc(refCr)}</span>` : ''}${sr.length >= x.qtd ? `<span class="${x.origem === 'showroom' ? 'on' : ''}" data-o="showroom" data-us="${sr.slice(0, x.qtd).map(u => u.id).join(',')}" title="Vende a peça exposta; ela sai do showroom e o pedido sai como peça de showroom">Peça do showroom</span>` : ''}<span class="${x.origem === 'pedido' && !x.compra_item_id ? 'on' : ''}" data-o="pedido">Pedir ao fornecedor</span></div>
@@ -233,7 +242,8 @@ async function fecharVenda(o) {
       const x = its[Number(el.dataset.n)];
       $('[data-sel]', el).onchange = e => { x.sel = e.target.checked; mexeu = true; recalc(); desenhar(); };
       $('[data-qtd]', el).onchange = e => { const q = Math.max(1, parseInt(e.target.value) || 1); if (!x.manual) x.valor = arred(x.tabela * q * (V.gaveta && V.forma === 'pix' ? 0.85 : fatorForma(V.forma, V.parcelas, V.debito)), x.tabela); else x.valor = x.valor / x.qtd * q; x.qtd = q; mexeu = true; desenhar(); };
-      $('[data-val]', el).onchange = e => { const v = Number(String(e.target.value).replace(/\./g, '').replace(',', '.')); if (!isNaN(v)) { x.valor = v; x.manual = true; } mexeu = true; desenhar(); };
+      $('[data-val]', el).onchange = e => { const v = Number(String(e.target.value).replace(/\./g, '').replace(',', '.')); if (!isNaN(v)) { x.valor = v; x.manual = true; x.digitado = true; } mexeu = true; desenhar(); };
+      const rs = $('[data-rst]', el); if (rs) rs.onclick = () => { x.digitado = false; x.manual = false; V.totalFixo = null; recalc(); mexeu = true; desenhar(); };
       $$('[data-o]', el).forEach(s => s.onclick = () => { const o2 = s.dataset.o; x.levou = o2 === 'levou'; x.compra_item_id = null; x.unidade_ids = o2 === 'showroom' ? s.dataset.us.split(',').map(Number) : null;
         if (o2 === 'reserva') { const c = (caminho[chave(x)] || []).find(c => c.id === Number(s.dataset.ci)); x.origem = 'pedido'; x.compra_item_id = c.id; x.data_pedido = c.compras?.data || hojeISO(); }
         else x.origem = x.levou ? 'estoque' : o2;
@@ -307,6 +317,10 @@ async function fecharVenda(o) {
     const semSr = sel.filter(x => x.origem === 'showroom' && (x.unidade_ids || []).length < x.qtd);
     if (semSr.length) return toast(`Não tem peças suficientes no showroom: ${semSr.map(x => x.descricao).join(', ')}. Escolha a opção de novo.`, true);
     if (sel.some(x => !(Number(x.valor) > 0))) return toast('Tem item com valor zerado', true);
+    // política de preço: até 5% abaixo passa; mais que isso só com a senha do Vitor; mais de 30% acima pede confirmação
+    let obsAut = ''; { const r = refTotal(), d = r ? (total() - r) / r : 0, a = AUT(), pc = (Math.abs(d) * 100).toFixed(1).replace('.', ',') + '%';
+      if (d < -a.abaixo_pct / 100) { if (!(await autorizarPreco(`Esta venda está <b>${pc} abaixo</b> da política (${brl(r)} → ${brl(total())}).`))) return; obsAut = `Preço ${pc} abaixo da política (${brl2(r)}) autorizado por ${a.nome}`; }
+      else if (d > a.acima_pct / 100 && !confirm(`Atenção: o valor está ${pc} acima da tabela (${brl2(r)} → ${brl2(total())}). Confirma assim mesmo?`)) return; }
     const tot = total();
     const E = Number(V.entrada) || 0, rest = tot - E;
     const liq = V.multi ? liqPags() : Math.round((E + rest * (1 - Number(V.taxa_pct || 0) / 100)) * 100) / 100;
@@ -322,7 +336,7 @@ async function fecharVenda(o) {
     if (semC.length && !(await pedirCustos(semC))) { $('#vfOk', m).disabled = false; return; }
     const pagamentos = V.multi ? V.pags.map(p => ({ forma: p.forma, parcelas: Number(p.parcelas) || 1, bandeira: p.forma === 'cartao' || p.forma === 'debito' ? p.bandeira : null, valor: Number(p.valor), taxa_pct: taxaDe(p.bandeira, p.forma, p.parcelas), credito_id: p.credito_id || null })) : null;
     const vv = V.multi ? { ...V, forma: 'varios', parcelas: 1, entrada: 0, entrada_forma: '', bandeira: '', taxa_pct: tot ? Math.round((tot - liq) / tot * 10000) / 100 : 0, pagamentos } : { ...V, bandeira: V.forma === 'cartao' ? V.bandeira + (V.debito ? ' débito' : '') : '' };
-    delete vv.pags;
+    delete vv.pags; if (obsAut) vv.obs = [V.obs, obsAut].filter(Boolean).join(' · ');
     const { data, error } = await sb.rpc('salvar_venda', { v: { ...vv, valor_total: tot, valor_liquido: liq }, itens, parcelas: parc });
     if (error) { $('#vfOk', m).disabled = false; return falhou(error); }
     if (V.comissao) {
@@ -765,4 +779,28 @@ async function lancarEstrelas(v) {
       const { error } = await sb.from('vendas').update({ estrelas: est }).eq('id', v.id); if (error) throw error;
       m.remove(); toast(r.dados.jaRegistrada ? 'Esta venda já estava no Estrelas ✔' : 'Lançado no Estrelas ✔'); telaVenda(v.id); }
     catch (e) { $('#esEnv', m).disabled = false; msg(String(e.message || e)); } };
+}
+
+// autorização de preço abaixo da política: quem é o autorizador (Vitor) só confirma; outra pessoa precisa da senha dele
+function autorizarPreco(texto) {
+  const a = S.config.autoriza_desconto || {};
+  if (S.perfil?.nome === a.nome || !a.email) return Promise.resolve(confirm(texto.replace(/<[^>]+>/g, '') + '\n\nConfirmar a venda assim?'));
+  return new Promise(ok => {
+    const m = document.createElement('div'); m.className = 'modal'; document.body.appendChild(m);
+    const sair = v => { m.remove(); ok(v); }; m.__fechar = () => sair(false);
+    m.innerHTML = `<div class="painel" style="max-width:420px"><h2 style="margin:0 0 8px">🔒 Autorização do ${esc(a.nome)}</h2><p style="margin:0 0 10px">${texto}</p>
+      <p class="small muted" style="margin:0 0 6px">Abaixo de ${a.abaixo_pct || 5}% da política só passa com a senha do sistema do ${esc(a.nome)}. Ele mesmo digita aqui.</p>
+      <input class="in" type="password" id="autS" autocomplete="off" placeholder="Senha do ${esc(a.nome)}">
+      <div class="row" style="margin-top:12px"><button class="btn sec" data-n>Voltar e mudar o valor</button><span class="sp"></span><button class="btn" data-s>✔ Autorizar</button></div></div>`;
+    $('[data-n]', m).onclick = () => sair(false);
+    const vai = async () => { const pw = $('#autS', m).value; if (!pw) return; const b = $('[data-s]', m); b.disabled = true;
+      // confere a senha num login separado, sem trocar quem está usando o sistema
+      const c = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: 'sb-autoriza' } });
+      const { error } = await c.auth.signInWithPassword({ email: a.email, password: pw });
+      if (error) { b.disabled = false; $('#autS', m).value = ''; return toast('Senha não confere', true); }
+      try { await c.auth.signOut({ scope: 'local' }); } catch (e) { }
+      sair(true); };
+    $('[data-s]', m).onclick = vai; $('#autS', m).onkeydown = e => { if (e.key === 'Enter') vai(); };
+    setTimeout(() => $('#autS', m).focus(), 50);
+  });
 }
