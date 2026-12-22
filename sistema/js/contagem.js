@@ -15,7 +15,7 @@ const somaMeses = (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setMont
 const prodSerie = s => { const d = String(s || '').replace(/\D/g, ''); if (d.length < 10) return null; const iso = `20${d.slice(4, 6)}-${d.slice(2, 4)}-${d.slice(0, 2)}`;
   const t = new Date(iso + 'T12:00:00'); return isNaN(t) || t.toISOString().slice(0, 10) !== iso || iso > hojeISO() ? null : iso; };
 // showroom: pode ir para oferta 8 meses depois da produção (sem série: 8 meses a partir de hoje); dá para mudar na peça
-const ofertaDe = x => x.oferta_em || somaMeses(x.chegou_loja || prodSerie(x.serie) || hojeISO(), MESES_SHOWROOM);
+const ofertaDe = x => x.oferta_em || somaMeses(x.fabricado_em || prodSerie(x.serie) || x.chegou_loja || hojeISO(), MESES_SHOWROOM);
 
 async function telaContagem() {
   const C = ctLer() || { local: 'deposito', completa: true, itens: [] };
@@ -150,7 +150,7 @@ async function telaContagem() {
         if (C.local === 'showroom' && !termo?.ok) return aviso(`Não consegui a NF pelo termo da Restonic: ${esc(termo?.erro || '')} O colchão não foi contado.`, '#c0392b');
         if (C.local === 'deposito' && termo?.ok && lido.nf && termo.nf !== lido.nf) return aviso(`⚠️ A NF da etiqueta amarela (<b>${esc(lido.nf)}</b>) não bate com a do termo da Restonic (<b>${esc(termo.nf)}</b>). Confira a peça: o colchão não foi contado.`, '#c0392b'); }
     }
-    const base = { serie, foto: url, chegou_loja: null, abrir_ate: lido.abrir_ate || null, rolled: !!lido.rolled,
+    const base = { serie, foto: url, chegou_loja: null, fabricado_em: lido.fabricado_em || null, abrir_ate: lido.abrir_ate || null, rolled: !!lido.rolled,
       nf_numero: lido.nf || termo?.nf || null, nf_data: lido.nf_data || termo?.nf_data || null, termo_url: termo?.path || null, pedido_fabrica: lido.pedido || null, pedido_loja: lido.pedido_cliente || null };
     // caixa (pillow top com 2, travesseiros com 5 ou 12): a série é da caixa, não de uma peça; conta a quantidade que vem nela
     const comCaixa = (b, c) => { const fat = Number(c.fator) > 1 ? Number(c.fator) : 1, it = { ...b, produto_id: c.produto_id, medida: c.medida || 'Único' };
@@ -166,7 +166,7 @@ async function telaContagem() {
     const sr = C.local === 'showroom', tot = C.itens.reduce((s, x) => s + (Number(x.qtd) || 1), 0);
     if (!confirm(`Gravar a contagem do ${sr ? 'SHOWROOM' : 'DEPÓSITO'}: ${tot} peça(s)?${C.completa ? `\n\nComo você marcou que contou tudo, o que estava no sistema e não foi contado sai do ${sr ? 'showroom' : 'estoque'}.` : ''}`)) return;
     const b = $('#ctGrava'); b.disabled = true; b.textContent = 'Gravando…';
-    const { data, error } = await sb.rpc('gravar_contagem', { p_local: C.local, p_itens: C.itens.map(x => ({ produto_id: x.produto_id, medida: x.medida || 'Único', qtd: Number(x.qtd) || 1, serie: x.serie || null, foto: x.foto || null, chegou_loja: x.chegou_loja || (sr ? prodSerie(x.serie) : null), oferta_em: sr ? ofertaDe(x) : null, abrir_ate: x.abrir_ate || null, veio_aberto: !!x.veio_aberto, tecido: x.tecido || null, nf_numero: x.nf_numero || null, nf_data: x.nf_data || null, termo_url: x.termo_url || null, pedido_fabrica: x.pedido_fabrica || null, pedido_loja: x.pedido_loja || null })), p_completa: C.completa, quem: S.perfil?.nome || '' });
+    const { data, error } = await sb.rpc('gravar_contagem', { p_local: C.local, p_itens: C.itens.map(x => ({ produto_id: x.produto_id, medida: x.medida || 'Único', qtd: Number(x.qtd) || 1, serie: x.serie || null, foto: x.foto || null, chegou_loja: x.chegou_loja || (sr ? prodSerie(x.serie) : null), oferta_em: sr ? ofertaDe(x) : null, abrir_ate: x.abrir_ate || null, veio_aberto: !!x.veio_aberto, tecido: x.tecido || null, nf_numero: x.nf_numero || null, nf_data: x.nf_data || null, termo_url: x.termo_url || null, pedido_fabrica: x.pedido_fabrica || null, pedido_loja: x.pedido_loja || null, fabricado_em: x.fabricado_em || null })), p_completa: C.completa, quem: S.perfil?.nome || '' });
     if (error) { b.disabled = false; b.textContent = '✔ Gravar contagem'; return falhou(error); }
     try { localStorage.removeItem(CT_KEY); } catch (e) { }
     toast(`Contagem gravada ✔ ${data.unidades} peça(s) com etiqueta${sr ? '' : ` · ${data.ajustes} acerto(s) no estoque`}`); location.hash = '#estoque';
