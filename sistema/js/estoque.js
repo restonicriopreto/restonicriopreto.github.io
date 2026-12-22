@@ -1,5 +1,5 @@
 // ===== Restonic Rio Preto – Estoque da loja e detalhe da nota de entrada =====
-const FE = { q: '', f: 'tudo', todos: false, abertos: new Set(), fechados: new Set() };
+const FE = { q: '', f: 'tudo', todos: false, sr: true, abertos: new Set(), fechados: new Set() };
 // grupos da lista: colchões, bases/camas Orbhes, bases/camas de terceiros, acessórios
 const GRUPOS_EST = [['colchao', 'Colchões'], ['base_orbhes', 'Bases e camas Orbhes'], ['base_terc', 'Bases e camas de terceiros'], ['acessorio', 'Acessórios'], ['outro', 'Sem cadastro']];
 const grupoEst = id => { const p = produto(id); if (!p) return 'outro'; if (p.tipo === 'base') return /restonic|orbhes/i.test(p.fornecedor || '') ? 'base_orbhes' : 'base_terc'; return p.tipo === 'colchao' ? 'colchao' : 'acessorio'; };
@@ -9,7 +9,7 @@ async function telaEstoque() {
   moldura('estoque', `<h1>Estoque <span>o que tem na loja e o que está a caminho</span></h1>
     <div class="filtros"><input class="in" id="eQ" placeholder="Buscar produto ou nº de série…" value="${esc(FE.q)}" style="max-width:300px">
     <div class="chips" id="eF">${[['tudo', 'Tudo'], ['livre', 'Livre na loja'], ['vendido', 'Vendido, esperando entrega'], ['caminho', 'A caminho'], ['showroom', 'Showroom']].map(([k, t]) => `<span class="chip ${FE.f === k ? 'on' : ''}" data-f="${k}">${t}</span>`).join('')}</div>
-    <label class="tog"><input type="checkbox" id="eT" ${FE.todos ? 'checked' : ''}> Mostrar todos os produtos (para contagem)</label><span class="sp"></span>
+    <label class="tog"><input type="checkbox" id="eT" ${FE.todos ? 'checked' : ''}> Mostrar todos os produtos (para contagem)</label><label class="tog"><input type="checkbox" id="eSR" ${FE.sr ? 'checked' : ''}> Somar o showroom no livre</label><span class="sp"></span>
     <button class="btn sec" id="eCont">📋 Contagem</button><button class="btn sec" id="eNotas">📄 Notas lançadas</button></div>
     <div id="eSerie"></div><div id="eCorpo"><p class="muted">Carregando…</p></div>`);
   $('#eNotas').onclick = () => listaNotas(); $('#eCont').onclick = () => location.hash = '#contagem';
@@ -24,31 +24,34 @@ async function telaEstoque() {
   const ur = rr.length ? await sb.from('unidades').select('id, venda_item_id, serie, abrir_ate, foto_url').in('venda_item_id', rr.map(v => v.id)) : { data: [] };
   const uPorVi = {}; (ur.data || []).forEach(u => uPorVi[u.venda_item_id] = u);
   const P = {};
-  const prod = id => P[id] = P[id] || { id, med: {}, saldo: 0, caminho: 0, res: 0, series: [] };
-  const med = (id, m, t) => { const k = (m || 'Único') + (t ? ' · ' + t : ''); const x = prod(id); return x.med[k] = x.med[k] || { produto_id: id, medida: m || 'Único', tecido: t || '', saldo: 0, custo: null, caminho: [], series: [], res: [] }; };
+  const prod = id => P[id] = P[id] || { id, med: {}, saldo: 0, caminho: 0, res: 0, series: [], sr: 0 };
+  const med = (id, m, t) => { const k = (m || 'Único') + (t ? ' · ' + t : ''); const x = prod(id); return x.med[k] = x.med[k] || { produto_id: id, medida: m || 'Único', tecido: t || '', saldo: 0, custo: null, caminho: [], series: [], res: [], sr: [] }; };
   (rs.data || []).forEach(s => { const l = med(s.produto_id, s.medida, s.tecido); l.saldo = s.saldo; l.custo = s.custo_medio; prod(s.produto_id).saldo += s.saldo; });
   (rc.data || []).filter(c => !c.venda_itens?.triangulada).forEach(c => { med(c.produto_id, c.medida, c.tecido).caminho.push(c); prod(c.produto_id).caminho += c.qtd; });
   rr.forEach(v => { med(v.produto_id, v.medida, v.tecido).res.push({ ...v, u: uPorVi[v.id] }); prod(v.produto_id).res += Number(v.qtd) || 1; });
   const showroom = (ru.data || []).filter(u => u.local === 'showroom').sort((a, b) => String(a.chegou_loja).localeCompare(String(b.chegou_loja)));
+  // peças livres do showroom entram no livre quando "Somar o showroom" está marcado
+  showroom.forEach(u => { med(u.produto_id, u.medida, u.tecido).sr.push(u); prod(u.produto_id).sr += 1; });
   (ru.data || []).filter(u => u.local !== 'showroom').forEach(u => { med(u.produto_id, u.medida, u.tecido).series.push(u); prod(u.produto_id).series.push(u); });
   if (FE.todos) S.produtos.filter(p => p.ativo).forEach(p => { const x = prod(p.id); Object.keys(p.precos).forEach(m => med(p.id, m, '')); });
   const nome = id => id ? (nomeInt(id) || '(produto apagado)') : '(sem cadastro)';
   const todas = Object.values(P).sort((a, b) => nome(a.id).localeCompare(nome(b.id)));
   const render = () => {
     const q = semEsp(FE.q);
-    const fOk = x => FE.f === 'livre' ? x.saldo > 0 : FE.f === 'vendido' ? x.res > 0 : FE.f === 'caminho' ? x.caminho > 0 : FE.f !== 'showroom';
-    const l = todas.filter(x => fOk(x) && (FE.todos || x.saldo !== 0 || x.caminho || x.res) && (!q || semEsp(nome(x.id) + ' ' + x.series.map(s => s.serie).join(' ')).includes(q)));
-    const pecas = l.reduce((s, x) => s + Math.max(0, x.saldo), 0), pecasRes = l.reduce((s, x) => s + x.res, 0);
+    const lv = x => Math.max(0, x.saldo) + (FE.sr ? x.sr : 0), lvm = m => m.saldo + (FE.sr ? m.sr.length : 0);
+    const fOk = x => FE.f === 'livre' ? lv(x) > 0 : FE.f === 'vendido' ? x.res > 0 : FE.f === 'caminho' ? x.caminho > 0 : FE.f !== 'showroom';
+    const l = todas.filter(x => fOk(x) && (FE.todos || x.saldo !== 0 || x.caminho || x.res || (FE.sr && x.sr)) && (!q || semEsp(nome(x.id) + ' ' + x.series.map(s => s.serie).join(' ')).includes(q)));
+    const pecas = l.reduce((s, x) => s + lv(x), 0), pecasRes = l.reduce((s, x) => s + x.res, 0);
     const ser = s => (s.foto_url ? `<a href="${esc(s.foto_url)}" target="_blank" rel="noopener" title="Foto da etiqueta">${esc(s.serie || 'sem nº')} 📷</a>` : esc(s.serie || 'sem nº')) + (s.abrir_ate ? ` <span style="${s.abrir_ate <= somaDias(hojeISO(), 60) ? 'color:#c0392b;font-weight:bold' : ''}">(abrir até ${fmtDataCurta(s.abrir_ate)})</span>` : (s.id && window.ehRolled && ehRolled(s.produto_id) ? ` <button class="btn lnk peq" data-ab="${s.id}" title="Rolled sem a data de abrir">📅 abrir até?</button>` : ''));
     const resv = r => `<div class="small">${r.qtd} · ${r.u ? 'série ' + ser({ ...r.u, produto_id: r.produto_id }) + ' · ' : ''}<b>vendido</b>, espera entrega · <a href="#venda/${r.venda_id}">venda ${r.vendas?.numero}</a> (${lnkCli(r.vendas?.cliente_id, r.vendas?.cliente_nome)})</div>`;
     const cam = c => { const cp = c.compras || {}; return `<div class="small">${c.qtd} · pedido ${esc(cp.ref_loja || cp.numero_pedido || '')}${cp.previsao_chegada ? ' · chega ' + fmtDataCurta(cp.previsao_chegada) : ''}${c.venda_itens ? ` · reservado <a href="#venda/${c.venda_itens.venda_id}">venda ${c.venda_itens.vendas?.numero}</a> (${lnkCli(c.venda_itens.vendas?.cliente_id, c.venda_itens.vendas?.cliente_nome)})` : ' · livre'}</div>`; };
-    $('#eCorpo').innerHTML = FE.f === 'showroom' ? '' : l.length ? `<table class="t"><tr><th>Produto</th><th>Tipo</th><th style="text-align:right">Na loja (livre)</th><th style="text-align:right">Vendido, na loja</th><th style="text-align:right">A caminho</th><th></th></tr>
+    $('#eCorpo').innerHTML = FE.f === 'showroom' ? '' : l.length ? `<table class="t"><tr><th>Produto</th><th>Tipo</th><th style="text-align:right">${FE.sr ? 'Livre (depósito + showroom)' : 'Livre no depósito'}</th><th style="text-align:right">Vendido, na loja</th><th style="text-align:right">A caminho</th><th></th></tr>
       ${GRUPOS_EST.map(([g, gt]) => { const lg = l.filter(x => grupoEst(x.id) === g); if (!lg.length) return ''; const fg = FE.fechados.has(g) && !q;
         const tot = k => lg.reduce((s, x) => s + Math.max(0, x[k] || 0), 0);
-        return `<tr class="lnk" data-g="${g}" style="background:#eef2f9"><td colspan="2"><b>${fg ? '▸' : '▾'} ${gt}</b> <span class="small muted">(${lg.length})</span></td><td style="text-align:right"><b>${tot('saldo')}</b></td><td style="text-align:right">${tot('res') || '–'}</td><td style="text-align:right">${tot('caminho') || '–'}</td><td></td></tr>` + (fg ? '' : lg.map(x => { const ab = FE.abertos.has(x.id) || !!q; const ms = Object.values(x.med).sort((a, b) => ORDEM_MEDIDAS.indexOf(a.medida) - ORDEM_MEDIDAS.indexOf(b.medida));
-        return `<tr class="lnk" data-p="${x.id}"><td style="padding-left:22px"><b>${ab ? '▾' : '▸'} ${esc(nome(x.id))}</b></td><td class="small">${esc(TIPO_TXT[produto(x.id)?.tipo] || '')}</td><td style="text-align:right"><b>${x.saldo}</b></td><td style="text-align:right">${x.res || '–'}</td><td style="text-align:right">${x.caminho || '–'}</td><td>${x.id ? `<a href="#produto/${x.id}" class="small">ficha do produto ›</a>` : ''}</td></tr>
-        ${ab ? ms.map(m => `<tr class="sub" style="background:#fafbfd"><td style="padding-left:34px">${esc(medidaTxt(m.medida) || 'único')}${m.tecido ? ' · ' + esc(m.tecido) : ''}</td><td class="small">${m.series.map(ser).join(' · ')}</td>
-          <td style="text-align:right"><b style="${m.saldo < 0 ? 'color:#c0392b' : ''}">${m.saldo}</b></td><td colspan="2">${m.res.map(resv).join('')}${m.caminho.map(cam).join('')}${!m.res.length && !m.caminho.length ? '<span class="small muted">–</span>' : ''}</td>
+        return `<tr class="lnk" data-g="${g}" style="background:#eef2f9"><td colspan="2"><b>${fg ? '▸' : '▾'} ${gt}</b> <span class="small muted">(${lg.length})</span></td><td style="text-align:right"><b>${lg.reduce((s, x) => s + lv(x), 0)}</b></td><td style="text-align:right">${tot('res') || '–'}</td><td style="text-align:right">${tot('caminho') || '–'}</td><td></td></tr>` + (fg ? '' : lg.map(x => { const ab = FE.abertos.has(x.id) || !!q; const ms = Object.values(x.med).sort((a, b) => ORDEM_MEDIDAS.indexOf(a.medida) - ORDEM_MEDIDAS.indexOf(b.medida));
+        return `<tr class="lnk" data-p="${x.id}"><td style="padding-left:22px"><b>${ab ? '▾' : '▸'} ${esc(nome(x.id))}</b></td><td class="small">${esc(TIPO_TXT[produto(x.id)?.tipo] || '')}</td><td style="text-align:right"><b>${lv(x)}</b>${FE.sr && x.sr ? ` <span class="small muted">(${x.sr} no showroom)</span>` : ''}</td><td style="text-align:right">${x.res || '–'}</td><td style="text-align:right">${x.caminho || '–'}</td><td>${x.id ? `<a href="#produto/${x.id}" class="small">ficha do produto ›</a>` : ''}</td></tr>
+        ${ab ? ms.map(m => `<tr class="sub" style="background:#fafbfd"><td style="padding-left:34px">${esc(medidaTxt(m.medida) || 'único')}${m.tecido ? ' · ' + esc(m.tecido) : ''}</td><td class="small">${m.series.map(ser).join(' · ')}${FE.sr && m.sr.length ? (m.series.length ? '<br>' : '') + '🛏️ showroom: ' + m.sr.map(ser).join(' · ') : ''}</td>
+          <td style="text-align:right"><b style="${m.saldo < 0 ? 'color:#c0392b' : ''}">${FE.sr ? lvm(m) : m.saldo}</b>${FE.sr && m.sr.length ? `<br><span class="small muted">depósito ${m.saldo} · showroom ${m.sr.length}</span>` : ''}</td><td colspan="2">${m.res.map(resv).join('')}${m.caminho.map(cam).join('')}${!m.res.length && !m.caminho.length ? '<span class="small muted">–</span>' : ''}</td>
           <td><button class="btn sec peq" data-h="${x.id}|${esc(m.medida)}|${esc(m.tecido)}">Histórico / acertar</button>${m.saldo > 0 ? ` <button class="btn sec peq" data-sr="${x.id}|${esc(m.medida)}|${esc(m.tecido)}" title="Tirar 1 peça do depósito e pôr no showroom">→ Showroom</button>` : ''}</td></tr>`).join('') : ''}`; }).join('')); }).join('')}</table>
       <div class="row" style="margin-top:10px;justify-content:flex-end"><span>Peças na loja: <b>${pecas}</b> livres${pecasRes ? ` + <b>${pecasRes}</b> vendidas esperando entrega` : ''}</span></div>
       <p class="small muted" style="margin-top:6px">Clique no produto para ver as medidas. Para lançar o estoque inicial ou depois de uma contagem, marque "Mostrar todos os produtos" e use <b>Histórico / acertar</b>.</p>` : '<div class="vazio">Nada no estoque ainda. Ele enche com a entrada das notas (Compras → Entrada de nota). Para lançar o estoque que já está na loja, marque "Mostrar todos os produtos".</div>';
@@ -87,6 +90,7 @@ async function telaEstoque() {
         ${window.fichaHistSerie ? fichaHistSerie(u) : ''}${u.foto ? ` · <a href="${esc(u.foto)}" target="_blank" rel="noopener">📷 etiqueta</a>` : ''}${u.termo && /^https?:/.test(u.termo) ? ` · <a href="${esc(u.termo)}" target="_blank" rel="noopener">termo</a>` : ''}</div></div>`).join('')}</div>`; }, 400); };
   buscaSerie();
   $('#eT').onchange = e => { FE.todos = e.target.checked; telaEstoque(); };
+  $('#eSR').onchange = e => { FE.sr = e.target.checked; render(); };
   $$('#eF .chip').forEach(c => c.onclick = () => { FE.f = c.dataset.f; $$('#eF .chip').forEach(x => x.classList.toggle('on', x === c)); render(); });
   render();
 }
