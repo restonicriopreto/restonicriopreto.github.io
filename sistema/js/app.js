@@ -753,8 +753,8 @@ const selTecido = (p, m, atual, attr) => `<select class="in" ${attr} style="widt
 function desenharOpcoes() {
   const box = $('#opcoes'); if (!box) return;
   const arq = E.arquiteto;
-  // orçamento só de acessórios (travesseiro, pillow top, protetor...): vai no máximo em 6x — some 18x/12x/10x
-  { const ac = id => produto(id)?.tipo === 'acessorio', LONG = ['18x', '12x', '10x'];
+  // orçamento só com produtos de até 6x (produtos.max_parcelas: travesseiro, pillow top, protetor, lençol, duvet...): some 18x/12x/10x
+  { const ac = id => (Number(produto(id)?.max_parcelas) || 99) <= 6, LONG = ['18x', '12x', '10x'];
     const soAc = E.opcoes.length > 0 && E.opcoes.every(op => ac(op.produto_id) && op.linhas.every(l => !l.base_id && (l.extras || []).every(x => ac(x.produto_id))));
     if (soAc && (E.faixas || FX_PADRAO).some(k => LONG.includes(k))) E.faixas = ['6x', '4x', 'pix', ...((E.faixas || []).includes('pixg') ? ['pixg'] : [])];
     if (!soAc && (E.faixas || []).length && !(E.faixas || []).some(k => LONG.includes(k)) && E.faixas.join() === '6x,4x,pix') E.faixas = [...FX_PADRAO];
