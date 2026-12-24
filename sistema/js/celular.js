@@ -65,7 +65,7 @@ function telaPreco() {
     const bases = p.tipo === 'colchao' ? S.produtos.filter(b => b.ativo && b.tipo === 'base' && precoDe(b, PR.med, tecBase(b))).sort((a, b) => ordemBase(a) - ordemBase(b) || a.nome.localeCompare(b.nome)) : [];
     const bp = PR.base ? produto(PR.base) : null, bpc = bp ? precoDe(bp, PR.med, tecBase(bp)) : null;
     const c = calcLinha({ preco_18x: pc.preco_18x, preco_de: pc.preco_de, qtd: 1 }, bp && bpc ? { base_nome: bp.nome, preco_base_18x: bpc.preco_18x, preco_base_de: bpc.preco_de } : null, false);
-    const ac = p.tipo === 'acessorio', f18 = c.faixas.find(x => x.k === (ac ? '6x' : '18x')); // acessório vai no máximo em 6x
+    const ac = (Number(p.max_parcelas) || 99) <= 6, f18 = c.faixas.find(x => x.k === (ac ? '6x' : '18x')); // produto de até 6x (produtos.max_parcelas): travesseiro, pillow top, lençol...
     $('#prC').innerHTML = `<div class="pr-card">
       <button class="btn sec peq" id="prVolta" style="margin-bottom:10px">← Trocar produto <span class="small muted">(Esc)</span></button>
       <div class="row"><b style="font-size:18px" class="sp">${esc(p.nome)}${bp ? ' + ' + esc(nomeB(bp)) + (tecBase(bp) ? ` <span class="small muted">(${esc(/^\d+$|^[A-Z]\+?$/.test(tecBase(bp)) ? 'faixa ' + tecBase(bp) : tecBase(bp))})</span>` : '') : ''}</b></div>
