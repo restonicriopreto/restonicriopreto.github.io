@@ -753,6 +753,12 @@ const selTecido = (p, m, atual, attr) => `<select class="in" ${attr} style="widt
 function desenharOpcoes() {
   const box = $('#opcoes'); if (!box) return;
   const arq = E.arquiteto;
+  // orçamento só de acessórios (travesseiro, pillow top, protetor...): vai no máximo em 6x — some 18x/12x/10x
+  { const ac = id => produto(id)?.tipo === 'acessorio', LONG = ['18x', '12x', '10x'];
+    const soAc = E.opcoes.length > 0 && E.opcoes.every(op => ac(op.produto_id) && op.linhas.every(l => !l.base_id && (l.extras || []).every(x => ac(x.produto_id))));
+    if (soAc && (E.faixas || FX_PADRAO).some(k => LONG.includes(k))) E.faixas = ['6x', '4x', 'pix', ...((E.faixas || []).includes('pixg') ? ['pixg'] : [])];
+    if (!soAc && (E.faixas || []).length && !(E.faixas || []).some(k => LONG.includes(k)) && E.faixas.join() === '6x,4x,pix') E.faixas = [...FX_PADRAO];
+    $('#cFx .chip').forEach(z => { z.style.display = soAc && LONG.includes(z.dataset.k) ? 'none' : ''; z.classList.toggle('on', (E.faixas || FX_PADRAO).includes(z.dataset.k)); }); }
   if (!E.opcoes.length) { box.innerHTML = '<p class="muted small" style="margin-top:12px">Nenhuma opção ainda. Busque um produto acima.</p>'; return; }
   box.innerHTML = E.opcoes.map((op, i) => {
     const p = produto(op.produto_id);
