@@ -65,15 +65,15 @@ function telaPreco() {
     const bases = p.tipo === 'colchao' ? S.produtos.filter(b => b.ativo && b.tipo === 'base' && precoDe(b, PR.med, tecBase(b))).sort((a, b) => ordemBase(a) - ordemBase(b) || a.nome.localeCompare(b.nome)) : [];
     const bp = PR.base ? produto(PR.base) : null, bpc = bp ? precoDe(bp, PR.med, tecBase(bp)) : null;
     const c = calcLinha({ preco_18x: pc.preco_18x, preco_de: pc.preco_de, qtd: 1 }, bp && bpc ? { base_nome: bp.nome, preco_base_18x: bpc.preco_18x, preco_base_de: bpc.preco_de } : null, false);
-    const f18 = c.faixas.find(x => x.k === '18x');
+    const ac = p.tipo === 'acessorio', f18 = c.faixas.find(x => x.k === (ac ? '6x' : '18x')); // acessório vai no máximo em 6x
     $('#prC').innerHTML = `<div class="pr-card">
       <button class="btn sec peq" id="prVolta" style="margin-bottom:10px">← Trocar produto <span class="small muted">(Esc)</span></button>
       <div class="row"><b style="font-size:18px" class="sp">${esc(p.nome)}${bp ? ' + ' + esc(nomeB(bp)) + (tecBase(bp) ? ` <span class="small muted">(${esc(/^\d+$|^[A-Z]\+?$/.test(tecBase(bp)) ? 'faixa ' + tecBase(bp) : tecBase(bp))})</span>` : '') : ''}</b></div>
       ${ms.length > 1 ? `<div class="pr-chips">${ms.map(m => `<span class="${m === PR.med ? 'on' : ''}" data-m="${esc(m)}">${esc(m)}${MEDIDAS[m] ? ' <small>' + MEDIDAS[m] + '</small>' : ''}</span>`).join('')}</div>` : ''}
       ${p.tecs.length > 1 ? `<div class="pr-chips">${p.tecs.filter(t => p.precosT[t]?.[PR.med]).map(t => `<span class="${t === PR.tec ? 'on' : ''}" data-t="${esc(t)}">${esc(t)}</span>`).join('')}</div>` : ''}
       ${c.de ? `<div class="pr-de">De ${brl(c.de)}</div>` : ''}
-      <div class="pr-18">18x de ${brl(f18.parcela)}</div><div class="pr-tot">total ${brl(c.total)}</div>
-      <div class="pr-fx">${c.faixas.filter(x => x.k !== '18x' && x.k !== 'pixg').map(x => `<span class="n ${x.k === 'pix' ? 'pr-pix' : ''}">${x.k === 'pix' ? 'PIX / débito' : x.rot}</span><span class="small muted">${x.k === 'pix' ? 'à vista' : x.n + 'x de ' + brl(x.parcela)}</span><span class="v ${x.k === 'pix' ? 'pr-pix' : ''}">${brl(x.total)}</span>`).join('')}</div>
+      <div class="pr-18">${f18.n}x de ${brl(f18.parcela)}</div><div class="pr-tot">total ${brl(f18.total)}</div>
+      <div class="pr-fx">${c.faixas.filter(x => x.k !== 'pixg' && (ac ? ['4x', 'pix'].includes(x.k) : x.k !== '18x')).map(x => `<span class="n ${x.k === 'pix' ? 'pr-pix' : ''}">${x.k === 'pix' ? 'PIX / débito' : x.rot}</span><span class="small muted">${x.k === 'pix' ? 'à vista' : x.n + 'x de ' + brl(x.parcela)}</span><span class="v ${x.k === 'pix' ? 'pr-pix' : ''}">${brl(x.total)}</span>`).join('')}</div>
       ${bases.length ? `<div style="margin-top:14px"><b>${bp ? 'Base' : '+ base'}</b><div class="pr-chips"><span class="${!bp ? 'on' : ''}" data-b="">sem base</span>${bases.map(b => `<span class="${b.id === PR.base ? 'on' : ''}" data-b="${b.id}">${esc(nomeB(b))}</span>`).join('')}</div></div>` : ''}
     </div>`;
     $('#prVolta').onclick = voltaLista;
