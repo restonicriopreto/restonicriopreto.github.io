@@ -82,6 +82,8 @@ async function telaHoje() {
   const vAbertas = (rv.data || []).map(v => ({ ...v, its: (v.venda_itens || []).filter(i => !i.devolvido_em) })).filter(v => v.its.some(i => !i.entregue_em));
   const prontas = vAbertas.filter(v => !v.entrega_prevista && v.its.every(i => i.entregue_em || i.origem !== 'pedido' || i.chegou_em || i.triangulada));
   const progr = vAbertas.filter(v => v.entrega_prevista && v.entrega_prevista <= amanha);
+  // entregas já marcadas para os próximos 10 dias (depois de amanhã em diante): só para planejar a semana
+  const prox = vAbertas.filter(v => v.entrega_prevista > amanha && v.entrega_prevista <= somaDias(hoje, 10)).sort((a, b) => a.entrega_prevista.localeCompare(b.entrega_prevista));
   const chegouEm = v => v.its.map(i => i.chegou_em || v.data).sort().pop();
   const cNc = i => linhaT((i.vendas?.data || '') <= d2 || sexta ? 'PEDIR' : 'NOVO', (i.vendas?.data || '') <= d2 || sexta ? 'atr' : 'hj', `${esc(i.descricao || '')} ${esc(medidaTxt(i.medida) || '')} × ${i.qtd}`,
     `venda ${i.vendas?.numero || ''} · ${esc(i.vendas?.cliente_nome || '')} · vendido ${fmtData(i.vendas?.data)}${sexta ? ' · sexta: pagar até 13h para entrar na produção' : ''}`, `<a class="btn sec peq" href="#compras">Pedir</a>`);
@@ -91,6 +93,10 @@ async function telaHoje() {
     return linhaT(atr ? 'MARCAR' : 'PRONTA', atr ? 'atr' : 'hj', `${esc(v.cliente_nome)} · pedido ${v.numero}`, `tudo na loja desde ${fmtData(ch)} · combinar a entrega com o cliente`, `<a class="btn sec peq" href="#venda/${v.id}">Abrir</a>`); };
   const cPg2 = v => linhaT(v.entrega_prevista < hoje ? 'ATRASADA' : v.entrega_prevista === hoje ? 'HOJE' : 'AMANHÃ', v.entrega_prevista < hoje ? 'atr' : 'hj', `${esc(v.cliente_nome)} · pedido ${v.numero}`,
     `entrega ${fmtData(v.entrega_prevista)} · ${v.its.filter(i => !i.entregue_em).map(i => esc(i.descricao) + (i.triangulada && !i.chegou_em ? ' (🚚 fábrica entrega)' : '')).join(', ')}`, `<a class="btn sec peq" href="#venda/${v.id}">Abrir</a>`);
+  const cProx = v => { const d = new Date(v.entrega_prevista + 'T12:00:00'), dia = ['DOM', 'SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SÁB'][d.getDay()];
+    const falta = v.its.filter(i => !i.entregue_em && i.origem === 'pedido' && !i.chegou_em && !i.triangulada);
+    return linhaT(dia + ' ' + fmtDataCurta(v.entrega_prevista), falta.length ? 'atr' : 'pr', `${esc(v.cliente_nome)} · pedido ${v.numero}`,
+      `${v.its.filter(i => !i.entregue_em).map(i => esc(i.descricao) + (i.triangulada && !i.chegou_em ? ' (🚚 fábrica entrega)' : '')).join(', ')}${falta.length ? ` · <b style="color:#c0392b">⏳ ainda não chegou: ${falta.map(i => esc(i.descricao)).join(', ')}</b>` : ' · tudo na loja'}`, `<a class="btn sec peq" href="#venda/${v.id}">Abrir</a>`); };
   const cFab = h => { const vs = vendasDaCompra(h.compras), v = vs[0];
     const tit = v ? `${esc(v.cliente_nome)} · pedido ${v.numero}` : `${esc(h.compras?.ref_loja || 'Loja')} · Orbhes ${esc(h.compras?.numero_pedido || '')}`;
     const its = (h.itens || []).map(i => `${esc(etapaCurta(i.etapa))}${i.dias != null ? ' (' + i.dias + 'd)' : ''}`).join(' · ');
@@ -101,7 +107,8 @@ async function telaHoje() {
     { k: 'cheg', t: 'Chegando da fábrica', n: notas.length, verm: notas.some(n => (n.faturada_em || n.emissao || '') < somaDias(hoje, -10)), html: notas.map(cNf).join(''), depois: el => window.cardsRecebidas && cardsRecebidas(el) },
     ...(fab.length ? [{ k: 'fab', t: '🏭 Andamento na fábrica', n: fab.length, html: fab.map(cFab).join('') }] : []),
     { k: 'prontas', t: 'Prontas, sem data de entrega', n: prontas.length, verm: prontas.some(v => chegouEm(v) < somaDias(hoje, -3)), html: prontas.map(cPr).join('') },
-    { k: 'progr', t: 'Programadas pra partir', n: progr.length, verm: progr.some(v => v.entrega_prevista < hoje), html: progr.map(cPg2).join('') }] });
+    { k: 'progr', t: 'Programadas pra partir', n: progr.length, verm: progr.some(v => v.entrega_prevista < hoje), html: progr.map(cPg2).join('') },
+    ...(prox.length ? [{ k: 'prox', t: '📅 Entregas dos próximos 10 dias', n: 0, extra: prox.length, verm: false, html: prox.map(cProx).join('') }] : [])] });
 
   // ---------- Pós-venda (usa o mesmo bloco de antes, separado em dois) ----------
   const tmp = document.createElement('div'); try { if (window.posVendaHoje) await posVendaHoje(tmp); } catch (e) { }
