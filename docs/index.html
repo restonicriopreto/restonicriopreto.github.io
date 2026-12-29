@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex">
 <title>Seus documentos · Restonic Rio Preto</title>
 <meta property="og:title" content="Seus documentos · Restonic Rio Preto">
-<meta property="og:description" content="Nota fiscal, termo de garantia e registro da sua compra.">
+<meta property="og:description" content="Nota fiscal, termo de autenticidade e registro da sua compra.">
 <meta property="og:image" content="https://mveavzfakdloidewlxox.supabase.co/storage/v1/object/public/fotos/og/og-orcamento.jpg">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
@@ -54,9 +54,9 @@ const rodape = '<div class="ft">Restonic Rio Preto · Av. Bady Bassitt, 3726 · 
     : '<div class="bx"><h2>🧾 Nota fiscal</h2><div class="pend">A nota fiscal ainda está sendo emitida. Este mesmo link vai mostrar quando ficar pronta.</div></div>';
   col.forEach(i => {
     h += `<div class="bx"><h2>🛏️ ${esc(i.descricao)}${i.medida ? ' · ' + esc(i.medida) : ''}</h2>${i.serie ? `<div class="s">Nº de série ${esc(i.serie)}</div>` : ''}
-      ${i.termo ? `<button class="bt" data-i="${i.id}" data-q="termo">Termo de garantia (PDF)</button>` : ''}
+      ${i.termo ? `<button class="bt" data-i="${i.id}" data-q="termo">Termo de autenticidade (PDF)</button>` : ''}
       ${i.registro ? `<button class="bt sec" data-i="${i.id}" data-q="registro">Registro do colchão (PDF)</button>` : ''}
-      ${!i.termo || !i.registro ? `<div class="pend">${!i.termo && !i.registro ? 'O termo de garantia e o registro do colchão ainda estão sendo preparados na Restonic. Este mesmo link vai mostrar quando ficarem prontos.' : (!i.termo ? 'O termo de garantia' : 'O registro do colchão') + ' ainda está sendo preparado na Restonic. Este mesmo link vai mostrar quando ficar pronto.'}</div>` : ''}</div>`;
+      ${!i.termo || !i.registro ? `<div class="pend">${!i.termo && !i.registro ? 'O termo de autenticidade e o registro do colchão ainda estão sendo preparados na Restonic. Este mesmo link vai mostrar quando ficarem prontos.' : (!i.termo ? 'O termo de autenticidade' : 'O registro do colchão') + ' ainda está sendo preparado na Restonic. Este mesmo link vai mostrar quando ficar pronto.'}</div>` : ''}</div>`;
   });
   if (d.avaliar) h += `<div class="bx" style="text-align:center"><h2>⭐ Como foi sua experiência?</h2><div class="s">Sua avaliação no Google ajuda muito a nossa loja.</div><a class="bt" href="${esc(d.avaliar)}" target="_blank" rel="noopener">⭐ Avaliar no Google</a></div>`;
   app.innerHTML = h + rodape;
@@ -69,7 +69,7 @@ const rodape = '<div class="ft">Restonic Rio Preto · Av. Bady Bassitt, 3726 · 
     catch (e) { if (w) w.close(); alert('Não consegui abrir agora. Tente de novo ou fale com a gente.'); }
     b.textContent = txt; };
   const nb = app.querySelector('[data-nf]'); if (nb) nb.onclick = () => abrirPdf(nb, async () => d.nf.pdf, `Nota fiscal ${d.nf.numero} - Restonic Rio Preto.pdf`);
-  const NOME = { pedido: `Pedido ${d.numero}`, termo: 'Termo de garantia', registro: 'Registro do colchão' };
+  const NOME = { pedido: `Pedido ${d.numero}`, termo: 'Termo de autenticidade', registro: 'Registro do colchão' };
   app.querySelectorAll('[data-q]').forEach(b => b.onclick = () => abrirPdf(b, async () => {
     const { data, error } = await sb.functions.invoke('docs', { body: { t, item: Number(b.dataset.i), qual: b.dataset.q } });
     if (error || !data?.url) throw new Error(); return data.url; }, `${NOME[b.dataset.q]} - Restonic Rio Preto.pdf`));
