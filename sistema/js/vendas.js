@@ -571,7 +571,8 @@ function textoPagamento(v) {
   const restoV = Number(v.valor_total) - Number(v.entrada || 0);
   return (Number(v.entrada) ? `Entrada ${brl(v.entrada)} (${v.entrada_forma === 'dinheiro' ? 'dinheiro' : 'PIX'}) + restante ${brl(restoV)} ` : '') + { pix: 'no PIX', dinheiro: 'em dinheiro', cartao: /débito/.test(v.bandeira || '') ? 'no cartão de débito' : v.parcelas > 1 ? `no cartão em ${v.parcelas}x de ${Number.isInteger(restoV / v.parcelas) ? brl(restoV / v.parcelas) : 'R$ ' + (Math.round(restoV / v.parcelas * 100) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : 'no cartão à vista', a_prazo: `a prazo em ${v.parcelas}x` }[v.forma];
 }
-const CSS_PEDIDO = `.pdoc{font-family:Montserrat,Arial,sans-serif;font-size:12px;color:#2E3236;background:#fff;position:relative}
+const CSS_PEDIDO = `.pdoc{font-family:Montserrat,Arial,sans-serif;font-size:12px;color:#2E3236;background:#fff;position:relative;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    .pdoc *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
     .pdoc .hd{display:flex;align-items:stretch;gap:14px}
     .pdoc .marca{flex:1;background:#89A2C4;border-radius:12px;padding:16px 18px;color:#fff;display:flex;flex-direction:column;justify-content:center}
     .pdoc .marca img{width:230px;display:block}
@@ -602,6 +603,8 @@ const CSS_PEDIDO = `.pdoc{font-family:Montserrat,Arial,sans-serif;font-size:12px
     .pdoc .ass{display:flex;justify-content:space-between;margin-top:42px}
     .pdoc .ass div{width:44%;border-top:1px solid #4E6282;text-align:center;padding-top:4px;font-size:10px;color:#63666A}
     .pdoc .rod{margin-top:16px;text-align:center;color:#89A2C4;font-size:9.5px;letter-spacing:3px}`;
+// obs que vai para o cliente: sem a anotação interna da política de preço
+const obsCli = s => String(s || '').split(' · ').filter(p => !/da política .*confirmado por/i.test(p)).join(' · ').trim();
 function imprimirPedido(v, its) {
   const w = window.open('', '_blank');
   if (!w) return toast('O navegador bloqueou a janela do pedido: libere as janelas deste site', true);
@@ -637,7 +640,7 @@ function pedidoHTML(v, its) {
     <table><tr><th>Produto</th><th>Medida</th><th class="c">Qtd.</th><th class="r">Valor un.</th><th class="r">Valor total</th></tr>
      ${its.map(i => `<tr><td><b>${esc(semInterno(i.descricao))}</b>${i.origem === 'showroom' ? ' (peça de showroom)' : ''}${i.tecido ? ' · ' + esc(i.tecido) : ''}${semInterno(i.obs) ? '<br><small>' + esc(semInterno(i.obs)) + '</small>' : ''}</td><td>${esc(medidaTxt(i.medida) || '')}</td><td class="c">${i.qtd}</td><td class="r">${brl(Number(i.valor || 0) / (i.qtd || 1))}</td><td class="r">${brl(i.valor)}</td></tr>`).join('')}</table>
     <div class="tot"><div>TOTAL<b>${brl(its.reduce((a, i) => a + Number(i.valor || 0), 0))}</b></div></div>
-    <div class="pg"><b style="color:#4E6282">Forma de pagamento:</b> ${pg}</div>${v.obs ? `<div class="pg"><b style="color:#4E6282">Obs.:</b> ${esc(v.obs)}</div>` : ''}
+    <div class="pg"><b style="color:#4E6282">Forma de pagamento:</b> ${pg}</div>${obsCli(v.obs) ? `<div class="pg"><b style="color:#4E6282">Obs.:</b> ${esc(obsCli(v.obs))}</div>` : ''}
     <div class="sec">Condições da venda</div>
     <div class="cond"><div>1- Declaro a concordância com as informações e condições da venda no Manual de Instruções que segue dentro dos produtos.</div><div>2- Para ter total aproveitamento dos produtos, seguir as normas constantes.<br>3- Os produtos adquiridos foram livremente escolhidos pela minha pessoa.</div></div>
     <div class="ass"><div>Data: ${fmtData(v.data)}</div><div>Assinatura do comprador</div></div>
