@@ -15,13 +15,13 @@ async function telaProduto(id) {
     sb.from('unidades').select('*, notas_entrada(id, numero), venda_itens(venda_id, vendas(numero, cliente_id, cliente_nome))').eq('produto_id', id).order('id', { ascending: false }).limit(500)]);
   for (const r of [rs, rm, rc, rv, ru]) if (r.error) return falhou(r.error);
   const saldo = m => (rs.data || []).filter(s => s.medida === m).reduce((a, s) => a + s.saldo, 0);
-  const caminho = m => (rc.data || []).filter(c => c.medida === m && !c.chegou_em).reduce((a, c) => a + c.qtd, 0);
+  const caminho = m => (rc.data || []).filter(c => c.medida === m && !c.chegou_em && !c.cancelado_em).reduce((a, c) => a + c.qtd, 0);
   const medidas = ORDEM_MEDIDAS.filter(m => custoDe(id, m) || p.precos[m] || saldo(m) || caminho(m));
   const caixas = Array.isArray(p.caixas) ? p.caixas : [];
   // linha do tempo: entradas, vendas, devoluções, acertos e pedidos
   const TIP = { entrada: '📥 Entrada', venda: '📤 Venda', ajuste: '✏️ Acerto', estorno: '↩️ Voltou' };
   const ev = [...(rm.data || []).map(e => ({ d: String(e.em).slice(0, 10), t: TIP[e.tipo] || e.tipo, m: e.medida, q: e.qtd, det: (e.venda_itens ? `${lnkVenda(e.venda_itens.venda_id, e.venda_itens.vendas?.numero)} · ${lnkCli(e.venda_itens.vendas?.cliente_id, e.venda_itens.vendas?.cliente_nome)} ` : '') + esc(e.obs || ''), c: e.custo_unit })),
-    ...(rc.data || []).map(c => ({ d: c.compras?.data, t: '🧾 Pedido', m: c.medida, q: c.qtd, det: `<a href="#compra/${c.compras?.id}">pedido ${esc(c.compras?.ref_loja || c.compras?.numero_pedido || '')} ${esc(c.compras?.fornecedor || '')}</a>${c.notas_entrada ? ` · <a href="#nota/${c.notas_entrada.id}">NF ${esc(c.notas_entrada.numero)}</a>` : c.chegou_em ? '' : ' · a caminho'}${c.venda_itens ? ` · para ${lnkVenda(c.venda_itens.venda_id, c.venda_itens.vendas?.numero)} (${lnkCli(c.venda_itens.vendas?.cliente_id, c.venda_itens.vendas?.cliente_nome)})` : ' · para o estoque'}`, c: c.custo_real }))]
+    ...(rc.data || []).map(c => ({ d: c.compras?.data, t: '🧾 Pedido', m: c.medida, q: c.qtd, det: `<a href="#compra/${c.compras?.id}">pedido ${esc(c.compras?.ref_loja || c.compras?.numero_pedido || '')} ${esc(c.compras?.fornecedor || '')}</a>${c.notas_entrada ? ` · <a href="#nota/${c.notas_entrada.id}">NF ${esc(c.notas_entrada.numero)}</a>` : c.cancelado_em ? ' · ❌ cancelado' : c.chegou_em ? '' : ' · a caminho'}${c.venda_itens ? ` · para ${lnkVenda(c.venda_itens.venda_id, c.venda_itens.vendas?.numero)} (${lnkCli(c.venda_itens.vendas?.cliente_id, c.venda_itens.vendas?.cliente_nome)})` : ' · para o estoque'}`, c: c.custo_real }))]
     .sort((a, b) => String(b.d).localeCompare(String(a.d)));
   moldura('estoque', `<h1>${esc(p.nome)} <span>${esc(TIPO_TXT[p.tipo] || '')} · ${esc(p.fornecedor || 'sem fornecedor')}</span></h1>
    <div class="cols"><div class="colL">
