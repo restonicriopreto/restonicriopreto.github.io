@@ -389,7 +389,7 @@ function novoOrc() {
   const dias = Number(S.config.validade_dias || 7);
   return {
     id: null, numero: null, token: null, data: hojeISO(), cliente_nome: '', chamar_de: '', telefone: '', cidade: '',
-    interesse: null, padrao: null, comentarios: '', arquiteto: true, validade: somaDias(hojeISO(), dias),
+    interesse: null, padrao: null, comentarios: '', arquiteto: false, validade: somaDias(hojeISO(), dias),
     video_ids: S.videos.filter(v => v.uso === 'restonic' && v.titulo === 'Além do Conforto').map(v => v.id), faixas: [...FX_PADRAO], entrada: null, entrada_parcelas: null, entradas: [], chamar_em: null, status: 'Pesquisando', retomar_em: null, pedido: '', opcoes: [], visualizacoes: 0
   };
 }
