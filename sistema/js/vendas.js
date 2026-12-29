@@ -627,7 +627,7 @@ async function pdfPedido(v, its, blob) {
   if (!window.html2pdf) await new Promise((ok, erro) => { const sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js'; sc.onload = ok; sc.onerror = () => erro(new Error('não consegui carregar o gerador de PDF')); document.head.appendChild(sc); });
   // o gerador copia o elemento: ele não pode ser 'fixed' (a cópia ficava com altura 0 e o PDF saía em branco); quem fica fora da tela é o embrulho
   const wr = document.createElement('div'); wr.style.cssText = 'position:fixed;left:-10000px;top:0';
-  const el = document.createElement('div'); el.style.cssText = 'width:780px;padding:24px;background:#fff';
+  const el = document.createElement('div'); el.style.cssText = 'box-sizing:border-box;width:733px;padding:10px 12px;background:#fff'; // 733px = largura útil da folha A4 com margem de 8 mm (maior que isso cortava a direita)
   el.innerHTML = `<style>${CSS_PEDIDO}</style>${pedidoHTML(v, its)}`; wr.appendChild(el); document.body.appendChild(wr);
   await Promise.all([...el.querySelectorAll('img')].map(i => i.complete ? 0 : new Promise(r => { i.onload = i.onerror = r; })));
   try { const w = html2pdf().set({ margin: 8, filename: `Pedido ${v.numero} - Restonic Rio Preto.pdf`, html2canvas: { scale: 2, useCORS: true }, jsPDF: { unit: 'mm', format: 'a4' } }).from(el); if (blob) return await w.outputPdf('blob'); await w.save(); }
