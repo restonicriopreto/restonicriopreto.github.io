@@ -117,7 +117,7 @@ async function telaHoje() {
   const tPar = tarefas.filter(t => t.querySelector('[data-c="parabens_em"]')), tDoc = tarefas.filter(t => t.querySelector('[data-c="docs_em"]'));
   G.push({ k: 'pos', t: '🎁 Pós-venda', subs: [
     { k: 'par', t: 'Pedido + parabéns', n: tPar.length, verm: tPar.some(t => t.querySelector('.tg.atr')), nodes: tPar },
-    { k: 'docs', t: 'Notas fiscais, registro e avaliação', n: tDoc.length, verm: tDoc.some(t => t.querySelector('.tg.atr')), nodes: tDoc },
+    { k: 'docs', t: 'Documentos e avaliação', n: tDoc.length, verm: tDoc.some(t => t.querySelector('.tg.atr')), nodes: tDoc },
     ...(ass.length ? [{ k: 'ass', t: '🔧 Assistências abertas', n: 0, extra: ass.length, verm: ass.some(a => a.verm), html: ass.map(a => a.html).join('') }] : [])] });
 
   // ---------- Estoque ----------
