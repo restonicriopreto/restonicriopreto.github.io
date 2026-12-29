@@ -49,7 +49,7 @@ const rodape = '<div class="ft">Restonic Rio Preto · Av. Bady Bassitt, 3726 · 
     <h1>Olá, ${esc(d.nome)}!</h1><p>Documentos da sua compra · pedido ${d.numero} de ${dt(d.data)}</p></div>`;
   if (d.pedido) h += `<div class="bx"><h2>📄 Pedido de compra nº ${d.numero}</h2><div class="s">Cópia do seu pedido</div><button class="bt" data-i="0" data-q="pedido">Ver pedido (PDF)</button></div>`;
   if (d.nota_modo !== 'sem' || d.nf) h += d.nf ? `<div class="bx"><h2>🧾 Nota fiscal nº ${esc(d.nf.numero)}</h2><div class="s">Emitida em ${dt(d.nf.emitida)}</div>
-      <a class="bt" href="${esc(d.nf.pdf)}" target="_blank" rel="noopener">Baixar nota fiscal (PDF)</a>
+      <button class="bt" data-nf="1">Ver nota fiscal (PDF)</button>
       ${chave ? `<div class="ch"><b>Chave de acesso (para consultar no site da Sefaz)</b>${chave}</div>` : ''}</div>`
     : '<div class="bx"><h2>🧾 Nota fiscal</h2><div class="pend">A nota fiscal ainda está sendo emitida. Este mesmo link vai mostrar quando ficar pronta.</div></div>';
   col.forEach(i => {
@@ -58,13 +58,21 @@ const rodape = '<div class="ft">Restonic Rio Preto · Av. Bady Bassitt, 3726 · 
       ${i.registro ? `<button class="bt sec" data-i="${i.id}" data-q="registro">Registro do colchão (PDF)</button>` : ''}
       ${!i.termo || !i.registro ? `<div class="pend">${!i.termo && !i.registro ? 'O termo de garantia e o registro do colchão ainda estão sendo preparados na Restonic. Este mesmo link vai mostrar quando ficarem prontos.' : (!i.termo ? 'O termo de garantia' : 'O registro do colchão') + ' ainda está sendo preparado na Restonic. Este mesmo link vai mostrar quando ficar pronto.'}</div>` : ''}</div>`;
   });
+  if (d.avaliar) h += `<div class="bx" style="text-align:center"><h2>⭐ Como foi sua experiência?</h2><div class="s">Sua avaliação no Google ajuda muito a nossa loja.</div><a class="bt" href="${esc(d.avaliar)}" target="_blank" rel="noopener">⭐ Avaliar no Google</a></div>`;
   app.innerHTML = h + rodape;
-  app.querySelectorAll('[data-q]').forEach(b => b.onclick = async () => {
+  // abre o PDF num endereço curto da loja (blob) em vez do link comprido do servidor; com nome de arquivo bonito
+  const abrirPdf = async (b, pegarUrl, nome) => {
     const w = window.open('', '_blank'); const txt = b.textContent; b.textContent = 'Abrindo…';
-    try { const { data, error } = await sb.functions.invoke('docs', { body: { t, item: Number(b.dataset.i), qual: b.dataset.q } });
-      if (error || !data?.url) throw new Error(); if (w) w.location = data.url; else location.href = data.url; }
+    try { const url = await pegarUrl(); if (!/supabase\.co\//.test(url)) { if (w) w.location = url; else location.href = url; b.textContent = txt; return; } const r = await fetch(url); if (!r.ok) throw new Error();
+      const blob = new Blob([await r.arrayBuffer()], { type: 'application/pdf' }), bu = URL.createObjectURL(new File([blob], nome, { type: 'application/pdf' }));
+      if (w) w.location = bu; else { const a = document.createElement('a'); a.href = bu; a.download = nome; document.body.appendChild(a); a.click(); a.remove(); } }
     catch (e) { if (w) w.close(); alert('Não consegui abrir agora. Tente de novo ou fale com a gente.'); }
-    b.textContent = txt; });
+    b.textContent = txt; };
+  const nb = app.querySelector('[data-nf]'); if (nb) nb.onclick = () => abrirPdf(nb, async () => d.nf.pdf, `Nota fiscal ${d.nf.numero} - Restonic Rio Preto.pdf`);
+  const NOME = { pedido: `Pedido ${d.numero}`, termo: 'Termo de garantia', registro: 'Registro do colchão' };
+  app.querySelectorAll('[data-q]').forEach(b => b.onclick = () => abrirPdf(b, async () => {
+    const { data, error } = await sb.functions.invoke('docs', { body: { t, item: Number(b.dataset.i), qual: b.dataset.q } });
+    if (error || !data?.url) throw new Error(); return data.url; }, `${NOME[b.dataset.q]} - Restonic Rio Preto.pdf`));
 })();
 </script>
 </body>
