@@ -47,7 +47,8 @@ const rodape = '<div class="ft">Restonic Rio Preto · Av. Bady Bassitt, 3726 · 
   const col = (d.itens || []).filter(i => i.tipo === 'colchao');
   let h = `<div class="hd"><div class="lg"><img src="/tv/logo-tv.png" alt="Restonic"><small>RIO PRETO</small></div>
     <h1>Olá, ${esc(d.nome)}!</h1><p>Documentos da sua compra · pedido ${d.numero} de ${dt(d.data)}</p></div>`;
-  h += d.nf ? `<div class="bx"><h2>🧾 Nota fiscal nº ${esc(d.nf.numero)}</h2><div class="s">Emitida em ${dt(d.nf.emitida)}</div>
+  if (d.pedido) h += `<div class="bx"><h2>📄 Pedido de compra nº ${d.numero}</h2><div class="s">Cópia do seu pedido</div><button class="bt" data-i="0" data-q="pedido">Ver pedido (PDF)</button></div>`;
+  if (d.nota_modo !== 'sem' || d.nf) h += d.nf ? `<div class="bx"><h2>🧾 Nota fiscal nº ${esc(d.nf.numero)}</h2><div class="s">Emitida em ${dt(d.nf.emitida)}</div>
       <a class="bt" href="${esc(d.nf.pdf)}" target="_blank" rel="noopener">Baixar nota fiscal (PDF)</a>
       ${chave ? `<div class="ch"><b>Chave de acesso (para consultar no site da Sefaz)</b>${chave}</div>` : ''}</div>`
     : '<div class="bx"><h2>🧾 Nota fiscal</h2><div class="pend">A nota fiscal ainda está sendo emitida. Este mesmo link vai mostrar quando ficar pronta.</div></div>';
