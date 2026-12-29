@@ -371,7 +371,7 @@ function pedirCustos(lista, alterar) {
 }
 
 // ---------- lista de vendas ----------
-const FV = { f: 'abertas', q: '' };
+const FV = { f: 'todas', q: '' };
 function situacao(v) {
   const its = (v.venda_itens || []).filter(i => !i.devolvido_em);
   if (v.entregue_em) return 'entregue';
@@ -379,6 +379,7 @@ function situacao(v) {
   return its.some(i => i.entregue_em) ? 'parcial' : 'entregar';
 }
 async function telaVendas() {
+  FV.f = 'todas'; // sempre abre em Todas (Vitor); o filtro escolhido vale só enquanto está na tela
   const main = moldura('vendas', `<h1>Vendas</h1>
     <div class="filtros"><div class="chips" id="fvf">${[['abertas', 'Em andamento'], ['chegar', 'A chegar'], ['entregar', 'A entregar'], ['entregue', 'Entregues'], ['todas', 'Todas'], ['assist', '🔧 Assistências']].map(([k, t]) => `<span class="chip ${FV.f === k ? 'on' : ''}" data-v="${k}">${t}<span id="fv_${k}"></span></span>`).join('')}</div>
     <input class="in" id="fvq" placeholder="Buscar cliente, nº, CPF ou telefone…" value="${esc(FV.q)}"></div><div id="lv"><p class="muted">Carregando…</p></div>`);
