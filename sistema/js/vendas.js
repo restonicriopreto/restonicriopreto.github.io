@@ -625,9 +625,11 @@ async function linkPedido(v, its) {
 }
 async function pdfPedido(v, its, blob) {
   if (!window.html2pdf) await new Promise((ok, erro) => { const sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js'; sc.onload = ok; sc.onerror = () => erro(new Error('não consegui carregar o gerador de PDF')); document.head.appendChild(sc); });
-  const el = document.createElement('div'); el.style.cssText = 'position:fixed;left:-10000px;top:0;width:780px;padding:24px;background:#fff';
+  // fica no canto da tela, atrás de tudo (fora da tela o gerador fotografava em branco)
+  const el = document.createElement('div'); el.style.cssText = 'position:fixed;left:0;top:0;width:780px;padding:24px;background:#fff;z-index:-1;pointer-events:none';
   el.innerHTML = `<style>${CSS_PEDIDO}</style>${pedidoHTML(v, its)}`; document.body.appendChild(el);
-  try { const w = html2pdf().set({ margin: 8, filename: `Pedido ${v.numero} - Restonic Rio Preto.pdf`, html2canvas: { scale: 2 }, jsPDF: { unit: 'mm', format: 'a4' } }).from(el); if (blob) return await w.outputPdf('blob'); await w.save(); }
+  await Promise.all([...el.querySelectorAll('img')].map(i => i.complete ? 0 : new Promise(r => { i.onload = i.onerror = r; })));
+  try { const w = html2pdf().set({ margin: 8, filename: `Pedido ${v.numero} - Restonic Rio Preto.pdf`, html2canvas: { scale: 2, scrollX: 0, scrollY: 0, windowWidth: 830, useCORS: true }, jsPDF: { unit: 'mm', format: 'a4' } }).from(el); if (blob) return await w.outputPdf('blob'); await w.save(); }
   finally { el.remove(); }
 }
 function pedidoHTML(v, its) {
