@@ -98,7 +98,7 @@ async function abrirNotaFiscal(vendaId) {
       const col = its.filter(i => i.tipo === 'colchao'), falta = col.some(i => !i.termo_url || !i.registro_url);
       const url = v.docs_token ? `https://restonicriopreto.com.br/docs/?t=${v.docs_token}` : n.danfe_url;
       const txt = `Olá${nm ? ' ' + nm : ''}! 😊 Aqui é da Restonic Rio Preto.\n\nA nota fiscal da sua compra (pedido ${v.numero}) já está pronta.` +
-        (col.length && v.docs_token ? ` Neste link ficam a nota, o termo de garantia e o registro do seu colchão:\n${url}` + (falta ? `\n\nO termo e o registro saem pela fábrica e aparecem nesse mesmo link assim que ficarem prontos.` : '') : `\n\nÉ só abrir o link para ver e baixar:\n${url}`) +
+        (col.length && v.docs_token ? ` Neste link ficam a nota, o termo de autenticidade e o registro do seu colchão:\n${url}` + (falta ? `\n\nO termo e o registro saem pela fábrica e aparecem nesse mesmo link assim que ficarem prontos.` : '') : `\n\nÉ só abrir o link para ver e baixar:\n${url}`) +
         `\n\nQualquer dúvida, é só chamar aqui. Obrigado pela preferência!`;
       window.open(linkWA(v.telefone, txt), '_blank'); };
     $('#nfInu', m).onclick = e => { e.preventDefault(); inutilizarNumero(o.amb); };
