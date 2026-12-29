@@ -69,7 +69,7 @@ async function conferirNota(N, xml) {
   const nrm = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(w => w.length > 2 && !['ltda', 'eireli', 'comercio', 'industria', 'moveis'].includes(w));
   const fN = nrm(N.fornecedor);
   const mesmoForn = f => GRUPO_RESTONIC.includes(N.fornecedor) ? GRUPO_RESTONIC.includes(f) : (f === N.fornecedor || (nrm(f).length > 0 && nrm(f).every(w => fN.includes(w))));
-  const pedidos = (abertas || []).filter(c => mesmoForn(c.fornecedor) && (c.compra_itens || []).some(i => !i.chegou_em));
+  const pedidos = (abertas || []).filter(c => mesmoForn(c.fornecedor) && (c.compra_itens || []).some(i => !i.chegou_em && !i.cancelado_em));
   const xPeds = [...new Set(N.itens.map(i => i.xPed).filter(Boolean))];
   let compra = pedidos.find(c => xPeds.includes(String(c.numero_pedido || '').trim())) || null;
   const usados = new Set();
@@ -79,7 +79,7 @@ async function conferirNota(N, xml) {
   });
   // itens em aberto de TODOS os pedidos do fornecedor (uma nota pode trazer peças de pedidos diferentes)
   const abertos = () => { const ord = compra ? [compra, ...pedidos.filter(c => c !== compra)] : pedidos, l = [];
-    ord.forEach(c => c.compra_itens.filter(i => !i.chegou_em).forEach(i => l.push({ i, c }))); return l; };
+    ord.forEach(c => c.compra_itens.filter(i => !i.chegou_em && !i.cancelado_em).forEach(i => l.push({ i, c }))); return l; };
   const qtdDe = x => Math.round(x.qCom * x.fator * 1000) / 1000;
   const ligar = () => { usados.clear();
     // desfaz divisões anteriores
