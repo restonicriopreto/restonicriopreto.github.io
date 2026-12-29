@@ -94,7 +94,8 @@ async function abaComprar() {
 }
 
 function situacaoCompra(c) {
-  const l = c.compra_itens || [];
+  if (c.status === 'cancelado') return 'cancelado';
+  const l = (c.compra_itens || []).filter(i => !i.cancelado_em); // item cancelado não conta
   if (l.length && l.every(i => i.chegou_em)) return 'recebido';
   if (l.some(i => i.chegou_em)) return 'parcial';
   if (c.data > hojeISO()) return 'pedir';
@@ -106,11 +107,11 @@ const destinoCompra = c => { const ds = new Map(); (c.compra_itens || []).forEac
   if (!ds.has(k)) ds.set(k, vi ? `<a href="#venda/${vi.venda_id}" class="lnkx">Venda ${vi.vendas?.numero || ''}</a> · ${esc((vi.vendas?.cliente_nome || '').split(' ')[0])}${vi.triangulada ? ' 🚚' : ''}` : 'Estoque'); });
   return [...ds.values()].join('<br>'); };
 async function abaPedidos() {
-  const { data, error } = await sb.from('compras').select('*, compra_itens(descricao, qtd, custo_nota, chegou_em, venda_itens(venda_id, triangulada, vendas(numero, cliente_nome)))').order('data', { ascending: false }).order('id', { ascending: false }).limit(1000);
+  const { data, error } = await sb.from('compras').select('*, compra_itens(descricao, qtd, custo_nota, chegou_em, cancelado_em, venda_itens(venda_id, triangulada, vendas(numero, cliente_nome)))').order('data', { ascending: false }).order('id', { ascending: false }).limit(1000);
   if (error) return falhou(error);
-  const tag = { chegar: '<span class="vtag a">A chegar</span>', parcial: '<span class="vtag c">Chegou parte</span>', recebido: '<span class="vtag v">Recebido</span>', pedir: '<span class="vtag a">A pedir</span>', espelho: '<span class="vtag a">⏳ Aguardando espelho</span>' };
+  const tag = { chegar: '<span class="vtag a">A chegar</span>', parcial: '<span class="vtag c">Chegou parte</span>', recebido: '<span class="vtag v">Recebido</span>', pedir: '<span class="vtag a">A pedir</span>', espelho: '<span class="vtag a">⏳ Aguardando espelho</span>', cancelado: '<span class="vtag c">❌ Cancelado</span>' };
   const render = () => {
-    const l = (data || []).filter(c => FCP.f === 'todos' || (FCP.f === 'chegar' ? situacaoCompra(c) !== 'recebido' : situacaoCompra(c) === 'recebido'));
+    const l = (data || []).filter(c => FCP.f === 'todos' || (FCP.f === 'chegar' ? !['recebido', 'cancelado'].includes(situacaoCompra(c)) : situacaoCompra(c) === 'recebido'));
     $('#cLista').innerHTML = l.length ? `<table class="t"><tr><th>Data</th><th>Fornecedor</th><th>Nº pedido</th><th>Itens</th><th>Destino</th><th style="text-align:right">Total da nota</th><th>Previsão</th><th>Situação</th></tr>
       ${l.map(c => `<tr class="lnk" data-id="${c.id}"><td>${fmtData(c.data)}</td><td><b>${esc(c.fornecedor)}</b></td><td>${c.numero_pedido ? esc(c.numero_pedido) + (c.verificador ? ` <span class="small muted">· ${esc(c.verificador)}</span>` : '') : (FABRICA.includes(c.fornecedor) ? '<span class="vtag a">⚠️ falta nº</span>' : '—')}</td>
         <td class="small">${esc((c.compra_itens || []).map(i => i.descricao + (i.qtd > 1 ? ' ×' + i.qtd : '')).join(' + '))}</td>
