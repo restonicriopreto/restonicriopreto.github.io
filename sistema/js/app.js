@@ -449,7 +449,7 @@ function desenharOrc() {
         <div class="stbox">
           <div style="grid-column:1/-1"><label class="l">Status</label><select class="in" id="sSt">${STATUS.map(s => `<option ${o.status === s ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
           <div class="${o.status === 'Adiou' ? '' : 'hide'}" id="boxRet" style="grid-column:1/-1"><label class="l">Retomar em</label><input type="date" class="in" id="sRet" value="${o.retomar_em || ''}"></div>
-          <div class="${o.status === 'Venda Efetuada' ? '' : 'hide'}" id="boxPed" style="grid-column:1/-1"><label class="l">Nº do pedido</label><input class="in" id="sPed" value="${esc(o.pedido || '')}"></div>
+          <div class="${o.status === 'Venda Efetuada' ? '' : 'hide'}" id="boxPed" style="grid-column:1/-1"><label class="l">Nº do pedido</label><div class="row" style="gap:8px;align-items:center"><input class="in" id="sPed" value="${esc(o.pedido || '')}" style="flex:1"><a class="btn sec peq hide" id="sPedVd">Abrir venda →</a></div></div>
           ${['toque2', 'toque3', 'toque4', 'toque5'].map((t, i) => `<div><label class="l">${i + 2}º toque feito em</label><input type="date" class="in" data-tq="${t}_feito" value="${o[t + '_feito'] || ''}"></div>`).join('')}
         </div></div>` : ''}
       <div class="card"><h3>Vídeos que vão no link</h3>
@@ -502,6 +502,8 @@ function desenharOrc() {
     $('#sSt').onchange = e => { o.status = e.target.value; $('#boxRet').classList.toggle('hide', o.status !== 'Adiou'); $('#boxPed').classList.toggle('hide', o.status !== 'Venda Efetuada'); };
     $('#sRet').oninput = e => o.retomar_em = e.target.value || null;
     $('#sPed').oninput = e => o.pedido = e.target.value;
+    // orçamento que virou venda: atalho para a venda
+    if (o.id) sb.from('vendas').select('id, numero').eq('orcamento_id', o.id).order('id', { ascending: false }).limit(1).then(({ data }) => { const vd = data?.[0], a = $('#sPedVd'); if (vd && a) { a.href = '#venda/' + vd.id; a.textContent = `Abrir venda ${vd.numero} →`; a.classList.remove('hide'); } });
     $$('[data-tq]').forEach(i => i.oninput = () => o[i.dataset.tq] = i.value || null);
   }
   // o nº do orçamento só é garantido depois de salvar: "Copiar" salva antes se precisar
