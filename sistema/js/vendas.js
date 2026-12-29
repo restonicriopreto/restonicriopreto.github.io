@@ -448,11 +448,13 @@ async function telaVenda(id) {
      ${its.filter(i => i.tipo === 'colchao' && !i.devolvido_em).map(i => { const r = dadosRestonic(v, i);
        return `<div style="margin-top:8px;padding-top:8px;border-top:1px solid #eceff5"><b class="small">${esc(i.descricao)} ${esc(medidaTxt(i.medida) || '')}</b><div class="small muted">${r.ok ? `série ${esc(r.s)} · código ${esc(r.p)}-${esc(r.d)}` : esc(r.falta)}</div>
         ${!r.s ? `<label class="btn sec peq" style="cursor:pointer;margin-top:4px" title="Foto da etiqueta do colchão (ou digite a série)">📷 Pôr a série<input type="file" accept="image/*" capture="environment" hidden data-serie="${i.id}"></label> <button class="btn lnk peq" data-seriedig="${i.id}">digitar</button>` : ''}
-        <div class="row" style="margin-top:4px;gap:6px">${i.termo_url ? `<button class="btn sec peq" data-doc="${esc(i.termo_url)}">📄 Termo</button>` : `<button class="btn sec peq" data-termo="${i.id}" ${r.ok ? '' : 'disabled'}>🛡️ ${i.termo_em ? 'Salvar termo' : 'Tirar termo'}</button>`}
+        <div class="row" style="margin-top:4px;gap:6px;flex-wrap:wrap;align-items:center">${i.termo_url ? `<button class="btn sec peq" data-doc="${esc(i.termo_url)}">📄 Termo</button>` : `<button class="btn sec peq" data-termo="${i.id}" ${r.ok ? '' : 'disabled'}>🛡️ ${i.termo_em ? 'Salvar termo' : 'Tirar termo'}</button>`}
          ${i.registro_em ? `<span class="vtag v">✅ Registrado ${fmtDataCurta(i.registro_em)}</span>${i.registro_url ? `<button class="btn lnk peq" data-doc="${esc(i.registro_url)}">📎 comprovante</button>` : `<button class="btn lnk peq" data-regdoc="${i.id}">📎 anexar comprovante</button>`}` : `<button class="btn sec peq" data-reg="${i.id}" ${r.ok ? '' : 'disabled'}>✅ Registrar</button>`}
          <button class="btn lnk peq" data-cons="${i.id}" title="Nota de remessa para conserto (mandar à fábrica)">🔧 Conserto</button></div></div>`; }).join('')}
     </div>
-    ${v.parabens_em ? '<button class="btn sec" id="vdWa" style="width:100%">💬 WhatsApp do cliente</button>' : '<button class="btn wa" id="vdPar" style="width:100%">🎁 Parabéns + pedido (WhatsApp)</button><p class="small muted" style="margin-top:4px">Baixa o PDF do pedido e abre o WhatsApp com a mensagem de parabéns: é só anexar o PDF e enviar.</p>'}
+    ${v.parabens_em ? '' : '<button class="btn wa" id="vdPar" style="width:100%">🎁 Parabéns + pedido (WhatsApp)</button><p class="small muted" style="margin-top:4px">Guarda o pedido no link do cliente e abre o WhatsApp com a mensagem de parabéns.</p>'}
+    ${v.entregue_em ? `<button class="btn ${v.docs_em ? 'sec' : 'wa'}" id="vdDocs" style="width:100%;margin-top:8px">💬 ${v.docs_em ? 'Reenviar' : 'Enviar'} documentos + avaliação</button>${v.docs_em ? `<p class="small muted" style="margin-top:4px">Enviados em ${fmtData(v.docs_em)}.</p>` : ''}` : ''}
+    ${v.parabens_em ? '<button class="btn sec" id="vdWa" style="width:100%;margin-top:8px">💬 WhatsApp do cliente</button>' : ''}
     <button class="btn lnk" id="vdDesf" style="width:100%;margin-top:8px;color:#c0392b">↩️ Desfazer ou devolver</button>
    </div></div>`);
   const eb = $('#vdEst'); if (eb) eb.onclick = () => lancarEstrelas(v);
@@ -512,6 +514,7 @@ async function telaVenda(id) {
   $$('[data-reg]').forEach(b => b.onclick = () => registrarColchao(v, its.find(x => x.id === Number(b.dataset.reg))));
   $('#vdDesf').onclick = () => desfazerVenda(v, its);
   const bw = $('#vdWa'); if (bw) bw.onclick = () => abrirAba(linkWA(v.telefone, ''), '💬 Abrir o WhatsApp');
+  const bd = $('#vdDocs'); if (bd) bd.onclick = () => enviarDocs({ ...v, venda_itens: its }, () => telaVenda(v.id));
   const bp = $('#vdPar'); if (bp) bp.onclick = async () => {
     bp.disabled = true; bp.textContent = 'Gerando o PDF…';
     try { v._docs = await linkPedido(v, its.filter(i => !i.devolvido_em)); } catch (e) { toast('Não consegui gerar o PDF: ' + (e.message || e) + '. Use 🧾 Pedido e salve como PDF.', true); }
@@ -662,6 +665,17 @@ function pedidoHTML(v, its) {
 // ---------- pós-venda (aparece em Hoje) ----------
 const msgPos = (chave, v) => String(S.config[chave] || '').replace(/^.*\{docs\}.*$/m, l => v._docs ? l : 'Segue em anexo uma cópia do seu Pedido de Compra nº {numero}.').replaceAll('{docs}', v._docs || '').replaceAll('{nome}', (v.cliente_nome || '').split(' ')[0]).replaceAll('{numero}', v.numero)
   .replaceAll('{atendente}', v.vendedor || S.perfil?.nome || '').replaceAll('{link}', S.config.link_avaliacao || '');
+// envio único: link da página do cliente (nota, termo, registro) + pedido de avaliação; pode mandar com pendência, a página mostra o que falta
+async function enviarDocs(v, depois) { const st = statusDocs(v);
+    if (st.falta.length && !confirm(`Ainda falta: ${st.falta.join(', ')}.\n\nO link já mostra o que está pronto, e o que faltar aparece nele assim que você cadastrar na venda. Enviar assim mesmo?`)) return;
+    const nome = (v.cliente_nome || '').trim().split(' ')[0], nm = nome ? nome[0].toUpperCase() + nome.slice(1).toLowerCase() : '';
+    const url = `https://restonicriopreto.com.br/docs/?t=${v.docs_token}`;
+    const txt = `Olá${nm ? ' ' + nm : ''}! 😊\n\nOs documentos da sua compra na Restonic Rio Preto (pedido ${v.numero}) ficam neste link: ${url}` +
+      (st.falta.length ? `\n\nO que ainda está em preparação aparece nesse mesmo link assim que ficar pronto.` : '') + '\n\n' + msgPos('msg_avaliacao', v);
+    abrirAba(linkWA(v.telefone, txt), '💬 Abrir o WhatsApp do cliente');
+    setTimeout(async () => { if (!confirm('Enviou os documentos e a avaliação?\n\nOK marca como feito.')) return;
+      const { error } = await sb.from('vendas').update({ docs_em: hojeISO() }).eq('id', v.id); if (error) return falhou(error); toast('Pós-venda feito ✔'); if (depois) depois(); }, 800);
+}
 // o que já foi feito na venda: nota (se for com nota), termo de autenticidade e registro (colchões)
 function statusDocs(v) {
   const col = (v.venda_itens || []).filter(i => !i.devolvido_em && i.tipo === 'colchao'), itens = [];
@@ -701,15 +715,7 @@ async function posVendaHoje(corpo) {
       const { error } = await sb.from('vendas').update({ parabens_em: hojeISO() }).eq('id', v.id); if (error) return falhou(error); toast('Parabéns feito ✔'); telaHoje(); }, 800); });
   $$('[data-pvnota]', el).forEach(b => b.onclick = async () => { const { error } = await sb.from('vendas').update({ nota_modo: 'nota' }).eq('id', b.dataset.pvnota); if (error) return falhou(error); toast('Venda com nota ✔ · emita pela tela da venda'); telaHoje(); });
   // envio único: link da página do cliente (nota, termo, registro) + pedido de avaliação; pode mandar com pendência, a página mostra o que falta
-  $$('[data-pvdoc]', el).forEach(b => b.onclick = async () => { const v = venda(b.dataset.pvdoc), st = statusDocs(v);
-    if (st.falta.length && !confirm(`Ainda falta: ${st.falta.join(', ')}.\n\nO link já mostra o que está pronto, e o que faltar aparece nele assim que você cadastrar na venda. Enviar assim mesmo?`)) return;
-    const nome = (v.cliente_nome || '').trim().split(' ')[0], nm = nome ? nome[0].toUpperCase() + nome.slice(1).toLowerCase() : '';
-    const url = `https://restonicriopreto.com.br/docs/?t=${v.docs_token}`;
-    const txt = `Olá${nm ? ' ' + nm : ''}! 😊\n\nOs documentos da sua compra na Restonic Rio Preto (pedido ${v.numero}) ficam neste link: ${url}` +
-      (st.falta.length ? `\n\nO que ainda está em preparação aparece nesse mesmo link assim que ficar pronto.` : '') + '\n\n' + msgPos('msg_avaliacao', v);
-    abrirAba(linkWA(v.telefone, txt), '💬 Abrir o WhatsApp do cliente');
-    setTimeout(async () => { if (!confirm('Enviou os documentos e a avaliação?\n\nOK marca como feito.')) return;
-      const { error } = await sb.from('vendas').update({ docs_em: hojeISO() }).eq('id', v.id); if (error) return falhou(error); toast('Pós-venda feito ✔'); telaHoje(); }, 800); });
+  $$('[data-pvdoc]', el).forEach(b => b.onclick = () => enviarDocs(venda(b.dataset.pvdoc), telaHoje));
   $$('[data-pvsem]', el).forEach(b => b.onclick = async () => { const { error } = await sb.from('vendas').update({ nota_modo: 'sem' }).eq('id', b.dataset.pvsem); if (error) return falhou(error); toast('Venda sem nota ✔'); telaHoje(); });
   $$('[data-pvok]', el).forEach(b => b.onclick = async () => {
     const { error } = await sb.from('vendas').update({ [b.dataset.c]: hojeISO() }).eq('id', b.dataset.pvok);
