@@ -673,6 +673,9 @@ const msgPos = (chave, v) => String(S.config[chave] || '').replace(/^.*\{docs\}.
 async function enviarDocs(v, depois) { const st = statusDocs(v);
     if (st.falta.length && !confirm(`Ainda falta: ${st.falta.join(', ')}.\n\nO link já mostra o que está pronto, e o que faltar aparece nele assim que você cadastrar na venda. Enviar assim mesmo?`)) return;
     const nome = (v.cliente_nome || '').trim().split(' ')[0], nm = nome ? nome[0].toUpperCase() + nome.slice(1).toLowerCase() : '';
+    // o pedido sempre vai na página (em venda sem nota ele fica no lugar da nota); se ainda não foi guardado, guarda agora
+    if (!v.pedido_url) { const its = (v.venda_itens || []).filter(i => !i.devolvido_em).sort((x, y) => x.ordem - y.ordem); toast('Guardando o pedido no link…');
+      try { if (await linkPedido(v, its)) v.pedido_url = 'ok'; } catch (e) { toast('Não consegui guardar o pedido no link: ' + (e.message || e), true); } }
     const url = `https://restonicriopreto.com.br/docs/?t=${v.docs_token}`;
     const txt = `Olá${nm ? ' ' + nm : ''}! 😊\n\nOs documentos da sua compra na Restonic Rio Preto (pedido ${v.numero}) ficam neste link: ${url}` +
       (st.falta.length ? `\n\nO que ainda está em preparação aparece nesse mesmo link assim que ficar pronto.` : '') + '\n\n' + msgPos('msg_avaliacao', v);
