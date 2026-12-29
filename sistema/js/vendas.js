@@ -77,7 +77,7 @@ async function fecharVenda(o) {
   const V = {
     orcamento_id: o.id, cliente_id: o.cliente_id || null, cliente_nome: o.cliente_nome, telefone: o.telefone,
     cpf: cli.cpf || '', email: cli.email || '', endereco: cli.endereco || '', numero_end: cli.numero_end || '', complemento: cli.complemento || '', bairro: cli.bairro || '',
-    cidade: cli.cidade || o.cidade || '', uf: cli.uf || 'SP', cep: cli.cep || '', referencia: cli.referencia || '',
+    cidade: cli.cidade || o.cidade || '', uf: cli.uf || 'SP', cep: cli.cep || '', referencia: cli.referencia || '', _cliNome: cli.nome || o.cliente_nome || '',
     vendedor: o.atendente_nome || S.perfil?.nome || '', data: hojeISO(), forma: 'pix', parcelas: 1, intervalo_dias: 30,
     conta: 'Itaú', taxa_pct: 0, entrada: 0, entrada_forma: 'pix', totalFixo: null, sug: (o.faixas || FX_PADRAO).includes('pix') ? 'pix' : '', outro: false, entrega_prevista: '', obs: '', bandeira: 'Visa/Master', debito: false, comissao: !!o.arquiteto, arquiteto_id: o.arquiteto ? (o.arquiteto_id || null) : null, arquiteto_nome: (S.arquitetos || []).find(a => a.id === o.arquiteto_id)?.nome || '', multi: false, pags: []
   };
@@ -162,6 +162,8 @@ async function fecharVenda(o) {
             </div>`; })()).join('')).join('')}
         </div>
         <div class="card"><div class="row" style="align-items:center"><h3 style="margin:0">Cliente ${V.nota_modo === 'sem' ? '(sem nota: só nome e telefone)' : '(complete o que faltar)'}</h3><span class="sp"></span><div class="seg" id="vNota"><span class="${V.nota_modo !== 'sem' ? 'on' : ''}" data-nm="nota">Com nota</span><span class="${V.nota_modo === 'sem' ? 'on' : ''}" data-nm="sem">Sem nota</span></div></div>
+         <div style="position:relative;margin:8px 0 4px"><input class="in" id="vCliBusca" placeholder="🔎 Puxar cadastro de cliente: nome, telefone ou CPF" autocomplete="off"><div id="vCliRes" class="card" style="display:none;position:absolute;left:0;right:0;top:100%;z-index:20;max-height:240px;overflow:auto;padding:4px;margin:2px 0 0"></div></div>
+         <div id="vCliAviso"></div>
          <div class="grid" style="grid-template-columns:2fr 1fr">
           <div><label class="l">Nome completo</label><input class="in" data-v="cliente_nome" value="${esc(V.cliente_nome)}"></div>
           <div><label class="l">CPF / CNPJ</label><input class="in" data-v="cpf" value="${esc(V.cpf)}" inputmode="numeric"></div></div>
@@ -283,8 +285,13 @@ async function fecharVenda(o) {
     const ve = $('#vEnt', m); if (ve) ve.onchange = () => { const e = numBR(ve.value); const T = its.filter(x => x.sel).reduce((s, x) => s + x.tabela * x.qtd, 0);
       if (e / 0.9 >= T) { toast('A entrada cobre a venda toda: use PIX', true); ve.value = ''; return; } V.entrada = e > 0 ? e : 0; mexeu = true; recalc(); desenhar(); };
     const vef = $('#vEntF', m); if (vef) vef.onchange = () => { V.entrada_forma = vef.value; mexeu = true; };
+    { const cb = $('#vCliBusca', m), cr = $('#vCliRes', m); let t; if (cb) cb.oninput = () => { clearTimeout(t); const q = cb.value.trim(); if (q.length < 3) { cr.style.display = 'none'; return; }
+      t = setTimeout(async () => { const l = await buscarCli(q);
+        cr.innerHTML = l.length ? l.map(c => `<div data-cli="${c.id}" style="padding:6px 8px;cursor:pointer;border-radius:8px"><b>${esc(c.nome)}</b> <span class="small muted">${esc(c.telefone ? fmtTel(c.telefone) : '')}${c.cpf ? ' · CPF ' + esc(c.cpf) : ''}${c.cidade ? ' · ' + esc(c.cidade) : ''}</span></div>`).join('') : '<div class="small muted" style="padding:6px">Nenhum cadastro encontrado</div>';
+        cr.style.display = ''; $$('[data-cli]', cr).forEach(d => d.onclick = () => usarCliente(l.find(c => c.id === Number(d.dataset.cli)))); }, 300); }; }
     $$('#vNota [data-nm]', m).forEach(s => s.onclick = () => { V.nota_modo = s.dataset.nm; mexeu = true; desenhar(); }); // com ou sem nota: sem nota só pede nome e telefone
     $$('[data-v="telefone"],[data-v="cpf"],[data-v="cep"]', m).forEach(i => i.onblur = () => { const k = i.dataset.v, f = { telefone: fmtTel, cpf: fmtCpf, cep: fmtCep }[k]; V[k] = f(i.value); i.value = V[k];
+      if ((k === 'telefone' || k === 'cpf') && soDigitos(V[k]).length >= 8) avisoCli(k); // já existe cadastro com esse telefone/CPF?
       if (k === 'cpf' && V.cpf) { const ok = docValido(V.cpf); i.style.borderColor = ok ? '' : '#c0392b'; if (!ok) toast('CPF/CNPJ inválido: confira os números', true); }
       if (k === 'cep' && soDigitos(V.cep).length === 8 && V._cepBusca !== V.cep) { V._cepBusca = V.cep; // busca o endereço pelo CEP
         fetch(`https://viacep.com.br/ws/${soDigitos(V.cep)}/json/`).then(r => r.json()).then(e => {
@@ -300,6 +307,19 @@ async function fecharVenda(o) {
     desenhando = false;
   };
 
+  // cliente: puxar cadastro existente (nome, telefone ou CPF)
+  const buscarCli = async q => { const d = soDigitos(q || ''); if (!d && String(q || '').trim().length < 3) return [];
+    const r = d.length >= 8 ? await sb.from('clientes').select('*').or(`telefone.ilike.%${d.slice(-8)}%,cpf.eq.${d}`).limit(8) : await sb.from('clientes').select('*').ilike('nome', '%' + String(q).trim() + '%').order('nome').limit(8);
+    return r.data || []; };
+  const usarCliente = c => { if (!c) return; Object.assign(V, { cliente_id: c.id, cliente_nome: c.nome || V.cliente_nome, telefone: c.telefone ? fmtTel(c.telefone) : V.telefone, cpf: c.cpf ? fmtCpf(c.cpf) : '', email: c.email || '', endereco: c.endereco || '', numero_end: c.numero_end || '',
+      complemento: c.complemento || '', bairro: c.bairro || '', cidade: c.cidade || V.cidade, uf: c.uf || 'SP', cep: c.cep ? fmtCep(c.cep) : '', referencia: c.referencia || '', _cliNome: c.nome || '' }); mexeu = true; toast('Cadastro de ' + c.nome + ' ✔'); desenhar(); };
+  const avisoCli = async k => { const l = await buscarCli(V[k]), d = soDigitos(V[k]);
+    const c = l.find(x => x.id !== V.cliente_id && (k === 'cpf' ? soDigitos(x.cpf || '') === d : soDigitos(x.telefone || '').endsWith(d.slice(-8))));
+    const el = $('#vCliAviso', m); if (!el) return; if (!c) { el.innerHTML = ''; return; }
+    el.innerHTML = `<div class="small" style="background:#eef2fb;border-radius:8px;padding:6px 10px;margin-bottom:6px">Achei o cadastro de <b>${esc(c.nome)}</b> com esse ${k === 'cpf' ? 'CPF' : 'telefone'}. <button class="btn lnk peq" id="vCliUsar">Usar este cadastro</button></div>`;
+    $('#vCliUsar', m).onclick = () => usarCliente(c); };
+  const primeiroNome = x => String(x || '').trim().split(/\s+/)[0].toLowerCase();
+
   const confirmar = async () => {
     const sel = its.filter(x => x.sel);
     if (!sel.length) return toast('Marque pelo menos um item', true);
@@ -307,6 +327,16 @@ async function fecharVenda(o) {
       .filter(([k]) => !String(V[k] || '').trim() || (k === 'cpf' && !docValido(V.cpf)) || (k === 'cep' && soDigitos(V.cep).length !== 8));
     if (falta.length) { $$('[data-v]', m).forEach(i => i.style.borderColor = falta.some(([k]) => k === i.dataset.v) ? '#c0392b' : ''); return toast('Complete os dados do cliente: ' + falta.map(x => x[1] + (x[0] === 'cpf' && String(V.cpf || '').trim() ? ' (inválido)' : '')).join(', '), true); }
     if (V.comissao && !V.arquiteto_id) return toast('Escolha o arquiteto da comissão', true);
+    // outra pessoa no lugar do cliente do orçamento: não sobrescreve o cadastro dele
+    if (V.cliente_id && V._cliNome && primeiroNome(V.cliente_nome) !== primeiroNome(V._cliNome)) {
+      if (confirm(`O nome mudou de "${V._cliNome}" para "${V.cliente_nome}". É outra pessoa?\n\nOK = outra pessoa (fica com o cadastro dela)\nCancelar = é a mesma pessoa`)) V.cliente_id = null; else V._cliNome = V.cliente_nome; }
+    if (!V.cliente_id) { // acha o cadastro pelo CPF/telefone ou cria um novo
+      const dc = soDigitos(V.cpf || ''), dt = soDigitos(V.telefone || '');
+      const ach = [...(dc ? await buscarCli(dc) : []), ...(dt.length >= 8 ? await buscarCli(dt) : [])].find(c => (dc && soDigitos(c.cpf || '') === dc) || (dt.length >= 8 && soDigitos(c.telefone || '').endsWith(dt.slice(-8))));
+      if (ach) V.cliente_id = ach.id;
+      else { const { data: nc, error: ec } = await sb.from('clientes').insert({ nome: V.cliente_nome.trim(), telefone: dt || null, cpf: dc || null, email: V.email || null, endereco: V.endereco || null, numero_end: V.numero_end || null, complemento: V.complemento || null,
+          bairro: V.bairro || null, cidade: V.cidade || null, uf: V.uf || null, cep: V.cep || null, referencia: V.referencia || null }).select('id').single();
+        if (ec) return falhou(ec); V.cliente_id = nc.id; } }
     if (!V.multi && (V.forma === 'cartao' || V.forma === 'a_prazo') && !(V.parcelas >= 1)) return toast('Informe o número de parcelas', true);
     if (V.multi) {
       if (!V.pags.length) return toast('Adicione os pagamentos', true);
