@@ -77,7 +77,7 @@ async function telaHoje() {
   let naoComp = []; try { naoComp = await itensNaoComprados(); } catch (e) { }
   let notas = []; try { notas = await notasACaminho(); } catch (e) { }
   // andamento na fábrica (rastreio Orbhes): etapa que mudou e ainda não foi vista
-  let fab = []; try { const r = await sb.from('rastreio_hist').select('id, compra_id, em, resumo, anterior, itens, compras(numero_pedido, ref_loja, compra_itens(descricao, venda_itens(descricao, vendas(id, numero, cliente_nome, telefone))))').is('visto_em', null).order('em'); fab = r.data || []; } catch (e) { }
+  let fab = []; try { const r = await sb.from('rastreio_hist').select('id, compra_id, em, resumo, anterior, itens, compras(numero_pedido, ref_loja, status, compra_itens(descricao, venda_itens(descricao, vendas(id, numero, cliente_nome, telefone))))').is('visto_em', null).order('em'); fab = (r.data || []).filter(x => x.compras?.status !== 'cancelado'); // pedido cancelado sai do andamento } catch (e) { }
   const sexta = new Date().getDay() === 5 && new Date().getHours() >= 11;
   const vAbertas = (rv.data || []).map(v => ({ ...v, its: (v.venda_itens || []).filter(i => !i.devolvido_em) })).filter(v => v.its.some(i => !i.entregue_em));
   const prontas = vAbertas.filter(v => !v.entrega_prevista && v.its.every(i => i.entregue_em || i.origem !== 'pedido' || i.chegou_em || i.triangulada));
