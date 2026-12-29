@@ -39,6 +39,10 @@ async function abrirNotaFiscal(vendaId) {
   const [{ data: v, error }, { data: notas }] = await Promise.all([sb.from('vendas').select('*, venda_itens(*)').eq('id', vendaId).single(),
     sb.from('nfe_saida').select('*').eq('venda_id', vendaId).eq('tipo', 'venda').order('id', { ascending: false })]);
   if (error) return falhou(error);
+  // o que foi completado no cadastro do cliente (CEP, CPF, endereço) vale para a nota e fica gravado na venda
+  if (v.cliente_id) { const { data: c } = await sb.from('clientes').select('*').eq('id', v.cliente_id).single();
+    if (c) { const up = {}; ['cpf', 'email', 'endereco', 'numero_end', 'complemento', 'bairro', 'cidade', 'uf', 'cep'].forEach(k => { if (!String(v[k] || '').trim() && String(c[k] || '').trim()) up[k] = v[k] = c[k]; });
+      if (Object.keys(up).length) await sb.from('vendas').update(up).eq('id', v.id); } }
   const its = (v.venda_itens || []).filter(i => !i.devolvido_em).sort((a, b) => a.ordem - b.ordem);
   const atual = (notas || []).find(n => ['autorizado', 'processando_autorizacao'].includes(n.status));
   const m = document.createElement('div'); m.className = 'modal'; document.body.appendChild(m); m.__fechar = () => m.remove();
