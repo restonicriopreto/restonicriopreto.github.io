@@ -161,7 +161,7 @@ async function fecharVenda(o) {
              </div>` : ''}
             </div>`; })()).join('')).join('')}
         </div>
-        <div class="card"><h3>Cliente (complete o que faltar)</h3>
+        <div class="card"><div class="row" style="align-items:center"><h3 style="margin:0">Cliente ${V.nota_modo === 'sem' ? '(sem nota: só nome e telefone)' : '(complete o que faltar)'}</h3><span class="sp"></span><div class="seg" id="vNota"><span class="${V.nota_modo !== 'sem' ? 'on' : ''}" data-nm="nota">Com nota</span><span class="${V.nota_modo === 'sem' ? 'on' : ''}" data-nm="sem">Sem nota</span></div></div>
          <div class="grid" style="grid-template-columns:2fr 1fr">
           <div><label class="l">Nome completo</label><input class="in" data-v="cliente_nome" value="${esc(V.cliente_nome)}"></div>
           <div><label class="l">CPF / CNPJ</label><input class="in" data-v="cpf" value="${esc(V.cpf)}" inputmode="numeric"></div></div>
@@ -283,6 +283,7 @@ async function fecharVenda(o) {
     const ve = $('#vEnt', m); if (ve) ve.onchange = () => { const e = numBR(ve.value); const T = its.filter(x => x.sel).reduce((s, x) => s + x.tabela * x.qtd, 0);
       if (e / 0.9 >= T) { toast('A entrada cobre a venda toda: use PIX', true); ve.value = ''; return; } V.entrada = e > 0 ? e : 0; mexeu = true; recalc(); desenhar(); };
     const vef = $('#vEntF', m); if (vef) vef.onchange = () => { V.entrada_forma = vef.value; mexeu = true; };
+    $$('#vNota [data-nm]', m).forEach(s => s.onclick = () => { V.nota_modo = s.dataset.nm; mexeu = true; desenhar(); }); // com ou sem nota: sem nota só pede nome e telefone
     $$('[data-v="telefone"],[data-v="cpf"],[data-v="cep"]', m).forEach(i => i.onblur = () => { const k = i.dataset.v, f = { telefone: fmtTel, cpf: fmtCpf, cep: fmtCep }[k]; V[k] = f(i.value); i.value = V[k];
       if (k === 'cpf' && V.cpf) { const ok = docValido(V.cpf); i.style.borderColor = ok ? '' : '#c0392b'; if (!ok) toast('CPF/CNPJ inválido: confira os números', true); }
       if (k === 'cep' && soDigitos(V.cep).length === 8 && V._cepBusca !== V.cep) { V._cepBusca = V.cep; // busca o endereço pelo CEP
@@ -302,7 +303,7 @@ async function fecharVenda(o) {
   const confirmar = async () => {
     const sel = its.filter(x => x.sel);
     if (!sel.length) return toast('Marque pelo menos um item', true);
-    const falta = [['cliente_nome', 'nome completo'], ['cpf', 'CPF'], ['telefone', 'telefone'], ['endereco', 'endereço'], ['numero_end', 'nº'], ['bairro', 'bairro'], ['cidade', 'cidade'], ['cep', 'CEP']]
+    const falta = (V.nota_modo === 'sem' ? [['cliente_nome', 'nome'], ['telefone', 'telefone']] : [['cliente_nome', 'nome completo'], ['cpf', 'CPF'], ['telefone', 'telefone'], ['endereco', 'endereço'], ['numero_end', 'nº'], ['bairro', 'bairro'], ['cidade', 'cidade'], ['cep', 'CEP']])
       .filter(([k]) => !String(V[k] || '').trim() || (k === 'cpf' && !docValido(V.cpf)) || (k === 'cep' && soDigitos(V.cep).length !== 8));
     if (falta.length) { $$('[data-v]', m).forEach(i => i.style.borderColor = falta.some(([k]) => k === i.dataset.v) ? '#c0392b' : ''); return toast('Complete os dados do cliente: ' + falta.map(x => x[1] + (x[0] === 'cpf' && String(V.cpf || '').trim() ? ' (inválido)' : '')).join(', '), true); }
     if (V.comissao && !V.arquiteto_id) return toast('Escolha o arquiteto da comissão', true);
@@ -339,6 +340,7 @@ async function fecharVenda(o) {
     delete vv.pags; if (obsAut) vv.obs = [V.obs, obsAut].filter(Boolean).join(' · ');
     const { data, error } = await sb.rpc('salvar_venda', { v: { ...vv, valor_total: tot, valor_liquido: liq }, itens, parcelas: parc });
     if (error) { $('#vfOk', m).disabled = false; return falhou(error); }
+    { const { error: en } = await sb.from('vendas').update({ nota_modo: V.nota_modo === 'sem' ? 'sem' : 'nota' }).eq('id', data.id); if (en) toast('Venda registrada, mas não gravou se é com ou sem nota: ' + en.message, true); }
     if (V.comissao) {
       const { error: ec } = await sb.from('pagar').insert({ arquiteto_id: V.arquiteto_id, venda_id: data.id, fornecedor: V.arquiteto_nome.trim(), descricao: `Comissão da venda nº ${data.numero} (10% do líquido) · lançar os pontos no Estrelas`,
         categoria: 'Comissões', subcategoria: 'Arquitetos', valor: Math.round(liq * 0.10 * 100) / 100, vencimento: V.data, competencia: V.data.slice(0, 7) + '-01' });
@@ -347,6 +349,8 @@ async function fecharVenda(o) {
     m.remove(); toast(`Venda nº ${data.numero} registrada ✔`);
     location.hash = '#venda/' + data.id;
   };
+  // item que tem saldo na loja já abre em "Entregar do estoque" (antes abria sempre em Pedir ao fornecedor)
+  its.forEach(x => { const s = saldos[chave(x)]; if (x.origem === 'pedido' && !x.compra_item_id && (s ? s.saldo : 0) >= x.qtd) { x.origem = 'estoque'; x.levou = false; } });
   aplicarSug(sugestoes()[0]); desenhar(); // abre na condição mais cara que foi cotada
 }
 
