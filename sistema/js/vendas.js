@@ -329,7 +329,11 @@ async function fecharVenda(o) {
     if (V.multi) { let k = 0; V.pags.filter(p => p.forma === 'a_prazo').forEach(p => { const n = Math.max(1, p.parcelas || 1), vp = Math.round(p.valor / n * 100) / 100;
       for (let i = 1; i <= n; i++) parc.push({ parcela: ++k, vencimento: somaDias(V.data, V.intervalo_dias * i), valor: i < n ? vp : Math.round((p.valor - vp * (n - 1)) * 100) / 100 }); }); }
     else if (V.forma === 'a_prazo') { const n = Math.max(1, V.parcelas || 1), vp = Math.round(rest / n * 100) / 100; for (let i = 1; i <= n; i++) parc.push({ parcela: i, vencimento: somaDias(V.data, V.intervalo_dias * i), valor: i < n ? vp : Math.round((rest - vp * (n - 1)) * 100) / 100 }); }
-    const itens = sel.map((x, n) => ({ ordem: n, produto_id: x.produto_id, descricao: x.descricao, tipo: x.tipo, medida: x.medida, tecido: x.tecido, obs: x.obs, qtd: x.qtd, valor: x.valor, origem: x.origem, data_pedido: x.origem === 'pedido' ? x.data_pedido : null, compra_item_id: x.compra_item_id || null, unidade_ids: x.origem === 'showroom' ? x.unidade_ids : null, entregue_em: x.origem !== 'pedido' && x.levou ? V.data : null, entregue_por: x.origem !== 'pedido' && x.levou ? (S.perfil?.nome || '') : null }));
+    const itens = sel.map((x, n) => ({ ordem: n, produto_id: x.produto_id, descricao: x.descricao, tipo: x.tipo, medida: x.medida, tecido: x.tecido, obs: x.obs, qtd: x.qtd, valor: x.valor, origem: x.origem, data_pedido: x.origem === 'pedido' ? x.data_pedido : null, compra_item_id: x.compra_item_id || null, unidade_ids: x.origem === 'showroom' ? x.unidade_ids : null, entregue_em: x.origem !== 'pedido' && x.levou ? V.data : null, entregue_por: x.origem !== 'pedido' && x.levou ? (S.perfil?.nome || '') : null }))
+      // colchão com mais de 1 unidade vira uma linha por colchão (cada um tem sua série, termo e registro)
+      .flatMap(it => it.tipo === 'colchao' && it.qtd > 1 && !it.compra_item_id ? Array.from({ length: it.qtd }, (_, k) => { const vu = Math.round(it.valor / it.qtd * 100) / 100;
+        return { ...it, qtd: 1, valor: k < it.qtd - 1 ? vu : Math.round((it.valor - vu * (it.qtd - 1)) * 100) / 100, unidade_ids: it.unidade_ids ? it.unidade_ids.slice(k, k + 1) : null }; }) : [it])
+      .map((it, n) => ({ ...it, ordem: n }));
     $('#vfOk', m).disabled = true;
     // regra: todo item tem custo. O que o sistema não acha, pede aqui antes de gravar
     const { data: cps } = await sb.rpc('custo_previsto', { itens });
