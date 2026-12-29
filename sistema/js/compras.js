@@ -237,19 +237,19 @@ async function novaCompra(forn, vendaItens) {
 
 // ---------- detalhe do pedido ----------
 async function telaCompra(id) {
-  const { data: c, error } = await sb.from('compras').select('*, compra_itens(*, venda_itens(venda_id, vendas(numero, cliente_nome))), pagar(*), notas_entrada(id, numero, emissao, valor)').eq('id', id).single();
+  const { data: c, error } = await sb.from('compras').select('*, compra_itens(*, venda_itens(venda_id, vendas(numero, cliente_nome))), pagar(*), notas_entrada(id, numero, emissao, valor), fornecedor_creditos(*)').eq('id', id).single();
   if (error) return falhou(error);
   const its = (c.compra_itens || []).sort((a, b) => a.id - b.id), pg = (c.pagar || []).sort((a, b) => a.vencimento.localeCompare(b.vencimento) || a.fornecedor.localeCompare(b.fornecedor));
-  const tn = its.reduce((s, i) => s + Number(i.custo_nota || 0) * i.qtd, 0), tr = its.reduce((s, i) => s + Number(i.custo_real || 0) * i.qtd, 0);
+  const ativos = its.filter(i => !i.cancelado_em), tn = ativos.reduce((s, i) => s + Number(i.custo_nota || 0) * i.qtd, 0), tr = ativos.reduce((s, i) => s + Number(i.custo_real || 0) * i.qtd, 0);
   moldura('compras', `<h1>Pedido ${esc(c.fornecedor)} ${c.numero_pedido ? 'nº ' + esc(c.numero_pedido) : ''} <span>${fmtData(c.data)} · ${PAGTO_COMPRA[c.pagamento] || ''}</span></h1>
    <div class="cols"><div class="colL">
     <div class="card"><h3>Itens</h3>
      <table class="t" style="box-shadow:none"><tr><th></th><th>Item</th><th>Destino</th><th style="text-align:right">Nota</th><th style="text-align:right">Custo real</th><th></th></tr>
-     ${its.map(i => `<tr><td>${i.chegou_em ? '' : `<input type="checkbox" data-ch="${i.id}" checked>`}</td><td><b>${esc(i.descricao)}</b> ${i.qtd > 1 ? '× ' + i.qtd : ''}${i.caixa ? ` <span class="small muted">(${txtCaixa(i)})</span>` : ''}<div class="small muted">${esc(medidaTxt(i.medida) || '')}${i.tecido ? ' · ' + esc(i.tecido) : ''}</div></td>
+     ${its.map(i => `<tr style="${i.cancelado_em ? 'opacity:.55' : ''}"><td>${i.chegou_em || i.cancelado_em ? '' : `<input type="checkbox" data-ch="${i.id}" checked>`}</td><td><b>${esc(i.descricao)}</b> ${i.qtd > 1 ? '× ' + i.qtd : ''}${i.caixa ? ` <span class="small muted">(${txtCaixa(i)})</span>` : ''}<div class="small muted">${esc(medidaTxt(i.medida) || '')}${i.tecido ? ' · ' + esc(i.tecido) : ''}</div></td>
        <td>${i.venda_itens ? `<a href="#venda/${i.venda_itens.venda_id}">Venda nº ${i.venda_itens.vendas?.numero}</a> · ${esc(i.venda_itens.vendas?.cliente_nome || '')}` : 'Estoque da loja'}</td>
        <td style="text-align:right">${brl2(i.custo_nota * i.qtd)}</td><td style="text-align:right">${brl2(i.custo_real * i.qtd)}</td>
-       <td>${i.chegou_em ? `<span class="vtag v">Chegou ${fmtDataCurta(i.chegou_em)}</span>` : '<span class="vtag a">A chegar</span>'}</td></tr>`).join('')}</table>
-     ${its.some(i => !i.chegou_em) ? `<div class="row" style="margin-top:10px"><span class="sp small muted">Item de estoque entra no saldo da loja com o custo real. Item de venda fica "chegou" na venda.</span><input type="date" class="in" id="cdDia" value="${hojeISO()}" style="width:auto"><button class="btn peq" id="cdCheg">${c.pagamento === 'retirada' ? 'Confirmar chegada dos marcados' : 'Marcar chegada dos marcados'}</button></div>` : ''}
+       <td>${i.cancelado_em ? `<span class="vtag c" title="${esc(i.cancelado_obs || '')}">Cancelado ${fmtDataCurta(i.cancelado_em)}</span>` : i.chegou_em ? `<span class="vtag v">Chegou ${fmtDataCurta(i.chegou_em)}</span>` : `<span class="vtag a">A chegar</span><br><button class="btn lnk peq" data-cancit="${i.id}" title="A fábrica atrasou, comprou em outro lugar ou desistiu">↪ Cancelar / comprei em outro lugar</button>`}</td></tr>`).join('')}</table>
+     ${its.some(i => !i.chegou_em && !i.cancelado_em) ? `<div class="row" style="margin-top:10px"><span class="sp small muted">Item de estoque entra no saldo da loja com o custo real. Item de venda fica "chegou" na venda.</span><input type="date" class="in" id="cdDia" value="${hojeISO()}" style="width:auto"><button class="btn peq" id="cdCheg">${c.pagamento === 'retirada' ? 'Confirmar chegada dos marcados' : 'Marcar chegada dos marcados'}</button></div>` : ''}
      <div class="row" style="margin-top:10px"><span class="sp">Total nota / custo real</span><b>${brl2(tn)} / ${brl2(tr)}</b></div>
     </div>
    </div><div class="colR">
@@ -257,6 +257,7 @@ async function telaCompra(id) {
       <p class="small">Pedido ${esc(c.ref_loja || '')} enviado ${c.enviado_em ? 'em ' + fmtData(c.enviado_em) : ''}. Quando o espelho chegar por e-mail, suba o PDF: o sistema confere os valores${c.pagamento === 'antecipado' ? ' e cria as contas para pagar' : ''}.</p>
       <div class="row" style="flex-wrap:wrap"><a class="btn peq wa" href="${esc(urlEmailPedido(c, its))}" target="_blank" rel="noopener">1) ✉️ Abrir e-mail do pedido (Gmail da loja)</a><label class="btn peq">2) 📄 Conferir espelho (PDF)<input type="file" id="cdEsp" accept="application/pdf" style="display:none"></label></div>
       <p class="small muted" style="margin-top:6px">O e-mail abre numa aba nova com tudo preenchido: confira que o remetente é restonic.riopreto@gmail.com e clique em Enviar.</p></div>` : ''}
+    ${c.status === 'cancelado' ? `<div class="card" style="border:2px solid #e7b3b3"><h3>❌ Pedido cancelado</h3>${(c.fornecedor_creditos || []).map(cr => `<p class="small">💰 Crédito com ${esc(cr.fornecedor)}: <b>${brl2(cr.valor)}</b>${cr.usado_em ? ` · usado em ${fmtData(cr.usado_em)}` : ' · em aberto'}</p>`).join('') || '<p class="small muted">Sem crédito registrado.</p>'}</div>` : ''}
     ${c.status === 'confirmado' && c.confirmado_em ? `<p class="small muted">✔ Espelho conferido em ${fmtData(c.confirmado_em)}${c.espelho_url ? ` · <a href="${esc(c.espelho_url)}" target="_blank" rel="noopener">📄 ver espelho</a>` : ''}</p>` : ''}
     ${(c.notas_entrada || []).length ? `<div class="card"><h3>Notas deste pedido</h3>${c.notas_entrada.map(nf => `<div class="row" style="margin-bottom:4px"><a class="sp" href="#nota/${nf.id}">📄 NF ${esc(nf.numero)} · ${fmtData(nf.emissao)}</a><b>${brl2(nf.valor)}</b></div>`).join('')}</div>` : ''}
     <div class="card"><h3>Dados</h3>
@@ -283,6 +284,7 @@ async function telaCompra(id) {
     const { error } = await sb.rpc('chegada_compra', { ids, dia }); if (error) return falhou(error);
     toast('Chegada registrada ✔'); telaCompra(c.id); };
   $$('[data-pg]').forEach(b => b.onclick = async () => { const dia = await confirmarData('Conta paga'); if (!dia) return; const { error } = await sb.from('pagar').update({ pago_em: dia, pago_por: S.perfil?.nome || null }).eq('id', b.dataset.pg); if (error) return falhou(error); toast('Pago ✔'); telaCompra(c.id); });
+  $$('[data-cancit]').forEach(b => b.onclick = () => cancelarItemCompra(c, its.find(i => i.id === Number(b.dataset.cancit))));
   const bd = $('#cdDel'); if (bd) bd.onclick = async () => { if (!confirm('Excluir este pedido e as contas dele? Os itens das vendas voltam para "A comprar".')) return;
     const { error } = await sb.from('compras').delete().eq('id', c.id); if (error) return falhou(error); toast('Pedido excluído'); location.hash = '#compras'; };
 }
@@ -591,5 +593,35 @@ function conferirEspelho(c, its, E) {
       if (up.error) toast('Pedido confirmado, mas o PDF do espelho não foi guardado: ' + up.error.message, true);
       else await sb.from('compras').update({ espelho_url: sb.storage.from('fotos').getPublicUrl(path).data.publicUrl }).eq('id', c.id); }
     m.remove(); toast('Pedido confirmado ✔'); telaCompra(c.id);
+  };
+}
+
+// cancelar um item do pedido: fábrica atrasou / desistiu, com ou sem compra em outro fornecedor; o valor já pago pode virar crédito
+function cancelarItemCompra(c, it) {
+  const pago = (c.pagar || []).some(p => p.pago_em), m = document.createElement('div'); m.className = 'modal'; document.body.appendChild(m); m.__fechar = () => m.remove();
+  m.innerHTML = `<div class="painel" style="max-width:520px;width:100%"><div class="row"><h1 style="margin:0">Cancelar item do pedido</h1><span class="sp"></span><button class="x" data-x>×</button></div>
+    <p><b>${esc(it.descricao)}</b> · pedido ${esc(c.fornecedor)} ${esc(c.numero_pedido || '')}${it.venda_itens ? ` · venda nº ${it.venda_itens.vendas?.numero}` : ''}</p>
+    <label class="l">Motivo</label><input class="in" id="kiObs" placeholder="ex.: fábrica atrasou">
+    <label class="tog" style="margin-top:8px"><input type="checkbox" id="kiCred" ${pago ? 'checked' : ''}> O valor já pago (${brl2(Number(it.custo_real || it.custo_nota || 0) * it.qtd)}) fica como crédito com ${esc(c.fornecedor)}</label>
+    <label class="tog" style="margin-top:8px"><input type="checkbox" id="kiOutro" ${it.venda_itens ? 'checked' : ''}> Comprei de outro fornecedor</label>
+    <div id="kiNovo" style="margin-top:6px;${it.venda_itens ? '' : 'display:none'}">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><div><label class="l">Fornecedor</label><input class="in" id="kiF" placeholder="ex.: Sleep Store"></div><div><label class="l">Custo (o que vai pagar)</label><input class="in" id="kiC" inputmode="decimal" placeholder="R$"></div>
+      <div><label class="l">Valor da nota (se for diferente)</label><input class="in" id="kiN" inputmode="decimal" placeholder="R$"></div><div><label class="l">Nº da nota</label><input class="in" id="kiNf"></div>
+      <div><label class="l">Chegou em (vazio se ainda não)</label><input type="date" class="in" id="kiCh"></div><div><label class="l">Já paguei em (vazio se não)</label><input type="date" class="in" id="kiPg"></div>
+      <div><label class="l">Vencimento (se não pagou)</label><input type="date" class="in" id="kiV" value="${hojeISO()}"></div></div></div>
+    <div class="row" style="margin-top:12px"><span class="sp"></span><button class="btn" id="kiOk">Confirmar</button></div></div>`;
+  $('[data-x]', m).onclick = m.__fechar;
+  $('#kiOutro', m).onchange = e => { $('#kiNovo', m).style.display = e.target.checked ? '' : 'none'; };
+  const num = x => Number(String(x || '').replace(/[^\d,.-]/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.')) || 0;
+  $('#kiOk', m).onclick = async () => {
+    let novo = null;
+    if ($('#kiOutro', m).checked) { novo = { fornecedor: $('#kiF', m).value.trim(), custo: num($('#kiC', m).value), custo_nota: $('#kiN', m).value ? num($('#kiN', m).value) : '', nf: $('#kiNf', m).value.trim(), chegou: $('#kiCh', m).value, pago: $('#kiPg', m).value, vencimento: $('#kiV', m).value, data: hojeISO() };
+      if (!novo.fornecedor || !novo.custo) return toast('Informe o fornecedor e o custo', true); }
+    if (!confirm('Cancelar este item no pedido' + (novo ? ` e lançar a compra na ${novo.fornecedor} (${brl2(novo.custo)})` : '') + '?')) return;
+    $('#kiOk', m).disabled = true;
+    const { data, error } = await sb.rpc('cancelar_item_compra', { p_item: it.id, p_obs: $('#kiObs', m).value.trim(), p_credito: $('#kiCred', m).checked, p_novo: novo });
+    if (error) { $('#kiOk', m).disabled = false; return falhou(error); }
+    m.remove(); toast('Item cancelado ✔' + (data?.credito ? ` · crédito de ${brl2(data.credito)}` : ''));
+    if (data?.nova_compra) location.hash = '#compra/' + data.nova_compra; else telaCompra(c.id);
   };
 }
