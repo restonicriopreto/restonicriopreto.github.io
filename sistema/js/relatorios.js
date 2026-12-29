@@ -48,7 +48,7 @@ async function telaRelatorios() {
     sb.from('vendas').select('id, numero, data, valor_total, forma, arquiteto_id, venda_itens(produto_id, tipo, descricao, medida, qtd, valor, custo_unit, devolvido_em)').gte('data', desde).lte('data', fim12 > ate ? fim12 : ate).limit(5000),
     sb.from('orcamentos').select('id, data, status').gte('data', de).lte('data', ate).limit(5000),
     sb.from('compras').select('id, fornecedor, data, numero_pedido, compra_itens(qtd, custo_nota, custo_real, chegou_em, venda_item_id)').gte('data', pde < de ? pde : de).lte('data', ate).limit(5000),
-    sb.from('compra_itens').select('qtd, custo_nota, custo_real, descricao, compras!inner(fornecedor, data, numero_pedido)').is('chegou_em', null).limit(5000),
+    sb.from('compra_itens').select('qtd, custo_nota, custo_real, descricao, compras!inner(fornecedor, data, numero_pedido)').is('chegou_em', null).is('cancelado_em', null).limit(5000),
     sb.from('arquitetos').select('id, nome')]);
   for (const r of [rv, ro, rc, ra]) if (r.error) return falhou(r.error);
   const V = rv.data || [], dentro = (d, a, b) => d >= a && d <= b;
