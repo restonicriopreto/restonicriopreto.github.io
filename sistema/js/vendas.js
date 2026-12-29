@@ -514,7 +514,7 @@ async function telaVenda(id) {
   const bw = $('#vdWa'); if (bw) bw.onclick = () => abrirAba(linkWA(v.telefone, ''), '💬 Abrir o WhatsApp');
   const bp = $('#vdPar'); if (bp) bp.onclick = async () => {
     bp.disabled = true; bp.textContent = 'Gerando o PDF…';
-    try { await pdfPedido(v, its.filter(i => !i.devolvido_em)); } catch (e) { toast('Não consegui gerar o PDF: ' + (e.message || e) + '. Use 🧾 Pedido e salve como PDF.', true); }
+    try { v._docs = await linkPedido(v, its.filter(i => !i.devolvido_em)); } catch (e) { toast('Não consegui gerar o PDF: ' + (e.message || e) + '. Use 🧾 Pedido e salve como PDF.', true); }
     abrirAba(linkWA(v.telefone, msgPos('msg_parabens', v)), '💬 Abrir o WhatsApp do cliente');
     bp.disabled = false; bp.textContent = '🎁 Parabéns + pedido (WhatsApp)';
     setTimeout(async () => { if (!confirm('Enviou o parabéns com o PDF do pedido?\n\nOK marca a 1ª fase do pós-venda como feita.')) return;
@@ -614,11 +614,20 @@ function imprimirPedido(v, its) {
   w.document.close();
 }
 // PDF do pedido (para anexar no WhatsApp do parabéns)
-async function pdfPedido(v, its) {
+// parabéns: guarda o PDF do pedido e devolve o link da página do cliente (/docs). Se falhar, baixa o PDF como antes (null)
+async function linkPedido(v, its) {
+  if (!v.docs_token) { await pdfPedido(v, its); return null; }
+  try { const blob = await pdfPedido(v, its, true), path = `pedidos/pedido-${v.numero}.pdf`;
+    const up = await sb.storage.from('documentos').upload(path, blob, { upsert: true, contentType: 'application/pdf' }); if (up.error) throw up.error;
+    const { error } = await sb.from('vendas').update({ pedido_url: path }).eq('id', v.id); if (error) throw error;
+    return `https://restonicriopreto.com.br/docs/?t=${v.docs_token}`; }
+  catch (e) { toast('Não consegui guardar o pedido no link (' + (e.message || e) + '): baixei o PDF para anexar', true); await pdfPedido(v, its); return null; }
+}
+async function pdfPedido(v, its, blob) {
   if (!window.html2pdf) await new Promise((ok, erro) => { const sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js'; sc.onload = ok; sc.onerror = () => erro(new Error('não consegui carregar o gerador de PDF')); document.head.appendChild(sc); });
   const el = document.createElement('div'); el.style.cssText = 'position:fixed;left:-10000px;top:0;width:780px;padding:24px;background:#fff';
   el.innerHTML = `<style>${CSS_PEDIDO}</style>${pedidoHTML(v, its)}`; document.body.appendChild(el);
-  try { await html2pdf().set({ margin: 8, filename: `Pedido ${v.numero} - Restonic Rio Preto.pdf`, html2canvas: { scale: 2 }, jsPDF: { unit: 'mm', format: 'a4' } }).from(el).save(); }
+  try { const w = html2pdf().set({ margin: 8, filename: `Pedido ${v.numero} - Restonic Rio Preto.pdf`, html2canvas: { scale: 2 }, jsPDF: { unit: 'mm', format: 'a4' } }).from(el); if (blob) return await w.outputPdf('blob'); await w.save(); }
   finally { el.remove(); }
 }
 function pedidoHTML(v, its) {
@@ -648,7 +657,7 @@ function pedidoHTML(v, its) {
 }
 
 // ---------- pós-venda (aparece em Hoje) ----------
-const msgPos = (chave, v) => String(S.config[chave] || '').replaceAll('{nome}', (v.cliente_nome || '').split(' ')[0]).replaceAll('{numero}', v.numero)
+const msgPos = (chave, v) => String(S.config[chave] || '').replace(/^.*\{docs\}.*$/m, l => v._docs ? l : 'Segue em anexo uma cópia do seu Pedido de Compra nº {numero}.').replaceAll('{docs}', v._docs || '').replaceAll('{nome}', (v.cliente_nome || '').split(' ')[0]).replaceAll('{numero}', v.numero)
   .replaceAll('{atendente}', v.vendedor || S.perfil?.nome || '').replaceAll('{link}', S.config.link_avaliacao || '');
 async function posVendaHoje(corpo) {
   const { data, error } = await sb.from('vendas').select('*, venda_itens(*)').or('parabens_em.is.null,docs_em.is.null').order('numero');
@@ -662,7 +671,7 @@ async function posVendaHoje(corpo) {
   el.innerHTML = `<h2>🎁 Pós-venda <span class="muted small">(${par.length + docs.length})</span></h2>` +
     par.map(v => `<div class="tarefa"><span class="tg ${v.data < hoje ? 'atr' : 'hj'}">PARABÉNS</span>
       <div class="info"><b>${esc(v.cliente_nome)} · pedido ${v.numero}</b><small>${temColchao(v) ? 'Colchão' : 'Acessório'} · vendido em ${fmtData(v.data)}${v.vendedor ? ' por ' + esc(v.vendedor) : ''} · vai com o PDF do pedido</small></div>
-      <button class="btn wa peq" data-pvwa="${v.id}" data-m="msg_parabens" title="Baixa o PDF do pedido e abre o WhatsApp com o parabéns">🎁 Parabéns + pedido</button>
+      <button class="btn wa peq" data-pvwa="${v.id}" data-m="msg_parabens" title="Guarda o pedido no link do cliente e abre o WhatsApp com o parabéns">🎁 Parabéns + pedido</button>
       <button class="btn sec peq" data-pvok="${v.id}" data-c="parabens_em">✔ Feito</button><a class="btn lnk peq" href="#venda/${v.id}">Abrir</a></div>`).join('') +
     docs.map(({ v, prazo }) => { const col = temColchao(v), tg = `<span class="tg ${prazo < hoje ? 'atr' : 'hj'}">${prazo < hoje ? 'ATRASADO' : 'ATÉ ' + fmtDataCurta(prazo)}</span>`, quem = `${esc(v.cliente_nome)} · pedido ${v.numero}`;
       // depois da entrega: escolher nota fiscal ou só documento
@@ -676,7 +685,7 @@ async function posVendaHoje(corpo) {
   const venda = id => data.find(v => v.id === Number(id));
   $$('[data-pvwa]', el).forEach(b => b.onclick = async () => { const v = venda(b.dataset.pvwa);
     if (b.dataset.m === 'msg_parabens') { const its = (v.venda_itens || []).filter(i => !i.devolvido_em).sort((a, c) => a.ordem - c.ordem);
-      try { await pdfPedido(v, its); } catch (e) { toast('Não consegui gerar o PDF: ' + (e.message || e), true); } }
+      try { v._docs = await linkPedido(v, its); } catch (e) { toast('Não consegui gerar o PDF: ' + (e.message || e), true); } }
     abrirAba(linkWA(v.telefone, msgPos(b.dataset.m, v)), '💬 Abrir o WhatsApp do cliente');
     if (b.dataset.m === 'msg_parabens') setTimeout(async () => { if (!confirm('Enviou o parabéns com o PDF do pedido?\n\nOK marca como feito.')) return;
       const { error } = await sb.from('vendas').update({ parabens_em: hojeISO() }).eq('id', v.id); if (error) return falhou(error); toast('Parabéns feito ✔'); telaHoje(); }, 800); });
