@@ -48,9 +48,10 @@ const rodape = '<div class="ft">Restonic Rio Preto · Av. Bady Bassitt, 3726 · 
   let h = `<div class="hd"><div class="lg"><img src="/tv/logo-tv.png" alt="Restonic"><small>RIO PRETO</small></div>
     <h1>Olá, ${esc(d.nome)}!</h1><p>Documentos da sua compra · pedido ${d.numero} de ${dt(d.data)}</p></div>`;
   if (d.pedido) h += `<div class="bx"><h2>📄 Pedido de compra nº ${d.numero}</h2><div class="s">Cópia do seu pedido</div><button class="bt" data-i="0" data-q="pedido">Ver pedido (PDF)</button></div>`;
-  if (d.nota_modo !== 'sem' || d.nf) h += d.nf ? `<div class="bx"><h2>🧾 Nota fiscal nº ${esc(d.nf.numero)}</h2>${d.nf.emitida ? `<div class="s">Emitida em ${dt(d.nf.emitida)}</div>` : ''}
-      <button class="bt" data-nf="1">Ver nota fiscal (PDF)</button>
-      ${chave ? `<div class="ch"><b>Chave de acesso (para consultar no site da Sefaz)</b>${chave}</div>` : ''}</div>`
+  const nfs = (d.nfs && d.nfs.length) ? d.nfs : (d.nf ? [d.nf] : []), chv = n => (n.chave || '').replace(/\D/g, '').replace(/(\d{4})(?=\d)/g, '$1 ');
+  if (d.nota_modo !== 'sem' || nfs.length) h += nfs.length ? nfs.map((n, k) => `<div class="bx"><h2>🧾 Nota fiscal nº ${esc(n.numero)}</h2>${n.emitida ? `<div class="s">Emitida em ${dt(n.emitida)}</div>` : ''}
+      <button class="bt" data-nf="${k}">Ver nota fiscal (PDF)</button>
+      ${chv(n) ? `<div class="ch"><b>Chave de acesso (para consultar no site da Sefaz)</b>${chv(n)}</div>` : ''}</div>`).join('')
     : '<div class="bx"><h2>🧾 Nota fiscal</h2><div class="pend">A nota fiscal ainda está sendo emitida. Este mesmo link vai mostrar quando ficar pronta.</div></div>';
   col.forEach(i => {
     h += `<div class="bx"><h2>🛏️ ${esc(i.descricao)}${i.medida ? ' · ' + esc(i.medida) : ''}</h2>${i.serie ? `<div class="s">Nº de série ${esc(i.serie)}</div>` : ''}
@@ -68,7 +69,7 @@ const rodape = '<div class="ft">Restonic Rio Preto · Av. Bady Bassitt, 3726 · 
       if (w) w.location = bu; else { const a = document.createElement('a'); a.href = bu; a.download = nome; document.body.appendChild(a); a.click(); a.remove(); } }
     catch (e) { if (w) w.close(); alert('Não consegui abrir agora. Tente de novo ou fale com a gente.'); }
     b.textContent = txt; };
-  const nb = app.querySelector('[data-nf]'); if (nb) nb.onclick = () => abrirPdf(nb, async () => d.nf.pdf, `Nota fiscal ${d.nf.numero} - Restonic Rio Preto.pdf`);
+  app.querySelectorAll('[data-nf]').forEach(nb => { const n = nfs[Number(nb.dataset.nf)]; nb.onclick = () => abrirPdf(nb, async () => n.pdf, `Nota fiscal ${n.numero} - Restonic Rio Preto.pdf`); });
   const NOME = { pedido: `Pedido ${d.numero}`, termo: 'Termo de autenticidade', registro: 'Registro do colchão' };
   app.querySelectorAll('[data-q]').forEach(b => b.onclick = () => abrirPdf(b, async () => {
     const { data, error } = await sb.functions.invoke('docs', { body: { t, item: Number(b.dataset.i), qual: b.dataset.q } });
