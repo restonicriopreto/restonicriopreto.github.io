@@ -15,7 +15,7 @@ async function telaEstoque() {
   $('#eNotas').onclick = () => listaNotas(); $('#eCont').onclick = () => location.hash = '#contagem';
   const [rs, rc, ru, rv] = await Promise.all([
     sb.from('estoque_saldo').select('*'),
-    sb.from('compra_itens').select('id, produto_id, descricao, medida, tecido, qtd, venda_item_id, compra_id, compras(ref_loja, numero_pedido, fornecedor, previsao_chegada), venda_itens(venda_id, triangulada, vendas(numero, cliente_id, cliente_nome))').is('chegou_em', null).limit(2000),
+    sb.from('compra_itens').select('id, produto_id, descricao, medida, tecido, qtd, venda_item_id, compra_id, compras(ref_loja, numero_pedido, fornecedor, previsao_chegada), venda_itens(venda_id, triangulada, vendas(numero, cliente_id, cliente_nome))').is('chegou_em', null).is('cancelado_em', null).limit(2000),
     sb.from('unidades').select('id, produto_id, medida, tecido, serie, foto_url, local, chegou_loja, oferta_em, abrir_ate, liberado_em').is('venda_item_id', null).limit(5000),
     sb.from('venda_itens').select('id, produto_id, medida, tecido, qtd, serie, venda_id, vendas(numero, cliente_id, cliente_nome)').not('chegou_em', 'is', null).is('entregue_em', null).is('devolvido_em', null).not('produto_id', 'is', null).limit(2000)]);
   if (rs.error) return falhou(rs.error); if (rc.error) return falhou(rc.error); if (ru.error) return falhou(ru.error);
