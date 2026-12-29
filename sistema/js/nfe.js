@@ -27,7 +27,7 @@ function montarNFe(v, its, o) {
     return { indicador_pagamento: p.f === 'a_prazo' ? 1 : 0, forma_pagamento: t, valor_pagamento: Math.round(p.val * 100) / 100, ...(t === '03' || t === '04' ? { tipo_integracao: 2 } : {}) }; });
   const doc = String(v.cpf || '').replace(/\D/g, '');
   return { natureza_operacao: 'VENDA USUARIO FINAL', data_emissao: new Date().toISOString(), tipo_documento: 1, finalidade_emissao: 1, consumidor_final: 1, presenca_comprador: 1, local_destino: fora ? 2 : 1,
-    cnpj_emitente: '47190232000113', ...(doc.length === 14 ? { cnpj_destinatario: doc } : { cpf_destinatario: doc }), nome_destinatario: (v.cliente_nome || '').toUpperCase().slice(0, 60),
+    cnpj_emitente: '47190232000113', telefone_emitente: '1732227270', ...(doc.length === 14 ? { cnpj_destinatario: doc } : { cpf_destinatario: doc }), nome_destinatario: (v.cliente_nome || '').toUpperCase().slice(0, 60),
     logradouro_destinatario: v.endereco || '', numero_destinatario: v.numero_end || 'S/N', ...(v.complemento ? { complemento_destinatario: v.complemento } : {}), bairro_destinatario: v.bairro || '',
     municipio_destinatario: v.cidade || '', uf_destinatario: (v.uf || 'SP').toUpperCase(), cep_destinatario: String(v.cep || '').replace(/\D/g, ''), pais_destinatario: 'Brasil',
     ...(v.telefone ? { telefone_destinatario: String(v.telefone).replace(/\D/g, '') } : {}), ...(v.email ? { email_destinatario: v.email } : {}),
@@ -178,7 +178,7 @@ const ORBHES = { cnpj_destinatario: '05937946000100', nome_destinatario: 'ORBHES
 function montarRemessa(r) {
   const val = Math.round(Number(r.valor || 0) * 100) / 100;
   return { natureza_operacao: 'REMESSA PARA CONSERTO', data_emissao: new Date().toISOString(), tipo_documento: 1, finalidade_emissao: 1, consumidor_final: 0, presenca_comprador: 9, local_destino: 2,
-    cnpj_emitente: '47190232000113', ...ORBHES, modalidade_frete: 9, volumes: [{ quantidade: 1 }], valor_produtos: val, valor_total: val,
+    cnpj_emitente: '47190232000113', telefone_emitente: '1732227270', ...ORBHES, modalidade_frete: 9, volumes: [{ quantidade: 1 }], valor_produtos: val, valor_total: val,
     items: [{ numero_item: 1, codigo_produto: String(r.codigo || '1'), descricao: String(r.descricao || '').toUpperCase().slice(0, 120), cfop: '6915', unidade_comercial: 'UN', quantidade_comercial: 1,
       valor_unitario_comercial: val, valor_bruto: val, unidade_tributavel: 'UN', quantidade_tributavel: 1, valor_unitario_tributavel: val, codigo_ncm: String(r.ncm || '').replace(/\D/g, ''),
       icms_origem: Number(r.origem ?? 5), icms_situacao_tributaria: '102', ipi_situacao_tributaria: '99', ipi_codigo_enquadramento_legal: '999', ipi_base_calculo: 0, ipi_aliquota: 0, ipi_valor: 0,
