@@ -93,7 +93,14 @@ async function abrirNotaFiscal(vendaId) {
         await sb.from('nfe_saida').update({ status: 'cancelado', cancelada_em: new Date().toISOString(), justificativa: j }).eq('id', n.id); await sb.from('vendas').update({ nf_numero: null }).eq('id', v.id); toast('Nota cancelada ✔'); }
       catch (e) { return falhou(e); } m.remove(); abrirNotaFiscal(v.id); };
     const cce = $('#nfCce', m); if (cce) cce.onclick = () => cartaCorrecao(n, () => { m.remove(); abrirNotaFiscal(v.id); });
-    const wa = $('#nfWa', m); if (wa) wa.onclick = () => window.open(linkWA(v.telefone, `Olá ${(v.cliente_nome || '').split(' ')[0]}! Segue a nota fiscal da sua compra na Restonic Rio Preto (pedido ${v.numero}): ${n.danfe_url}`), '_blank');
+    const wa = $('#nfWa', m); if (wa) wa.onclick = () => { // link com o nome da loja: nota + termo e registro do colchão (página /docs)
+      const nome = (v.cliente_nome || '').trim().split(' ')[0], nm = nome ? nome[0].toUpperCase() + nome.slice(1).toLowerCase() : '';
+      const col = its.filter(i => i.tipo === 'colchao'), falta = col.some(i => !i.termo_url || !i.registro_url);
+      const url = v.docs_token ? `https://restonicriopreto.com.br/docs/?t=${v.docs_token}` : n.danfe_url;
+      const txt = `Olá${nm ? ' ' + nm : ''}! 😊 Aqui é da Restonic Rio Preto.\n\nA nota fiscal da sua compra (pedido ${v.numero}) já está pronta.` +
+        (col.length && v.docs_token ? ` Neste link ficam a nota, o termo de garantia e o registro do seu colchão:\n${url}` + (falta ? `\n\nO termo e o registro saem pela fábrica e aparecem nesse mesmo link assim que ficarem prontos.` : '') : `\n\nÉ só abrir o link para ver e baixar:\n${url}`) +
+        `\n\nQualquer dúvida, é só chamar aqui. Obrigado pela preferência!`;
+      window.open(linkWA(v.telefone, txt), '_blank'); };
     $('#nfInu', m).onclick = e => { e.preventDefault(); inutilizarNumero(o.amb); };
   };
   desenhar(atual || (notas || [])[0]);
