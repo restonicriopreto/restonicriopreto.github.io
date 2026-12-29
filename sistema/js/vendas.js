@@ -325,7 +325,11 @@ async function fecharVenda(o) {
     if (!sel.length) return toast('Marque pelo menos um item', true);
     const falta = (V.nota_modo === 'sem' ? [['cliente_nome', 'nome'], ['telefone', 'telefone']] : [['cliente_nome', 'nome completo'], ['cpf', 'CPF'], ['telefone', 'telefone'], ['endereco', 'endereço'], ['numero_end', 'nº'], ['bairro', 'bairro'], ['cidade', 'cidade'], ['cep', 'CEP']])
       .filter(([k]) => !String(V[k] || '').trim() || (k === 'cpf' && !docValido(V.cpf)) || (k === 'cep' && soDigitos(V.cep).length !== 8));
-    if (falta.length) { $$('[data-v]', m).forEach(i => i.style.borderColor = falta.some(([k]) => k === i.dataset.v) ? '#c0392b' : ''); return toast('Complete os dados do cliente: ' + falta.map(x => x[1] + (x[0] === 'cpf' && String(V.cpf || '').trim() ? ' (inválido)' : '')).join(', '), true); }
+    // só nome e telefone travam a venda; o resto (CPF, endereço) pode vir depois: a nota é que só sai com tudo completo
+    if (falta.length) { $$('[data-v]', m).forEach(i => i.style.borderColor = falta.some(([k]) => k === i.dataset.v) ? '#c0392b' : '');
+      const txt = falta.map(x => x[1] + (x[0] === 'cpf' && String(V.cpf || '').trim() ? ' (inválido)' : '')).join(', ');
+      if (falta.some(([k]) => k === 'cliente_nome' || k === 'telefone')) return toast('Para registrar a venda, preencha pelo menos nome e telefone', true);
+      if (!confirm(`Ainda falta: ${txt}.\n\nA venda é registrada assim mesmo. A nota fiscal só sai depois que completar esses dados na venda.\n\nConfirmar a venda?`)) return; }
     if (V.comissao && !V.arquiteto_id) return toast('Escolha o arquiteto da comissão', true);
     // outra pessoa no lugar do cliente do orçamento: não sobrescreve o cadastro dele
     if (V.cliente_id && V._cliNome && primeiroNome(V.cliente_nome) !== primeiroNome(V._cliNome)) {
