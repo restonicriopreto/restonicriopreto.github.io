@@ -66,7 +66,7 @@ async function fecharVenda(o) {
   const its = itensDoOrcamento(o);
   const pids = [...new Set(its.map(x => x.produto_id).filter(Boolean))];
   const [saldos, rcam, rcred, rsr] = await Promise.all([saldosEstoque(pids),
-    pids.length ? sb.from('compra_itens').select('id, produto_id, medida, tecido, qtd, compras(ref_loja, numero_pedido, fornecedor, data, previsao_chegada)').is('chegou_em', null).is('venda_item_id', null).in('produto_id', pids) : Promise.resolve({ data: [] }),
+    pids.length ? sb.from('compra_itens').select('id, produto_id, medida, tecido, qtd, compras(ref_loja, numero_pedido, fornecedor, data, previsao_chegada)').is('chegou_em', null).is('cancelado_em', null).is('venda_item_id', null).in('produto_id', pids) : Promise.resolve({ data: [] }),
     o.cliente_id ? sb.from('creditos').select('*').eq('cliente_id', o.cliente_id).is('usado_venda_id', null) : Promise.resolve({ data: [] }),
     pids.length ? sb.from('unidades').select('id, produto_id, medida, chegou_loja').eq('local', 'showroom').is('venda_item_id', null).in('produto_id', pids).order('chegou_loja') : Promise.resolve({ data: [] })]);
   // peças do showroom (expostas) que podem ser vendidas: a mais antiga primeiro
