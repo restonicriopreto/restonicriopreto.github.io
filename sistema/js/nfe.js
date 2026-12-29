@@ -45,8 +45,10 @@ async function abrirNotaFiscal(vendaId) {
       if (Object.keys(up).length) await sb.from('vendas').update(up).eq('id', v.id); } }
   const its = (v.venda_itens || []).filter(i => !i.devolvido_em).sort((a, b) => a.ordem - b.ordem);
   const atual = (notas || []).find(n => ['autorizado', 'processando_autorizacao'].includes(n.status));
+  const ext = (notas || []).filter(n => n.status === 'externa'); // notas emitidas fora do sistema (PDF anexado)
   const m = document.createElement('div'); m.className = 'modal'; document.body.appendChild(m); m.__fechar = () => m.remove();
   const o = { fabrica: (v.venda_itens || []).some(i => i.triangulada && !i.devolvido_em), amb: atual?.ambiente || nfeAmb(), obs: `PEDIDO DE COMPRA NR. ${v.numero} - PAGTO ${textoPagamento(v).toUpperCase()}` };
+  o.fora = !atual && !!(v.nf_numero || ext.length); // já tem nota emitida fora do sistema: não oferece emitir de novo
   if (o.fabrica) o.obs += ' | Mercadoria sera entregue por Orbhes Espumas e Colchoes Ltda, CNPJ: 05.937.946/0001-00, IE: 254.656.420';
   const desenhar = n => {
     const d = montarNFe(v, its, o), faltam = [];
@@ -61,7 +63,11 @@ async function abrirNotaFiscal(vendaId) {
           ${n.status === 'autorizado' ? `<button class="btn sec peq" id="nfCce">✏️ Carta de correção (${(n.cces || []).length}/20)</button><button class="btn sec peq" id="nfCan" style="color:#c0392b">❌ Cancelar ${horas < 24 ? `(faltam ${Math.max(0, Math.floor(24 - horas))}h)` : '(prazo de 24h passou)'}</button>` : ''}
           ${n.status === 'processando_autorizacao' ? '<button class="btn sec peq" id="nfAtu">🔄 Atualizar</button>' : ''}</div>
         ${(n.cces || []).length ? `<p class="small muted" style="margin-top:6px">Cartas: ${n.cces.map(c => `<a href="${esc(c.url || '#')}" target="_blank" rel="noopener">${esc(c.data || '')}</a>`).join(' · ')}</p>` : ''}</div>` : ''}
-     ${!n || n.status === 'cancelado' ? `<div class="card"><h3>Conferir antes de emitir</h3>
+     ${!n && o.fora ? `<div class="card"><h3>✅ Nota emitida fora do sistema${v.nf_numero ? ': NF ' + esc(v.nf_numero) : ''}</h3>
+        <div class="row" style="gap:8px;flex-wrap:wrap">${ext.map(e => `<a class="btn sec peq" href="${esc(e.danfe_url)}" target="_blank" rel="noopener">📄 NF ${esc(e.numero || '')} (PDF)</a>`).join('')}</div>
+        <p class="small muted" style="margin-top:6px">${ext.length ? 'O PDF anexado aparece no link de documentos do cliente.' : 'Anexe o PDF da nota para ela aparecer no link de documentos do cliente.'}</p>
+        <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px;align-items:center"><label class="btn sec peq" style="cursor:pointer">📎 Anexar PDF da nota<input type="file" accept="application/pdf" hidden id="nfExtPdf"></label><span class="sp"></span><a href="#" id="nfForcar" class="small">Emitir uma nota nova pelo sistema</a></div></div>` : ''}
+     ${(!n || n.status === 'cancelado') && !o.fora ? `<div class="card"><h3>Conferir antes de emitir</h3>
         <p class="small">${esc(d.nome_destinatario)} · ${esc(d.cpf_destinatario || d.cnpj_destinatario || 'sem CPF')}<br>${esc(d.logradouro_destinatario)}, ${esc(d.numero_destinatario)} · ${esc(d.bairro_destinatario)} · ${esc(d.municipio_destinatario)}/${esc(d.uf_destinatario)} · CEP ${esc(d.cep_destinatario)}</p>
         <table class="t compacto" style="box-shadow:none"><tr><th>Item</th><th style="text-align:right">Qtd</th><th style="text-align:right">Valor</th></tr>
         ${d.items.map(x => `<tr><td class="small">${esc(x.descricao)}</td><td style="text-align:right">${x.quantidade_comercial}</td><td style="text-align:right">${brl2(x.valor_bruto)}</td></tr>`).join('')}
@@ -73,9 +79,24 @@ async function abrirNotaFiscal(vendaId) {
         <div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap"><select class="in" id="nfAmb" style="width:auto"><option value="homologacao" ${o.amb === 'homologacao' ? 'selected' : ''}>Teste (homologação)</option><option value="producao" ${o.amb === 'producao' ? 'selected' : ''}>Produção (vale de verdade)</option></select>
           <span class="sp"></span><button class="btn sec" id="nfEsp">📄 Espelho</button><button class="btn" id="nfEmi" ${faltam.length ? 'disabled' : ''}>✅ Emitir</button></div>
         <p class="small muted" style="margin-top:6px">O espelho é um PDF sem valor fiscal, para conferir (e mandar ao Valdinei) antes de enviar à Sefaz.</p></div>` : ''}
-     <p class="small muted"><a href="#" id="nfInu">Inutilizar um número pulado…</a></p></div>`;
+     <p class="small muted"><a href="#" id="nfInu">Inutilizar um número pulado…</a>${!n && !o.fora ? ' · <a href="#" id="nfJa">Já emiti esta nota fora do sistema</a>' : ''}</p></div>`;
     $('[data-x]', m).onclick = m.__fechar;
     const obs = $('#nfObs', m); if (obs) obs.oninput = () => o.obs = obs.value;
+    const fz = $('#nfForcar', m); if (fz) fz.onclick = e => { e.preventDefault(); o.fora = false; desenhar(null); };
+    const ja = $('#nfJa', m); if (ja) ja.onclick = async e => { e.preventDefault();
+      const num = (prompt('Número da nota emitida fora do sistema (se forem duas, separe por vírgula):', v.nf_numero || '') || '').trim(); if (!num) return;
+      const { error } = await sb.from('vendas').update({ nf_numero: num }).eq('id', v.id); if (error) return falhou(error);
+      v.nf_numero = num; o.fora = true; toast('Nota registrada ✔ · anexe o PDF para ir no link do cliente'); desenhar(null); };
+    const xp = $('#nfExtPdf', m); if (xp) xp.onchange = async () => { const f = xp.files[0]; if (!f) return;
+      const sug = String(v.nf_numero || '').split(',').map(x => x.trim()).find(x => x && !ext.some(e => e.numero === x)) || '';
+      const num = (prompt('Número desta nota:', sug) || '').trim(); if (!num) return;
+      const path = `nfe/externas/venda-${v.id}-${num.replace(/\D/g, '')}-${Date.now()}.pdf`;
+      const up = await sb.storage.from('fotos').upload(path, f, { contentType: 'application/pdf', upsert: true }); if (up.error) return falhou(up.error);
+      const url = sb.storage.from('fotos').getPublicUrl(path).data.publicUrl;
+      const { data: row, error } = await sb.from('nfe_saida').insert({ venda_id: v.id, ref: `ext-${v.id}-${Date.now()}`, ambiente: 'producao', status: 'externa', numero: num, tipo: 'venda', danfe_url: url, mensagem: 'Emitida fora do sistema', criado_por: S.perfil?.nome || '' }).select('*').single();
+      if (error) return falhou(error);
+      ext.push(row); if (!v.nf_numero) { await sb.from('vendas').update({ nf_numero: num }).eq('id', v.id); v.nf_numero = num; }
+      toast('PDF da nota guardado ✔'); desenhar(null); };
     const fab = $('#nfFab', m); if (fab) fab.onchange = () => { o.fabrica = fab.checked; if (o.fabrica && !/ORBHES/.test(o.obs)) o.obs += ' | Mercadoria sera entregue por Orbhes Espumas e Colchoes Ltda, CNPJ: 05.937.946/0001-00, IE: 254.656.420'; desenhar(n); };
     const amb = $('#nfAmb', m); if (amb) amb.onchange = () => { if (amb.value === 'producao' && !confirm('Produção emite nota de VERDADE na Sefaz. Continuar?')) { amb.value = 'homologacao'; return; } o.amb = amb.value; desenhar(n); };
     const esp = $('#nfEsp', m); if (esp) esp.onclick = async () => { esp.disabled = true; esp.textContent = 'Gerando…';
@@ -107,7 +128,7 @@ async function abrirNotaFiscal(vendaId) {
       window.open(linkWA(v.telefone, txt), '_blank'); };
     $('#nfInu', m).onclick = e => { e.preventDefault(); inutilizarNumero(o.amb); };
   };
-  desenhar(atual || (notas || [])[0]);
+  desenhar(o.fora ? null : (atual || (notas || []).find(x => x.status !== 'externa')));
 }
 // grava o retorno da Focus e guarda o PDF e o XML no nosso armazenamento
 async function salvarRetorno(reg, r, v) {
