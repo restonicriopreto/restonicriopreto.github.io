@@ -564,7 +564,7 @@ function desfazerVenda(v, its) {
 function textoPagamento(v) {
   if (v.forma === 'varios') return (v.pagamentos || []).map(txtPag).join(' + ');
   const restoV = Number(v.valor_total) - Number(v.entrada || 0);
-  return (Number(v.entrada) ? `Entrada ${brl(v.entrada)} (${v.entrada_forma === 'dinheiro' ? 'dinheiro' : 'PIX'}) + restante ${brl(restoV)} ` : '') + { pix: 'no PIX', dinheiro: 'em dinheiro', cartao: /débito/.test(v.bandeira || '') ? 'no cartão de débito' : v.parcelas > 1 ? `no cartão em ${v.parcelas}x de ${brl(Math.floor(restoV / v.parcelas))}` : 'no cartão à vista', a_prazo: `a prazo em ${v.parcelas}x` }[v.forma];
+  return (Number(v.entrada) ? `Entrada ${brl(v.entrada)} (${v.entrada_forma === 'dinheiro' ? 'dinheiro' : 'PIX'}) + restante ${brl(restoV)} ` : '') + { pix: 'no PIX', dinheiro: 'em dinheiro', cartao: /débito/.test(v.bandeira || '') ? 'no cartão de débito' : v.parcelas > 1 ? `no cartão em ${v.parcelas}x de ${Number.isInteger(restoV / v.parcelas) ? brl(restoV / v.parcelas) : 'R$ ' + (Math.round(restoV / v.parcelas * 100) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : 'no cartão à vista', a_prazo: `a prazo em ${v.parcelas}x` }[v.forma];
 }
 const CSS_PEDIDO = `.pdoc{font-family:Montserrat,Arial,sans-serif;font-size:12px;color:#2E3236;background:#fff;position:relative}
     .pdoc .hd{display:flex;align-items:stretch;gap:14px}
