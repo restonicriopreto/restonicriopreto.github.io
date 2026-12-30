@@ -24,6 +24,15 @@ a{color:inherit}
 .hero{position:relative;min-height:620px;display:flex;align-items:center;color:#fff;overflow:hidden}
 .hero img.bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 35%}
 @media (min-width:761px){.hero{background:#0f1d40}.hero img.bg{left:auto;right:0;width:60%;-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 22%);mask-image:linear-gradient(90deg,transparent 0,#000 22%)}.hero:after{background:linear-gradient(90deg,#0f1d40 0%,#0f1d40f2 34%,#16295a66 52%,#0000 68%)}}
+/* cama elétrica */
+.ce{background:#0f1d40;color:#fff;padding:0;overflow:hidden}
+.ce .wrap{display:grid;grid-template-columns:1fr 1.1fr;gap:48px;align-items:center;padding:0 22px}
+.ce img{width:100%;height:520px;object-fit:cover;object-position:50% 60%;display:block}
+.ce h2{color:#fff}.ce p{color:#dfe6f3;line-height:1.6;margin:0 0 22px}.ce .k{color:#c9d6ee}
+.ce .acts{display:flex;gap:12px;flex-wrap:wrap}
+@media (max-width:760px){.ce .wrap{grid-template-columns:1fr;gap:24px;padding:0 0 50px}.ce img{height:380px}.ce .wrap>div{padding:0 22px}}
+/* fachada */
+.fach{width:100%;height:340px;object-fit:cover;object-position:50% 55%;border-radius:18px;display:block;margin-bottom:22px}
 /* 60 dias */
 .t60{background:var(--navy);color:#fff;padding:70px 0}
 .t60 .wrap{display:flex;align-items:center;gap:44px}
@@ -100,7 +109,7 @@ footer .wrap{display:flex;justify-content:space-between;align-items:center;gap:2
 <body>
 <header class="top"><div class="wrap">
   <img src="/tv/logo-tv.png" alt="Restonic"><span class="cid">RIO PRETO</span>
-  <nav><a href="#linhas">Linhas</a><a href="#restonic">Por que Restonic</a><a href="#avaliacoes">Avaliações</a><a href="#loja">A loja</a></nav>
+  <nav><a href="#linhas">Linhas</a><a href="/cama-eletrica/">Cama elétrica</a><a href="#restonic">Por que Restonic</a><a href="#avaliacoes">Avaliações</a><a href="#loja">A loja</a></nav>
   <a class="btn bw" href="https://wa.me/551732227270">WhatsApp</a>
 </div></header>
 
@@ -127,11 +136,18 @@ footer .wrap{display:flex;justify-content:space-between;align-items:center;gap:2
       <span class="tag">Linha</span><h3 class="f-restonic">RESTONIC</h3>
       <p>Molas ensacadas, látex e tecnologias de temperatura. Do conforto firme ao macio, nas medidas que você precisa.</p>
       <a href="/restonic/">Conheça a Restonic →</a></div></div>
-    <div class="lin"><img src="https://mveavzfakdloidewlxox.supabase.co/storage/v1/object/public/fotos/produtos/1796691923052-5hb1t.jpg" alt="Linha Stallion"><div>
+    <div class="lin"><img src="https://mveavzfakdloidewlxox.supabase.co/storage/v1/object/public/fotos/site/loja/stallion-parede.jpg" alt="Linha Stallion" style="object-position:50% 30%"><div>
       <span class="tag">Linha</span><h3 class="f-stallion">STALLION</h3>
       <p>A linha mais exclusiva da casa, com materiais nobres e acabamento artesanal.</p>
       <a href="/stallion/">Conheça a Stallion →</a></div></div>
   </div>
+</div></section>
+
+<section class="ce"><div class="wrap">
+  <img src="https://mveavzfakdloidewlxox.supabase.co/storage/v1/object/public/fotos/site/loja/cama-eletrica.jpg" alt="Cama elétrica no showroom" loading="lazy">
+  <div><span class="k">Sistema de Descanso · só aqui em Rio Preto</span><h2>Cama elétrica com posição Zero Gravidade.</h2>
+  <p>A cama ajustável da Restonic muda de posição pelo controle remoto: eleva a cabeceira para ler ou ver TV, levanta os pés e tem a posição Zero Gravidade, que distribui o peso do corpo e alivia a pressão na coluna. Venha experimentar no showroom.</p>
+  <div class="acts"><a class="btn bl" href="/cama-eletrica/">Conheça o Sistema de Descanso →</a><a class="btn bw" href="https://wa.me/551732227270?text=Ol%C3%A1%21%20Quero%20conhecer%20a%20cama%20el%C3%A9trica.">💬 Quero testar</a></div></div>
 </div></section>
 
 <section id="restonic" class="bgc"><div class="wrap">
@@ -172,6 +188,7 @@ footer .wrap{display:flex;justify-content:space-between;align-items:center;gap:2
 
 <section id="loja"><div class="wrap loja">
   <div>
+    <img class="fach" src="https://mveavzfakdloidewlxox.supabase.co/storage/v1/object/public/fotos/site/loja/fachada.jpg" alt="Fachada da Restonic Rio Preto" loading="lazy">
     <span class="k">A loja</span>
     <h2>Venha deitar e escolher com calma.</h2>
     <ul>
