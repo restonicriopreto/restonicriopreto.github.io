@@ -15,6 +15,8 @@
 body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#f6f7fa;color:#1c2333;font-size:15px}
 .wrap{max-width:560px;margin:0 auto;padding-bottom:30px}
 .hd{background:#16295a;color:#fff;padding:20px 18px}
+.hd{position:relative}
+.vt{position:absolute;top:22px;right:16px;color:#fff;text-decoration:none;font-size:12.5px;font-weight:600;border:1px solid #ffffff66;border-radius:20px;padding:6px 12px}
 .lg{font-weight:800;letter-spacing:.6px;font-size:16px}
 .lg small{font-weight:500;opacity:.7;font-size:11px;letter-spacing:1.5px;margin-left:5px}
 .lg img{height:36px;vertical-align:middle}
@@ -157,7 +159,7 @@ body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;back
 
   const zap = foneWA(o.whatsapp_loja || '');
   app.innerHTML = `
-    <div class="hd"><div class="lg"><img src="/tv/logo-tv.png" alt="Restonic"><small>RIO PRETO</small></div>
+    <div class="hd"><a class="vt" href="/">‹ Site da loja</a><div class="lg"><img src="/tv/logo-tv.png" alt="Restonic"><small>RIO PRETO</small></div>
       <h1>Olá, ${esc(o.cliente)}!</h1>
       <p>Orçamento nº ${o.numero}${o.atendente ? ' · atendido por ' + esc(o.atendente) : ''}${nOp > 1 ? `<br>${nOp} produtos neste orçamento` : ''}</p></div>
     <div class="items">${o.opcoes.map(cartao).join('')}</div>
