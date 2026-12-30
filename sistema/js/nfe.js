@@ -104,6 +104,7 @@ async function abrirNotaFiscal(vendaId) {
       catch (e) { falhou(e); } esp.disabled = false; esp.textContent = '📄 Espelho'; };
     const emi = $('#nfEmi', m); if (emi) emi.onclick = async () => {
       if (!confirm(o.amb === 'producao' ? 'Emitir a NOTA DE VERDADE agora? Depois só cancela (24h) ou com carta de correção.' : 'Emitir em TESTE (homologação)?')) return;
+      if (!(await pinOk('emitir a nota'))) return;
       emi.disabled = true; emi.textContent = 'Enviando à Sefaz…';
       const dados = montarNFe(v, its, o), ref = `v${v.id}-${Date.now()}`;
       const { data: reg, error: e1 } = await sb.from('nfe_saida').insert({ venda_id: v.id, ref, ambiente: o.amb, status: 'enviando', dados, criado_por: S.perfil?.nome || '' }).select('*').single();
@@ -113,7 +114,7 @@ async function abrirNotaFiscal(vendaId) {
     const atu = $('#nfAtu', m); if (atu) atu.onclick = async () => { try { const r = await focus({ acao: 'consultar', amb: n.ambiente, ref: n.ref }); await salvarRetorno(n, r, v); } catch (e) { return falhou(e); } m.remove(); abrirNotaFiscal(v.id); };
     const can = $('#nfCan', m); if (can) can.onclick = async () => {
       if (horas >= 24 && !confirm('Já passou o prazo de 24h. Em SP ainda dá para pedir até 480h, mas pode haver multa. Tentar mesmo assim? (O normal agora é nota de devolução ou carta de correção.)')) return;
-      const j = (prompt('Motivo do cancelamento (mínimo 15 letras):') || '').trim(); if (j.length < 15) return toast('O motivo precisa ter pelo menos 15 caracteres', true);
+      if (!(await pinOk('cancelar a nota'))) return; const j = (prompt('Motivo do cancelamento (mínimo 15 letras):') || '').trim(); if (j.length < 15) return toast('O motivo precisa ter pelo menos 15 caracteres', true);
       try { const r = await focus({ acao: 'cancelar', amb: n.ambiente, ref: n.ref, justificativa: j }); if (r.dados?.status !== 'cancelado') throw new Error(erroFocus(r));
         await sb.from('nfe_saida').update({ status: 'cancelado', cancelada_em: new Date().toISOString(), justificativa: j }).eq('id', n.id); await sb.from('vendas').update({ nf_numero: null }).eq('id', v.id); toast('Nota cancelada ✔'); }
       catch (e) { return falhou(e); } m.remove(); abrirNotaFiscal(v.id); };
@@ -256,6 +257,7 @@ async function abrirRemessaConserto(pre = {}) {
       catch (e) { falhou(e); } esp.disabled = false; esp.textContent = '📄 Espelho'; };
     const emi = $('#rcEmi', m); if (emi) emi.onclick = async () => { if (!confere()) return;
       if (!confirm(r.amb === 'producao' ? 'Emitir a NOTA DE VERDADE de remessa para conserto?' : 'Emitir em TESTE (homologação)?')) return;
+      if (!(await pinOk('emitir a nota de remessa'))) return;
       emi.disabled = true; emi.textContent = 'Enviando à Sefaz…';
       const dados = montarRemessa(r), ref = `rc${i ? i.id : 'x'}-${Date.now()}`;
       const { data: reg, error: e1 } = await sb.from('nfe_saida').insert({ tipo: 'remessa_conserto', venda_id: v?.id || null, venda_item_id: i?.id || null, ref, ambiente: r.amb, status: 'enviando', dados, criado_por: S.perfil?.nome || '' }).select('*').single();
@@ -265,7 +267,7 @@ async function abrirRemessaConserto(pre = {}) {
       const q = await sb.from('nfe_saida').select('*').eq('id', reg.id).single(); fim = q.data || fim; desenhar(fim); };
     const recarregar = async n2 => { const q = await sb.from('nfe_saida').select('*').eq('id', n2.id).single(); desenhar(q.data); };
     const atu = $('#rcAtu', m); if (atu) atu.onclick = async () => { try { const x = await focus({ acao: 'consultar', amb: n.ambiente, ref: n.ref }); await salvarRetorno(n, x, { id: null }); } catch (e) { return falhou(e); } recarregar(n); };
-    const can = $('#rcCan', m); if (can) can.onclick = async () => { const j = (prompt('Motivo do cancelamento (mínimo 15 letras):') || '').trim(); if (j.length < 15) return toast('O motivo precisa ter pelo menos 15 caracteres', true);
+    const can = $('#rcCan', m); if (can) can.onclick = async () => { if (!(await pinOk('cancelar a nota'))) return; const j = (prompt('Motivo do cancelamento (mínimo 15 letras):') || '').trim(); if (j.length < 15) return toast('O motivo precisa ter pelo menos 15 caracteres', true);
       try { const x = await focus({ acao: 'cancelar', amb: n.ambiente, ref: n.ref, justificativa: j }); if (x.dados?.status !== 'cancelado') throw new Error(erroFocus(x));
         await sb.from('nfe_saida').update({ status: 'cancelado', cancelada_em: new Date().toISOString(), justificativa: j }).eq('id', n.id); toast('Nota cancelada ✔'); } catch (e) { return falhou(e); } recarregar(n); };
     const cce = $('#rcCce', m); if (cce) cce.onclick = () => cartaCorrecao(n, () => recarregar(n));
