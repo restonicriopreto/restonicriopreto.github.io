@@ -34,7 +34,7 @@ async function telaHoje() {
   const pgHoje = pg.filter(p => p.vencimento <= hoje), pgProx = pg.filter(p => p.vencimento > hoje);
   const rcHoje = rc.filter(r => r.vencimento <= hoje), rcProx = rc.filter(r => r.vencimento > hoje);
   const cPg = p => linhaT(p.vencimento < hoje ? 'ATRASADA' : p.vencimento === hoje ? 'HOJE' : fmtDataCurta(p.vencimento), p.vencimento < hoje ? 'atr' : p.vencimento === hoje ? 'hj' : 'pr',
-    `${esc(p.fornecedor)} · ${brl2(p.valor)}`, `${esc(p.descricao || p.categoria || '')} · vence ${fmtData(p.vencimento)}`, `<button class="btn sec peq" data-pg="${p.id}">✔ Paguei</button>`);
+    `${esc(p.fornecedor)} · ${brl2(p.valor)}`, `${esc(p.descricao || p.categoria || '')} · vence ${fmtData(p.vencimento)}`, `${p.linha_digitavel ? `<button class="btn sec peq" data-cplin="${esc(p.linha_digitavel)}">📋 Copiar linha</button> ` : ''}${p.boleto_url ? `<button class="btn lnk peq" data-bolver="${esc(p.boleto_url)}">📄 Boleto</button> ` : ''}<button class="btn sec peq" data-pg="${p.id}">✔ Paguei</button>`);
   const cRc = r => linhaT(r.vencimento < hoje ? 'ATRASADA' : r.vencimento === hoje ? 'HOJE' : fmtDataCurta(r.vencimento), r.vencimento < hoje ? 'atr' : r.vencimento === hoje ? 'hj' : 'pr',
     `${esc(r.vendas?.cliente_nome || '')} · ${brl2(r.valor)}`, `pedido ${r.vendas?.numero || ''} · parcela ${r.parcela} · vence ${fmtData(r.vencimento)}`,
     `${r.vendas?.telefone ? `<button class="btn wa peq" data-cob="${r.id}">💬 Cobrar</button>` : ''}<button class="btn sec peq" data-rec="${r.id}">✔ Recebi</button><a class="btn lnk peq" href="#venda/${r.venda_id}">Abrir</a>`);
@@ -164,6 +164,8 @@ async function telaHoje() {
     w.querySelectorAll('[data-mot]').forEach(m => m.onclick = async () => { const { error } = await sb.from('orcamentos').update({ status: m.dataset.mot }).eq('id', b.dataset.encerrar); if (error) return falhou(error); toast('Encerrado: ' + m.dataset.mot + ' ✔'); telaHoje(); });
     w.querySelector('[data-motx]').onclick = () => telaHoje(); });
   $$('[data-pg]', corpo).forEach(b => b.onclick = async () => { const dia = await confirmarData('Conta paga'); if (!dia) return; const { error } = await sb.from('pagar').update({ pago_em: dia, pago_por: S.perfil?.nome || null }).eq('id', b.dataset.pg); if (error) return falhou(error); toast('Paga ✔'); telaHoje(); });
+  $$('[data-cplin]', corpo).forEach(b => b.onclick = () => copiarLinha(b.dataset.cplin));
+  $$('[data-bolver]', corpo).forEach(b => b.onclick = () => abrirDoc(b.dataset.bolver));
   ligarReceber(corpo, rc, telaHoje);
   $$('[data-lib]', corpo).forEach(b => b.onclick = () => liberarShowroom(Number(b.dataset.lib), telaHoje));
   const fabVisto = async id => { const { error } = await sb.from('rastreio_hist').update({ visto_em: new Date().toISOString(), visto_por: S.perfil?.id || null }).eq('id', id); if (error) return falhou(error); };
