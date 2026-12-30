@@ -22,7 +22,16 @@ a{color:inherit}
 .top .bw{padding:10px 18px;font-size:14px}
 /* hero */
 .hero{position:relative;min-height:620px;display:flex;align-items:center;color:#fff;overflow:hidden}
-.hero img.bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:62% 40%}
+.hero img.bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 35%}
+@media (min-width:761px){.hero{background:#0f1d40}.hero img.bg{left:auto;right:0;width:60%;-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 22%);mask-image:linear-gradient(90deg,transparent 0,#000 22%)}.hero:after{background:linear-gradient(90deg,#0f1d40 0%,#0f1d40f2 34%,#16295a66 52%,#0000 68%)}}
+/* 60 dias */
+.t60{background:var(--navy);color:#fff;padding:70px 0}
+.t60 .wrap{display:flex;align-items:center;gap:44px}
+.t60 .n{flex-shrink:0;width:170px;height:170px;border-radius:50%;border:3px solid var(--azul);display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1}
+.t60 .n b{font-size:72px;font-weight:700}.t60 .n span{font-size:13px;letter-spacing:4px;margin-top:6px;color:#c9d6ee}
+.t60 h2{color:#fff;margin-top:6px}.t60 p{color:#dfe6f3;line-height:1.6;max-width:620px;margin:0 0 20px}
+.t60 .k{color:#c9d6ee}
+@media (max-width:760px){.t60 .wrap{flex-direction:column;text-align:center;gap:24px}.t60 .n{width:130px;height:130px}.t60 .n b{font-size:54px}}
 .hero:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#0f1d40ee 0%,#16295acc 38%,#16295a33 70%,#0000 100%)}
 .hero .wrap{position:relative;z-index:2;width:100%}
 .tag{display:inline-block;font-size:12px;letter-spacing:3px;font-weight:600;text-transform:uppercase;color:#c9d6ee}
@@ -152,6 +161,13 @@ footer .wrap{display:flex;justify-content:space-between;align-items:center;gap:2
   <h2>Mais de 170 avaliações 5 estrelas.</h2>
   <div class="avwrap"><button class="avb ant" aria-label="Anterior">‹</button><div class="avs" id="avs"><div class="av"><div class="st">★★★★★</div><p>“O produto é de altíssima qualidade e o diferencial foi o atendimento: o Vitor foi extremamente atencioso e educado. Dá gosto de comprar em lugares assim. Não conhecia a marca, virei cliente fiel.”</p><small>Cliente · avaliação no Google</small></div><div class="av"><div class="st">★★★★★</div><p>“Desde que cheguei à loja, o atendimento da Michele foi com sorriso, mostrando todas as opções de cama, colchões e travesseiros. Loja com produtos de qualidade e atendimento de excelência.”</p><small>Cliente · avaliação no Google</small></div><div class="av"><div class="st">★★★★★</div><p>“Perfeito o colchão e o atendimento maravilhoso, explicou tudo e tirou as minhas dúvidas. Com uma única noite bem dormida no Restonic já aliviou minhas dores. Recomendado.”</p><small>Cliente · avaliação no Google</small></div><div class="av"><div class="st">★★★★★</div><p>“Encontrei exatamente o colchão que estava procurando e recebi todo o suporte e atenção durante a compra. Após a entrega, percebi uma diferença significativa na qualidade do meu sono.”</p><small>Cliente · avaliação no Google</small></div><div class="av"><div class="st">★★★★★</div><p>“Atendimento com muita atenção e explicação sobre o produto. Recomendo muito a loja e o Vitor, muito dedicado e empenhado em fazer o melhor para atender as necessidades dos clientes.”</p><small>Cliente · avaliação no Google</small></div><div class="av"><div class="st">★★★★★</div><p>“Andamos o dia todo e chegamos descabelados, com nossa filha de 2 anos de pé sujo. Trataram a gente com carinho e fizeram a gente deitar e experimentar todas as camas e travesseiros. Desde que a cama chegou não sinto tantas dores, e minha filha passou a dormir a noite quase toda.”</p><small>Cliente · avaliação no Google</small></div><div class="av"><div class="st">★★★★★</div><p>“Pesquisei e fui em várias lojas antes da minha compra, mas entrar na Restonic é um caminho sem volta. A qualidade, o conforto e a tecnologia convencem sem muito esforço. A Michele e o Vitor deixam a gente super à vontade.”</p><small>Cliente · avaliação no Google</small></div><div class="av"><div class="st">★★★★★</div><p>“Sou uma cliente muito exigente e detalhista. Tenho problemas com barulho, já tinha ido em outras lojas de colchão e o Vitor foi o único vendedor que validou essa minha queixa e solucionou da melhor maneira possível.”</p><small>Cliente · avaliação no Google</small></div><div class="av"><div class="st">★★★★★</div><p>“Maciez e qualidade ortopédica não caminhavam juntas na nossa cabeça. Foi aí que testamos o nosso colchão e mudamos de ideia. Aprovadíssimo e recomendado!”</p><small>Cliente · avaliação no Google</small></div><div class="av"><div class="st">★★★★★</div><p>“Sou de Piracicaba e recebi a indicação de amigos de Rio Preto. Atendimento excepcional, muita qualidade no produto e ótima logística: comprei em Rio Preto e em menos de 10 dias estava entregue em Piracicaba.”</p><small>Cliente · avaliação no Google</small></div></div><button class="avb prox" aria-label="Próxima">›</button></div>
   <p style="margin-top:26px"><a href="https://search.google.com/local/reviews?placeid=ChIJuziGHBGzvZQRgE967K3VusA" target="_blank" rel="noopener" style="font-weight:700;color:var(--navy)">Ver todas as avaliações no Google →</a></p>
+</div></section>
+
+<section class="t60"><div class="wrap">
+  <div class="n"><b>60</b><span>DIAS</span></div>
+  <div><span class="k">Teste de 60 dias</span><h2>Durma, teste e tenha certeza.</h2>
+  <p>Nos colchões Restonic <b>Plush, Superplush e Ultraplush</b>, você tem 60 noites para se adaptar em casa. Se não for o conforto certo, troca por outro colchão Restonic ou Stallion da loja, conforme o regulamento oficial.</p>
+  <a class="btn bl" href="/restonic/#teste60">Como funciona o teste →</a></div>
 </div></section>
 
 <section id="loja"><div class="wrap loja">
