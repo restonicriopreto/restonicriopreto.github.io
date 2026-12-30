@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Restonic · Restonic Rio Preto</title><link rel="stylesheet" href="/css/marca.css"><meta name="description" content="Colchões Restonic em São José do Rio Preto: o autêntico colchão americano.">
+<meta property="og:title" content="Restonic · Restonic Rio Preto"><meta property="og:image" content="https://restonicriopreto.com.br/img/og.jpg">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;font-family:Montserrat,system-ui,sans-serif;color:#1c2333;background:#fff;-webkit-font-smoothing:antialiased}
+a{color:inherit}
+:root{--navy:#16295a;--azul:#7f9cc9;--claro:#eef2f8;--verde:#1fa855}
+.wrap{max-width:1120px;margin:0 auto;padding:0 22px}
+/* topo */
+.top{position:sticky;top:0;z-index:20;background:#fff;border-bottom:1px solid #e9edf3}
+.top .wrap{display:flex;align-items:center;gap:18px;height:72px}
+.top img{height:38px}
+.top .cid{font-size:11px;letter-spacing:4px;color:var(--navy);font-weight:600;margin-left:-6px}
+.top nav{margin-left:auto;display:flex;gap:26px;font-size:14px;font-weight:500}
+.top nav a{text-decoration:none;color:#45506a}
+.btn{display:inline-flex;align-items:center;gap:8px;padding:14px 22px;border-radius:999px;font-weight:700;font-size:15px;text-decoration:none;border:0;cursor:pointer}
+.bw{background:var(--verde);color:#fff}.bl{background:#fff;color:var(--navy)}
+.bo{background:transparent;color:#fff;border:1.5px solid #ffffffb0}
+.top .bw{padding:10px 18px;font-size:14px}
+/* hero */
+.hero{position:relative;min-height:620px;display:flex;align-items:center;color:#fff;overflow:hidden}
+.hero img.bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 18%}
+.hero:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#0f1d40ee 0%,#16295acc 38%,#16295a33 70%,#0000 100%)}
+.hero .wrap{position:relative;z-index:2;width:100%}
+.tag{display:inline-block;font-size:12px;letter-spacing:3px;font-weight:600;text-transform:uppercase;color:#c9d6ee}
+.hero h1{font-size:52px;line-height:1.08;margin:14px 0 18px;font-weight:700;max-width:620px}
+.hero p{font-size:18px;line-height:1.55;max-width:500px;color:#e3e9f5;margin:0 0 28px}
+.stars{display:flex;align-items:center;gap:10px;margin-top:30px;font-size:14px;color:#e3e9f5}
+.stars b{color:#ffc83d;letter-spacing:2px;font-size:17px}
+.acts{display:flex;gap:12px;flex-wrap:wrap}
+/* seções */
+section{padding:88px 0}
+h2{font-size:36px;line-height:1.15;margin:10px 0 14px;color:var(--navy);font-weight:700}
+.sub{font-size:17px;color:#5d6780;max-width:620px;line-height:1.6;margin:0}
+.k{font-size:12px;letter-spacing:3px;font-weight:700;color:var(--azul);text-transform:uppercase}
+.linhas{display:grid;grid-template-columns:1fr 1fr;gap:26px;margin-top:40px}
+.lin{position:relative;border-radius:18px;overflow:hidden;min-height:460px;color:#fff;display:flex;align-items:flex-end}
+.lin img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.lin:after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,#0f1d40f0 0%,#0f1d4066 45%,#0000 75%)}
+.lin div{position:relative;z-index:2;padding:30px}
+.lin h3{font-size:30px;margin:6px 0 8px;letter-spacing:2px}
+.lin p{margin:0 0 16px;color:#dfe6f3;line-height:1.5;font-size:15px}
+.lin a{font-weight:700;font-size:14px;text-decoration:none;border-bottom:2px solid var(--azul);padding-bottom:3px}
+.bgc{background:var(--claro)}
+.vids{display:grid;grid-template-columns:repeat(3,1fr);gap:22px;margin-top:40px}
+.vid{border-radius:16px;overflow:hidden;background:#000;position:relative;aspect-ratio:9/14}
+.vid img{width:100%;height:100%;object-fit:cover;opacity:.92}
+.vid .pl{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+.vid .pl span{width:64px;height:64px;border-radius:50%;background:#ffffffe6;display:flex;align-items:center;justify-content:center;font-size:22px;color:var(--navy);padding-left:4px}
+.vid i{position:absolute;left:0;right:0;bottom:0;padding:16px;font-style:normal;font-weight:700;color:#fff;background:linear-gradient(0deg,#000c,#0000)}
+.difs{display:grid;grid-template-columns:repeat(4,1fr);gap:22px;margin-top:44px}
+.dif{padding:26px 22px;border:1px solid #e3e8f1;border-radius:16px}
+.dif .ic{width:48px;height:48px;border-radius:12px;background:var(--claro);display:flex;align-items:center;justify-content:center;font-size:22px;margin-bottom:16px}
+.dif b{display:block;font-size:16px;color:var(--navy);margin-bottom:6px}
+.dif span{font-size:14px;color:#5d6780;line-height:1.5}
+.avs{display:grid;grid-template-columns:repeat(3,1fr);gap:22px;margin-top:40px}
+.av{background:#fff;border-radius:16px;padding:26px;box-shadow:0 1px 3px #16295a14}
+.av .st{color:#ffb400;letter-spacing:2px}
+.av p{font-size:15px;line-height:1.6;color:#3b445a;margin:12px 0 16px}
+.av small{font-weight:700;color:var(--navy)}
+.ph{color:#9aa3b5;font-style:italic}
+.loja{display:grid;grid-template-columns:1fr 1.2fr;gap:40px;align-items:stretch}
+.loja ul{list-style:none;padding:0;margin:28px 0;font-size:16px;line-height:1.5}
+.loja li{display:flex;gap:14px;margin-bottom:18px}
+.loja li span{font-size:20px}
+.mapa{border-radius:18px;background:#dfe5ee;overflow:hidden;min-height:380px;display:flex;align-items:center;justify-content:center;color:#5d6780;font-weight:600;border:1px solid #d6deea}
+footer{background:var(--navy);color:#c9d6ee;padding:38px 0;font-size:13px}
+footer .wrap{display:flex;justify-content:space-between;align-items:center;gap:20px;flex-wrap:wrap}
+.wa-f{position:fixed;right:22px;bottom:22px;z-index:30;width:60px;height:60px;border-radius:50%;background:var(--verde);display:flex;align-items:center;justify-content:center;box-shadow:0 6px 18px #0003;color:#fff;font-size:28px;text-decoration:none}
+@media (max-width:760px){
+  .top nav{display:none}.top .wrap{height:62px}.top img{height:32px}.top .cid{display:none}.top .bw{margin-left:auto}
+  .hero{min-height:560px;align-items:flex-end;padding-bottom:40px}
+  .hero:after{background:linear-gradient(0deg,#0f1d40f5 0%,#16295acc 45%,#16295a26 80%)}
+  .hero h1{font-size:34px}.hero p{font-size:16px}
+  section{padding:60px 0}h2{font-size:28px}
+  .linhas,.avs,.loja{grid-template-columns:1fr}.lin{min-height:380px}
+  .vids{grid-template-columns:repeat(3,72%);overflow-x:auto;scroll-snap-type:x mandatory}.vid{scroll-snap-align:start}
+  .difs{grid-template-columns:1fr 1fr;gap:14px}.dif{padding:18px 16px}
+}
+
+.lin h3.f-restonic{font-family:RestonicMarca,serif;font-weight:400;font-size:44px;letter-spacing:3px}
+</style><style>
+.pg-hero{position:relative;min-height:520px;display:flex;align-items:flex-end;color:#fff;overflow:hidden}
+.pg-hero img.bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.pg-hero:after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,#0f1d40f2 0%,#16295a99 45%,#16295a22 80%)}
+.pg-hero .wrap{position:relative;z-index:2;padding-bottom:56px}
+.pg-hero h1{margin:8px 0 10px;font-size:64px;letter-spacing:4px;font-weight:400}
+.pg-hero p{max-width:620px;font-size:18px;line-height:1.55;color:#e3e9f5;margin:0 0 22px}
+.selo{display:inline-flex;align-items:center;gap:10px;background:#fff;color:#16295a;border-radius:14px;padding:10px 16px;font-weight:700;margin-top:6px}
+.selo b{font-size:26px}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:16px;margin-top:28px}
+.card{background:#fff;border-radius:16px;padding:22px;border:1px solid #e3e8f0}
+.card .or{font-size:11px;letter-spacing:2px;text-transform:uppercase;color:#6d84ad;font-weight:700}
+.card b{display:block;font-size:18px;color:#16295a;margin:6px 0 8px}
+.card p{margin:0;font-size:14.5px;line-height:1.55;color:#4a5468}
+.vgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px;margin-top:20px}
+.vgrid figure{margin:0}.vgrid video{width:100%;aspect-ratio:9/16;object-fit:cover;border-radius:14px;background:#0f1d40}
+.vgrid figcaption{font-size:13.5px;font-weight:600;color:#16295a;margin-top:6px}
+.vgrupo{margin-top:34px}.vgrupo h3{margin:0;color:#16295a;font-size:20px}
+.cond{font-size:13.5px;color:#4a5468;line-height:1.6;background:#f4f6fa;border-radius:12px;padding:16px 18px;margin-top:16px}
+.cond a{color:#16295a;font-weight:700}
+.voltar{color:#16295a;font-weight:700;text-decoration:none;font-size:14px}
+@media (max-width:760px){.pg-hero h1{font-size:44px}.pg-hero{min-height:460px}}
+</style></head><body>
+<header class="top"><div class="wrap">
+  <a href="/"><img src="/tv/logo-tv.png" alt="Restonic"></a><span class="cid">RIO PRETO</span>
+  <nav><a href="/#linhas">Linhas</a><a href="/restonic/">Restonic</a><a href="/stallion/">Stallion</a><a href="/#loja">A loja</a></nav>
+  <a class="btn bw" href="https://wa.me/551732227270">WhatsApp</a>
+</div></header>
+<section class="pg-hero" style="padding:0"><img class="bg" src="https://mveavzfakdloidewlxox.supabase.co/storage/v1/object/public/fotos/produtos/1796691922530-dcics.jpg" alt="Colchões Restonic no showroom">
+ <div class="wrap"><a class="voltar" href="/" style="color:#cfd9ee">← Voltar</a><br><span class="tag">American Mattress · desde 1938</span>
+  <h1 class="f-restonic">RESTONIC</h1>
+  <p>Fundada em 1938 em Buffalo, Nova York, a Restonic chegou ao Brasil em 2011 pela parceria com a Orbhes. Do firme ao ultramacio, tem um nível de conforto para cada pessoa.</p>
+  <div class="acts"><a class="btn bw" href="https://wa.me/551732227270?text=Ol%C3%A1%21%20Vi%20o%20site%20e%20quero%20conhecer%20os%20colch%C3%B5es%20Restonic.">💬 Quero conhecer a Restonic</a></div>
+ </div></section>
+
+<section><div class="wrap">
+ <span class="k">Tecnologia</span><h2>O que existe dentro de um Restonic.</h2>
+ <div class="cards"><div class="card"><span class="or">Molejo</span><b>Micromolejo ensacado</b><p>Dois molejos: um estrutural, para sustentação, e um de conforto com micromolas ensacadas de 55 mm importadas da Suécia.</p></div><div class="card"><span class="or">Molejo</span><b>High Core e Q5</b><p>Molas ensacadas individualmente; o Q5 tem cinco zonas de suporte, mais macias nos ombros e no quadril.</p></div><div class="card"><span class="or">Látex</span><b>Talalatex® e látex importado</b><p>Látex Talalatex® 100% natural, ventilado e hipoalergênico, e mantas de látex Dunlop e Pulse importadas da Bélgica.</p></div><div class="card"><span class="or">Espuma</span><b>Ultracel®</b><p>Espuma exclusiva Restonic, de células abertas, alta resiliência e maciez.</p></div><div class="card"><span class="or">Temperatura</span><b>Gel e Glacier</b><p>Partículas de gel que dissipam o calor e o tecido belga Glacier, até 4 °C mais frio que tecidos similares.</p></div><div class="card"><span class="or">Tecido</span><b>Probiótico antiácaro</b><p>Probióticos que competem com os ácaros, de forma biológica e não química, durante a vida útil do colchão.</p></div></div>
+ <p class="sub" style="margin-top:22px">Níveis de conforto: Firm · Moderate · Plush · Superplush · Ultraplush. No showroom você deita em cada um e descobre o seu.</p>
+</div></section>
+
+<section class="bgc"><div class="wrap">
+ <span class="k">Além do Conforto</span><h2>Entenda antes de escolher.</h2>
+ <p class="sub">Vídeos curtos de Rogério Coelho, da Restonic Brasil, sobre materiais, firmeza e temperatura.</p>
+ <div class="vgrupo"><h3>A marca</h3><div class="vgrid"><figure><video controls playsinline preload="metadata" src="/v/2026-08-28-autentico-americano.mp4#t=1"></video><figcaption>O que faz um autêntico colchão americano</figcaption></figure><figure><video controls playsinline preload="metadata" src="/2026-06-15-restonic-orbhes-2011.mp4#t=1"></video><figcaption>Restonic e Orbhes desde 2011</figcaption></figure><figure><video controls playsinline preload="metadata" src="/2026-06-19-bandeirinha-tecnologia-real.mp4#t=1"></video><figcaption>Nem toda bandeirinha é tecnologia real</figcaption></figure></div></div><div class="vgrupo"><h3>Látex</h3><div class="vgrid"><figure><video controls playsinline preload="metadata" src="/v/2026-09-11-como-e-feito-o-talalay.mp4#t=1"></video><figcaption>Como é feito o látex Talalay</figcaption></figure><figure><video controls playsinline preload="metadata" src="/v/2026-10-09-dunlop-talalay-pulse.mp4#t=1"></video><figcaption>Dunlop, Talalay e Pulse</figcaption></figure><figure><video controls playsinline preload="metadata" src="/v/2026-06-12-latex-natural-x-sintetico.mp4#t=1"></video><figcaption>Látex natural × sintético</figcaption></figure></div></div><div class="vgrupo"><h3>Molas e firmeza</h3><div class="vgrid"><figure><video controls playsinline preload="metadata" src="/v/2026-11-06-dois-molejos.mp4#t=1"></video><figcaption>Dois molejos = mais conforto?</figcaption></figure><figure><video controls playsinline preload="metadata" src="/v/2026-11-20-firme-e-melhor-2.mp4#t=1"></video><figcaption>Colchão firme é sempre melhor?</figcaption></figure><figure><video controls playsinline preload="metadata" src="/v/2026-09-04-ombros-e-quadris.mp4#t=1"></video><figcaption>Ombros e quadris</figcaption></figure></div></div><div class="vgrupo"><h3>Temperatura</h3><div class="vgrid"><figure><video controls playsinline preload="metadata" src="/v/2026-08-14-colchao-esquenta.mp4#t=1"></video><figcaption>Por que alguns colchões esquentam</figcaption></figure><figure><video controls playsinline preload="metadata" src="/v/2026-10-02-calor-cobre-nanocarbono.mp4#t=1"></video><figcaption>Para onde vai o calor: cobre e nanocarbono</figcaption></figure></div></div>
+</div></section>
+
+<section><div class="wrap">
+ <span class="k">Teste de 60 dias</span><h2>Do Plush ao Ultraplush, 60 dias para ter certeza.</h2>
+ <p class="sub"><b>Atenção:</b> o teste de 60 dias vale somente para os colchões Plush, Superplush e Ultraplush.</p>
+ <div class="cond"><b>Como funciona o teste de 60 dias (Plush, Superplush e Ultraplush):</b> cadastre o colchão no site da Restonic em até 5 dias após a entrega; a troca pode ser pedida entre o 31º e o 59º dia de uso, uma única vez, por outro colchão Restonic ou Stallion da loja (não há devolução em dinheiro; se o novo for mais caro, paga-se a diferença). O colchão precisa estar sem manchas, rasgos ou danos (use protetor). Não vale para medidas especiais, colchões com massageador e Sleep Doctor. <a href="https://restonic.com.br/60-day-love-it-guarantee/" target="_blank" rel="noopener">Ver o regulamento oficial →</a></div>
+ <div class="acts" style="margin-top:22px"><a class="btn bw" href="https://wa.me/551732227270?text=Ol%C3%A1%21%20Vi%20o%20site%20e%20quero%20conhecer%20os%20colch%C3%B5es%20Restonic.">💬 Quero conhecer a Restonic</a></div>
+</div></section>
+<footer><div class="wrap"><div><b style="color:#fff">Restonic Rio Preto</b> · Casa Concept Colchões Ltda · Av. Bady Bassitt, 3726 – Centro, São José do Rio Preto</div><div>@restonic.riopreto · (17) 3222-7270</div></div></footer>
+<a class="wa-f" href="https://wa.me/551732227270" aria-label="WhatsApp">💬</a>
+</body></html>
