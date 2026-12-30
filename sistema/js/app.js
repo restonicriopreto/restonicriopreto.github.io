@@ -430,7 +430,7 @@ function desenharOrc() {
           <div><label class="l">Padrão</label><div class="chips" id="cPad">${['A', 'B', 'C'].map(v => `<span class="chip ${o.padrao === v ? 'on' : ''}" data-v="${v}">${v}</span>`).join('')}</div></div>
         </div>
         <div class="row" style="margin-top:10px;align-items:flex-end">
-          <div class="sp"><label class="l">Comentários (só pra vocês)</label><textarea class="in" id="cCom" rows="2">${esc(o.comentarios)}</textarea></div>
+          <div class="sp"><label class="l">🔒 Comentários internos <span class="muted">(o cliente NÃO vê)</span></label><textarea class="in" id="cCom" rows="2" placeholder="Aqui o cliente não vê. Escreva o que achar necessário.">${esc(o.comentarios)}</textarea></div>
           <div style="width:170px"><label class="l" title="Se o cliente pediu para chamar em X dias, o 2º toque fica para essa data">Sugestão de chamada</label><div class="row" style="gap:6px"><input class="in" id="cDias" inputmode="numeric" placeholder="em X dias" value="${o.chamar_em ? Math.max(1, Math.round((new Date(o.chamar_em) - new Date(o.data)) / 864e5)) : ''}" style="width:90px"><span class="small muted" id="cDiasD">${o.chamar_em ? fmtData(o.chamar_em).slice(0, 5) : ''}</span></div></div>
           <div class="tog ${o.arquiteto ? 'on' : ''}" id="tArq" style="padding-bottom:10px"><div class="sw"></div> Indicação de arquiteto (+11%)</div>
         </div>
@@ -442,7 +442,7 @@ function desenharOrc() {
           ${(o.entradas || []).map((e, k) => `<span class="chip on" style="cursor:default">✔ Entrada ${brl(e.v)} + ${e.n}x <button class="x" data-entx="${k}" title="Tirar esta condição" style="margin-left:4px">×</button></span>`).join('')}</div>
         <div id="opcoes"></div>
         <div class="busca" style="margin-top:12px"><input class="in" id="busca" placeholder="+ Adicionar colchão ou outro produto (digite: sharon, michigan, travesseiro…)" autocomplete="off"><div class="drop hide" id="drop"></div></div>
-        <div style="margin-top:14px"><label class="l">💬 Comentário ao cliente <span class="muted">(vai na mensagem do WhatsApp e no link do orçamento)</span></label><textarea class="in" id="cObsCli" rows="2" placeholder="Ex.: a entrega em Rio Preto é por nossa conta">${esc(o.obs_cliente || '')}</textarea></div>
+        <div style="margin-top:14px"><label class="l" style="color:#c0392b">⚠️ Comentário AO CLIENTE <span style="font-weight:400">(o cliente lê: vai na mensagem do WhatsApp e no link do orçamento)</span></label><textarea class="in" id="cObsCli" rows="2" style="border-color:#e3a5a0" placeholder="Este campo vai no orçamento para o cliente ler. Atenção ao que escrever.">${esc(o.obs_cliente || '')}</textarea></div>
       </div>
     </div>
     <div class="colR">
