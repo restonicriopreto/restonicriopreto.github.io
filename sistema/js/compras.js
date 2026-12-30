@@ -223,6 +223,7 @@ async function novaCompra(forn, vendaItens) {
   const salvar = async () => {
     if (!its.length) return toast('Coloque pelo menos um item', true);
     if (its.some(x => !x.custo) && !confirm('Tem item sem custo. Registrar mesmo assim?')) return;
+    if (!(await pinOk('salvar o pedido de compra'))) return;
     $('#cpOk', m).disabled = true;
     const fab = FABRICA.includes(C.fornecedor);
     let ref = [...new Set(its.filter(x => x.venda).map(x => String(x.venda.numero).padStart(4, '0')))].join('/');
@@ -286,7 +287,7 @@ async function telaCompra(id) {
     toast('Chegada registrada ✔'); telaCompra(c.id); };
   $$('[data-pg]').forEach(b => b.onclick = async () => { const dia = await confirmarData('Conta paga'); if (!dia) return; const { error } = await sb.from('pagar').update({ pago_em: dia, pago_por: S.perfil?.nome || null }).eq('id', b.dataset.pg); if (error) return falhou(error); toast('Pago ✔'); telaCompra(c.id); });
   $$('[data-cancit]').forEach(b => b.onclick = () => cancelarItemCompra(c, its.find(i => i.id === Number(b.dataset.cancit))));
-  const bd = $('#cdDel'); if (bd) bd.onclick = async () => { if (!confirm('Excluir este pedido e as contas dele? Os itens das vendas voltam para "A comprar".')) return;
+  const bd = $('#cdDel'); if (bd) bd.onclick = async () => { if (!confirm('Excluir este pedido e as contas dele? Os itens das vendas voltam para "A comprar".')) return; if (!(await pinOk('excluir o pedido'))) return;
     const { error } = await sb.from('compras').delete().eq('id', c.id); if (error) return falhou(error); toast('Pedido excluído'); location.hash = '#compras'; };
 }
 
@@ -355,10 +356,11 @@ async function telaPagar() {
       ${l.map(p => `<tr class="lnk" data-id="${p.id}"><td>${p.vencimento < hoje && !p.pago_em ? `<b style="color:#c0392b">${fmtData(p.vencimento)}</b>` : fmtData(p.vencimento)}</td>
         <td><b>${esc(p.fornecedor)}</b>${p.de > 1 ? ` <span class="small muted">${p.parcela}/${p.de}</span>` : ''}${p.despesa_fixa_id ? ' <span class="small muted" title="Despesa fixa">↻</span>' : ''}</td>
         <td class="small">${esc(p.descricao || '')}${p.nota_id ? ` <a href="#nota/${p.nota_id}" class="lnkx" title="Ver a nota: itens, espelho e XML">📄 ver nota</a>` : p.compra_id ? ` <a href="#compra/${p.compra_id}" class="lnkx" title="Ver o pedido">🧾 ver pedido</a>` : ''}</td><td class="small">${esc(p.categoria)}${p.subcategoria ? ' › ' + esc(p.subcategoria) : ''}${fechados.has(p.competencia) ? ' 🔒' : ''}</td>
-        <td style="text-align:right">${brl2(p.valor)}</td><td>${p.pago_em ? `<span class="vtag v">Pago ${fmtDataCurta(p.pago_em)}</span>` : `<button class="btn sec peq" data-pg="${p.id}">Paguei</button>`}</td></tr>`).join('')}</table>
+        <td style="text-align:right">${brl2(p.valor)}</td><td style="white-space:nowrap">${p.pago_em ? `<span class="vtag v">Pago ${fmtDataCurta(p.pago_em)}</span>` : `${p.linha_digitavel ? `<button class="btn sec peq" data-cplin="${esc(p.linha_digitavel)}" title="Copiar a linha digitável do boleto">📋 Copiar</button> ` : p.boleto_url ? '<span class="small muted" title="Boleto anexado">📎</span> ' : ''}<button class="btn sec peq" data-pg="${p.id}">Paguei</button>`}</td></tr>`).join('')}</table>
       <div class="row" style="margin-top:10px;justify-content:flex-end;gap:22px"><span>A pagar: <b>${brl2(aberto)}</b></span><span>Pago: <b>${brl2(pago)}</b></span></div>` : '<div class="vazio">Nenhuma conta aqui.</div>';
     $$('#pLista [data-pg]').forEach(b => b.onclick = async e => { e.stopPropagation(); const dia = await confirmarData('Conta paga'); if (!dia) return; const { error } = await sb.from('pagar').update({ pago_em: dia, pago_por: S.perfil?.nome || null }).eq('id', b.dataset.pg); if (error) return falhou(error); toast('Pago ✔'); telaPagar(); });
     $$('#pLista .lnkx').forEach(a => a.onclick = e => e.stopPropagation());
+    $$('#pLista [data-cplin]').forEach(b => b.onclick = e => { e.stopPropagation(); copiarLinha(b.dataset.cplin); });
     $$('#pLista tr[data-id]').forEach(tr => tr.onclick = () => editarConta(data.find(p => p.id === Number(tr.dataset.id)), cats, fechados));
   };
   $$('#pF .chip').forEach(c => c.onclick = () => { FP.f = c.dataset.v; telaPagar(); });
@@ -390,6 +392,7 @@ function editarConta(p, cats, fechados) {
      <div><label class="l">Pago com (conta)</label><input class="in" data-p="conta" value="${esc(P.conta || '')}"></div>
      <div><label class="l">Pago em</label><input type="date" class="in" data-p="pago_em" value="${P.pago_em || ''}"></div>
     </div>
+    <div id="ecBol" style="margin-top:12px;padding:10px 12px;border:1px solid #e3e8f0;border-radius:10px;background:#fafbfd"></div>
     <div class="row" style="margin-top:14px">${!novo && !trav && !p.compra_id ? '<button class="btn sec" id="ecDel">Excluir</button>' : ''}<span class="sp"></span><button class="btn" id="ecOk">Salvar</button></div>
     ${p?.compra_id ? `<p class="small muted" style="margin-top:8px">Conta de um pedido à fábrica: <a href="#compra/${p.compra_id}">abrir pedido</a>.</p>` : ''}
   </div>`;
@@ -407,25 +410,30 @@ function editarConta(p, cats, fechados) {
   };
   $$('[data-p]', m).forEach(i => i.oninput = () => { P[i.dataset.p] = i.value; if (i.dataset.p === 'fornecedor') catBox(); });
   catBox();
+  blocoBoleto(m, P);
   $('#ecOk', m).onclick = async () => {
     const valor = numBR(P.valor);
     if (!P.fornecedor.trim() || !valor) return toast('Preencha fornecedor e valor', true);
     if (!P.categoria) return toast('Escolha a categoria', true);
     if (!acharForn(P.fornecedor)) { const { error: ef } = await sb.from('fornecedores_pagar').insert({ nome: P.fornecedor.trim(), categoria: P.categoria, subcategoria: P.subcategoria || '' }); if (ef) return falhou(ef); await fornecedoresPagar(true); }
-    const base = { fornecedor: P.fornecedor.trim(), descricao: P.descricao || null, categoria: P.categoria, subcategoria: P.subcategoria || null, valor, conta: P.conta || null, pago_em: P.pago_em || null };
+    const lin = String(P.linha_digitavel || '').replace(/\D/g, '');
+    if (lin && !linhaValida(lin) && !confirm('A linha digitável não confere (algum número está errado). Salvar assim mesmo?')) return;
+    let boleto_url = P.boleto_url || null;
+    if (P._arq) { try { boleto_url = await subirBoleto(P._arq); } catch (e) { return falhou(e); } }
+    const base = { fornecedor: P.fornecedor.trim(), descricao: P.descricao || null, categoria: P.categoria, subcategoria: P.subcategoria || null, valor, conta: P.conta || null, pago_em: P.pago_em || null, linha_digitavel: lin || null, boleto_url };
     let error;
     if (novo) {
       const n = Math.max(1, parseInt(P.nParc) || 1);
       const linhas = Array.from({ length: n }, (_, k) => { const d = new Date(P.vencimento + 'T12:00:00'); d.setMonth(d.getMonth() + k); const v = d.toISOString().slice(0, 10);
         const cp = new Date(v.slice(0, 7) + '-15T12:00:00'); if (P.categoria === 'Impostos') cp.setMonth(cp.getMonth() - 1);
-        return { ...base, vencimento: v, competencia: cp.toISOString().slice(0, 7) + '-01', parcela: n > 1 ? k + 1 : null, de: n > 1 ? n : null, pago_em: k === 0 ? base.pago_em : null }; });
+        return { ...base, vencimento: v, competencia: cp.toISOString().slice(0, 7) + '-01', parcela: n > 1 ? k + 1 : null, de: n > 1 ? n : null, pago_em: k === 0 ? base.pago_em : null, linha_digitavel: k === 0 ? base.linha_digitavel : null, boleto_url: k === 0 ? base.boleto_url : null }; });
       ({ error } = await sb.from('pagar').insert(linhas));
-    } else if (trav) ({ error } = await sb.from('pagar').update({ conta: base.conta, pago_em: base.pago_em }).eq('id', p.id));
+    } else if (trav) ({ error } = await sb.from('pagar').update({ conta: base.conta, pago_em: base.pago_em, linha_digitavel: base.linha_digitavel, boleto_url: base.boleto_url }).eq('id', p.id));
     else ({ error } = await sb.from('pagar').update({ ...base, vencimento: P.vencimento, competencia: (P.competencia || P.vencimento.slice(0, 7)).slice(0, 7) + '-01' }).eq('id', p.id));
     if (error) return falhou(error);
     m.remove(); toast('Salvo ✔'); telaPagar();
   };
-  const del = $('#ecDel', m); if (del) del.onclick = async () => { if (!confirm('Excluir esta conta?')) return; const { error } = await sb.from('pagar').delete().eq('id', p.id); if (error) return falhou(error); m.remove(); telaPagar(); };
+  const del = $('#ecDel', m); if (del) del.onclick = async () => { if (!confirm('Excluir esta conta?')) return; if (!(await pinOk('excluir a conta'))) return; const { error } = await sb.from('pagar').delete().eq('id', p.id); if (error) return falhou(error); m.remove(); telaPagar(); };
 }
 
 async function telaFixas(cats) {
@@ -619,10 +627,86 @@ function cancelarItemCompra(c, it) {
     if ($('#kiOutro', m).checked) { novo = { fornecedor: $('#kiF', m).value.trim(), custo: num($('#kiC', m).value), custo_nota: $('#kiN', m).value ? num($('#kiN', m).value) : '', nf: $('#kiNf', m).value.trim(), chegou: $('#kiCh', m).value, pago: $('#kiPg', m).value, vencimento: $('#kiV', m).value, data: hojeISO() };
       if (!novo.fornecedor || !novo.custo) return toast('Informe o fornecedor e o custo', true); }
     if (!confirm('Cancelar este item no pedido' + (novo ? ` e lançar a compra na ${novo.fornecedor} (${brl2(novo.custo)})` : '') + '?')) return;
+    if (!(await pinOk('cancelar o item do pedido'))) return;
     $('#kiOk', m).disabled = true;
     const { data, error } = await sb.rpc('cancelar_item_compra', { p_item: it.id, p_obs: $('#kiObs', m).value.trim(), p_credito: $('#kiCred', m).checked, p_novo: novo });
     if (error) { $('#kiOk', m).disabled = false; return falhou(error); }
     m.remove(); toast('Item cancelado ✔' + (data?.credito ? ` · crédito de ${brl2(data.credito)}` : ''));
     if (data?.nova_compra) location.hash = '#compra/' + data.nova_compra; else telaCompra(c.id);
   };
+}
+
+// ---------- boleto na conta a pagar: foto/PDF guardado + linha digitável para copiar no dia de pagar ----------
+function mod10(s) { let soma = 0, peso = 2; for (let i = s.length - 1; i >= 0; i--) { let n = Number(s[i]) * peso; if (n > 9) n = Math.floor(n / 10) + (n % 10); soma += n; peso = peso === 2 ? 1 : 2; } return (10 - (soma % 10)) % 10; }
+function mod11Banco(s) { let soma = 0, peso = 2; for (let i = s.length - 1; i >= 0; i--) { soma += Number(s[i]) * peso; peso = peso === 9 ? 2 : peso + 1; } const r = 11 - (soma % 11); return r === 0 || r === 10 || r === 11 ? 1 : r; }
+function mod11Conc(s) { let soma = 0, peso = 2; for (let i = s.length - 1; i >= 0; i--) { soma += Number(s[i]) * peso; peso = peso === 9 ? 2 : peso + 1; } const r = soma % 11; return r === 0 || r === 1 ? 0 : 11 - r; }
+// confere os dígitos verificadores: boleto bancário (47) ou conta de consumo/tributo (48)
+function linhaValida(l) {
+  l = String(l || '').replace(/\D/g, '');
+  if (l.length === 47) {
+    if (mod10(l.slice(0, 9)) !== Number(l[9]) || mod10(l.slice(10, 20)) !== Number(l[20]) || mod10(l.slice(21, 31)) !== Number(l[31])) return false;
+    const cod = l.slice(0, 4) + l.slice(33, 47) + l.slice(4, 9) + l.slice(10, 20) + l.slice(21, 31);
+    return mod11Banco(cod) === Number(l[32]);
+  }
+  if (l.length === 48 && l[0] === '8') {
+    const f = ['6', '7'].includes(l[2]) ? mod10 : mod11Conc;
+    for (let k = 0; k < 4; k++) { const b = l.slice(k * 12, k * 12 + 11); if (f(b) !== Number(l[k * 12 + 11])) return false; }
+    return true;
+  }
+  return false;
+}
+function fmtLinha(l) {
+  l = String(l || '').replace(/\D/g, '');
+  if (l.length === 47) return `${l.slice(0, 5)}.${l.slice(5, 10)} ${l.slice(10, 15)}.${l.slice(15, 21)} ${l.slice(21, 26)}.${l.slice(26, 32)} ${l[32]} ${l.slice(33)}`;
+  if (l.length === 48) return [0, 1, 2, 3].map(k => l.slice(k * 12, k * 12 + 11) + '-' + l[k * 12 + 11]).join(' ');
+  return l;
+}
+async function copiarLinha(l) {
+  l = String(l || '').replace(/\D/g, ''); if (!l) return;
+  try { await navigator.clipboard.writeText(l); }
+  catch (e) { const ta = document.createElement('textarea'); ta.value = l; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); } catch (e2) { } ta.remove(); }
+  toast('Linha digitável copiada ✔ Agora é só colar no app do banco');
+}
+async function subirBoleto(f) {
+  const ext = /pdf/i.test(f.type) || /\.pdf$/i.test(f.name || '') ? 'pdf' : 'jpg';
+  const corpo = ext === 'jpg' ? (await reduzirFoto(f, 2000)).blob : f;
+  const path = `boletos/${new Date().toISOString().slice(0, 7)}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${ext}`;
+  const up = await sb.storage.from('documentos').upload(path, corpo, { contentType: ext === 'pdf' ? 'application/pdf' : 'image/jpeg' }); if (up.error) throw up.error;
+  return path;
+}
+function arqBase64(f) { return new Promise((ok, erro) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = () => erro(new Error('Não consegui abrir o arquivo')); r.readAsDataURL(f); }); }
+function blocoBoleto(m, P) {
+  const box = $('#ecBol', m);
+  const desenhar = (aviso) => {
+    const lin = String(P.linha_digitavel || '').replace(/\D/g, ''), ok = lin && linhaValida(lin);
+    box.innerHTML = `<div class="row" style="gap:8px;flex-wrap:wrap"><b>Boleto</b><span class="sp"></span>
+        ${P.boleto_url ? '<button class="btn lnk peq" id="bolVer">📄 Ver boleto</button>' : P._arq ? `<span class="small muted">📎 ${esc(P._arq.name || 'arquivo')} (salva ao clicar em Salvar)</span>` : ''}
+        <label class="btn sec peq" style="margin:0">📎 ${P.boleto_url || P._arq ? 'Trocar boleto' : 'Anexar boleto (foto ou PDF)'}<input type="file" accept="image/*,application/pdf" id="bolArq" style="display:none"></label></div>
+      <label class="l" style="margin-top:8px">Linha digitável</label>
+      <div class="row" style="gap:6px"><input class="in" id="bolLin" inputmode="numeric" value="${esc(fmtLinha(lin))}" placeholder="Anexe o boleto que o sistema lê, ou digite os números"><button class="btn sec peq" id="bolCp" ${lin ? '' : 'disabled'}>📋 Copiar</button></div>
+      <p class="small" id="bolSt" style="margin:4px 0 0">${!lin ? '<span class="muted">Sem linha digitável.</span>' : ok ? '<span style="color:#2e7d32">✔ Linha digitável conferida (dígitos verificadores ok)</span>' : '<b style="color:#c0392b">⚠ A linha não confere: algum número está errado. Confira com o boleto.</b>'}</p>
+      ${aviso ? `<p class="small" style="margin:6px 0 0;background:#fdf3e1;padding:6px 8px;border-radius:6px">${aviso}</p>` : ''}`;
+    const v = $('#bolVer', box); if (v) v.onclick = () => abrirDoc(P.boleto_url);
+    $('#bolCp', box).onclick = () => copiarLinha(P.linha_digitavel);
+    $('#bolLin', box).onchange = e => { P.linha_digitavel = e.target.value.replace(/\D/g, ''); desenhar(); };
+    $('#bolArq', box).onchange = async e => { const f = e.target.files[0]; if (!f) return;
+      if (f.size > 15 * 1024 * 1024) return toast('Arquivo muito grande (máx. 15 MB)', true);
+      P._arq = f; box.innerHTML = '<p style="margin:0"><b>📄 Lendo o boleto…</b> <span class="small muted">uns 10 a 30 segundos</span></p>';
+      let aviso = '';
+      try {
+        const pdf = /pdf/i.test(f.type) || /\.pdf$/i.test(f.name || '');
+        const arquivo = pdf ? await arqBase64(f) : (await reduzirFoto(f, 2000)).b64;
+        const r = await sb.functions.invoke('ler-boleto', { body: { arquivo, mime: pdf ? 'application/pdf' : 'image/jpeg' } });
+        if (r.error) throw r.error; const d = r.data || {}; if (d.erro) throw new Error(d.erro);
+        if (d.linha) P.linha_digitavel = d.linha;
+        const dif = [];
+        const vl = numBR(P.valor); if (d.valor && vl && Math.abs(d.valor - vl) > 0.009) dif.push(`valor do boleto <b>${brl2(d.valor)}</b> (na conta: ${brl2(vl)})`);
+        if (d.valor && !vl) { P.valor = d.valor; const iv = $('[data-p="valor"]', m); if (iv && !iv.disabled) iv.value = Number(d.valor).toLocaleString('pt-BR', { minimumFractionDigits: 2 }); }
+        if (d.vencimento && P.vencimento && d.vencimento !== P.vencimento) dif.push(`vencimento do boleto <b>${fmtData(d.vencimento)}</b> (na conta: ${fmtData(P.vencimento)})`);
+        if (dif.length) aviso = '⚠ Não bate com a conta: ' + dif.join(' · ') + '. Confira e corrija se precisar.';
+        if (!d.linha) aviso = (aviso ? aviso + '<br>' : '') + 'Não consegui ler a linha digitável. Digite os números do boleto.';
+      } catch (er) { aviso = 'Não consegui ler o boleto (' + esc(er.message || er) + '). O arquivo fica anexado; digite a linha digitável.'; }
+      desenhar(aviso); };
+  };
+  desenhar();
 }
