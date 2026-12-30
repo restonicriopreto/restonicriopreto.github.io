@@ -356,11 +356,12 @@ async function telaPagar() {
       ${l.map(p => `<tr class="lnk" data-id="${p.id}"><td>${p.vencimento < hoje && !p.pago_em ? `<b style="color:#c0392b">${fmtData(p.vencimento)}</b>` : fmtData(p.vencimento)}</td>
         <td><b>${esc(p.fornecedor)}</b>${p.de > 1 ? ` <span class="small muted">${p.parcela}/${p.de}</span>` : ''}${p.despesa_fixa_id ? ' <span class="small muted" title="Despesa fixa">↻</span>' : ''}</td>
         <td class="small">${esc(p.descricao || '')}${p.nota_id ? ` <a href="#nota/${p.nota_id}" class="lnkx" title="Ver a nota: itens, espelho e XML">📄 ver nota</a>` : p.compra_id ? ` <a href="#compra/${p.compra_id}" class="lnkx" title="Ver o pedido">🧾 ver pedido</a>` : ''}</td><td class="small">${esc(p.categoria)}${p.subcategoria ? ' › ' + esc(p.subcategoria) : ''}${fechados.has(p.competencia) ? ' 🔒' : ''}</td>
-        <td style="text-align:right">${brl2(p.valor)}</td><td style="white-space:nowrap">${p.pago_em ? `<span class="vtag v">Pago ${fmtDataCurta(p.pago_em)}</span>` : `${p.linha_digitavel ? `<button class="btn sec peq" data-cplin="${esc(p.linha_digitavel)}" title="Copiar a linha digitável do boleto">📋 Copiar</button> ` : p.boleto_url ? '<span class="small muted" title="Boleto anexado">📎</span> ' : ''}<button class="btn sec peq" data-pg="${p.id}">Paguei</button>`}</td></tr>`).join('')}</table>
+        <td style="text-align:right">${brl2(p.valor)}</td><td style="white-space:nowrap">${p.pago_em ? `<span class="vtag v">Pago ${fmtDataCurta(p.pago_em)}</span>` : `${p.linha_digitavel ? `<button class="btn sec peq" data-cblin="${esc(p.linha_digitavel)}" title="Mostrar o código de barras para a câmera do banco">▥ Código</button> <button class="btn sec peq" data-cplin="${esc(p.linha_digitavel)}" title="Copiar a linha digitável do boleto">📋 Copiar</button> ` : p.boleto_url ? '<span class="small muted" title="Boleto anexado">📎</span> ' : ''}<button class="btn sec peq" data-pg="${p.id}">Paguei</button>`}</td></tr>`).join('')}</table>
       <div class="row" style="margin-top:10px;justify-content:flex-end;gap:22px"><span>A pagar: <b>${brl2(aberto)}</b></span><span>Pago: <b>${brl2(pago)}</b></span></div>` : '<div class="vazio">Nenhuma conta aqui.</div>';
     $$('#pLista [data-pg]').forEach(b => b.onclick = async e => { e.stopPropagation(); const dia = await confirmarData('Conta paga'); if (!dia) return; const { error } = await sb.from('pagar').update({ pago_em: dia, pago_por: S.perfil?.nome || null }).eq('id', b.dataset.pg); if (error) return falhou(error); toast('Pago ✔'); telaPagar(); });
     $$('#pLista .lnkx').forEach(a => a.onclick = e => e.stopPropagation());
     $$('#pLista [data-cplin]').forEach(b => b.onclick = e => { e.stopPropagation(); copiarLinha(b.dataset.cplin); });
+    $$('#pLista [data-cblin]').forEach(b => b.onclick = e => { e.stopPropagation(); mostrarCodBarras(b.dataset.cblin); });
     $$('#pLista tr[data-id]').forEach(tr => tr.onclick = () => editarConta(data.find(p => p.id === Number(tr.dataset.id)), cats, fechados));
   };
   $$('#pF .chip').forEach(c => c.onclick = () => { FP.f = c.dataset.v; telaPagar(); });
@@ -683,11 +684,12 @@ function blocoBoleto(m, P) {
         ${P.boleto_url ? '<button class="btn lnk peq" id="bolVer">📄 Ver boleto</button>' : P._arq ? `<span class="small muted">📎 ${esc(P._arq.name || 'arquivo')} (salva ao clicar em Salvar)</span>` : ''}
         <label class="btn sec peq" style="margin:0">📎 ${P.boleto_url || P._arq ? 'Trocar boleto' : 'Anexar boleto (foto ou PDF)'}<input type="file" accept="image/*,application/pdf" id="bolArq" style="display:none"></label></div>
       <label class="l" style="margin-top:8px">Linha digitável</label>
-      <div class="row" style="gap:6px"><input class="in" id="bolLin" inputmode="numeric" value="${esc(fmtLinha(lin))}" placeholder="Anexe o boleto que o sistema lê, ou digite os números"><button class="btn sec peq" id="bolCp" ${lin ? '' : 'disabled'}>📋 Copiar</button></div>
+      <div class="row" style="gap:6px"><input class="in" id="bolLin" inputmode="numeric" value="${esc(fmtLinha(lin))}" placeholder="Anexe o boleto que o sistema lê, ou digite os números"><button class="btn sec peq" id="bolCp" ${lin ? '' : 'disabled'}>📋 Copiar</button><button class="btn sec peq" id="bolCb" ${lin && ok ? '' : 'disabled'}>▥ Código de barras</button></div>
       <p class="small" id="bolSt" style="margin:4px 0 0">${!lin ? '<span class="muted">Sem linha digitável.</span>' : ok ? '<span style="color:#2e7d32">✔ Linha digitável conferida (dígitos verificadores ok)</span>' : '<b style="color:#c0392b">⚠ A linha não confere: algum número está errado. Confira com o boleto.</b>'}</p>
       ${aviso ? `<p class="small" style="margin:6px 0 0;background:#fdf3e1;padding:6px 8px;border-radius:6px">${aviso}</p>` : ''}`;
     const v = $('#bolVer', box); if (v) v.onclick = () => abrirDoc(P.boleto_url);
     $('#bolCp', box).onclick = () => copiarLinha(P.linha_digitavel);
+    $('#bolCb', box).onclick = () => mostrarCodBarras(P.linha_digitavel);
     $('#bolLin', box).onchange = e => { P.linha_digitavel = e.target.value.replace(/\D/g, ''); desenhar(); };
     $('#bolArq', box).onchange = async e => { const f = e.target.files[0]; if (!f) return;
       if (f.size > 15 * 1024 * 1024) return toast('Arquivo muito grande (máx. 15 MB)', true);
@@ -709,4 +711,35 @@ function blocoBoleto(m, P) {
       desenhar(aviso); };
   };
   desenhar();
+}
+
+// código de barras do boleto (Interleaved 2 of 5, padrão Febraban) para ler com a câmera do app do banco
+function codBarrasDaLinha(l) {
+  l = String(l || '').replace(/\D/g, '');
+  if (l.length === 47) return l.slice(0, 4) + l[32] + l.slice(33, 47) + l.slice(4, 9) + l.slice(10, 20) + l.slice(21, 31);
+  if (l.length === 48) return l.slice(0, 11) + l.slice(12, 23) + l.slice(24, 35) + l.slice(36, 47);
+  return '';
+}
+function svgITF(cod) {
+  const P = ['nnwwn', 'wnnnw', 'nwnnw', 'wwnnn', 'nnwnw', 'wnwnn', 'nwwnn', 'nnnww', 'wnnwn', 'nwnwn'], N = 2, W = 6, Q = 20;
+  let x = Q, r = '';
+  const barra = (w, preta) => { if (preta) r += `<rect x="${x}" y="0" width="${w}" height="100"/>`; x += w; };
+  barra(N, 1); barra(N, 0); barra(N, 1); barra(N, 0);
+  for (let i = 0; i < cod.length; i += 2) { const a = P[+cod[i]], b = P[+cod[i + 1]];
+    for (let k = 0; k < 5; k++) { barra(a[k] === 'w' ? W : N, 1); barra(b[k] === 'w' ? W : N, 0); } }
+  barra(W, 1); barra(N, 0); barra(N, 1);
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${x + Q} 100" preserveAspectRatio="none" style="width:100%;height:130px;background:#fff;display:block" shape-rendering="crispEdges">${r}</svg>`;
+}
+function mostrarCodBarras(l) {
+  const cod = codBarrasDaLinha(l); if (cod.length !== 44) return toast('Linha digitável incompleta: não dá para gerar o código de barras', true);
+  const m = document.createElement('div'); m.className = 'modal'; m.style.cssText = 'justify-content:center;align-items:center;z-index:80'; document.body.appendChild(m);
+  m.__fechar = () => m.remove();
+  m.innerHTML = `<div class="painel" style="height:auto;max-width:900px;width:96%;border-radius:14px;padding:22px;background:#fff">
+    <div class="row"><b>Código de barras do boleto</b><span class="sp"></span><button class="x" data-x>×</button></div>
+    <p class="small muted" style="margin:4px 0 14px">Aponte a câmera do app do banco aqui. Se não ler, deixe a tela mais clara ou use o 📋 Copiar.</p>
+    <div style="padding:18px 8px;background:#fff">${svgITF(cod)}</div>
+    <p style="text-align:center;font-family:monospace;font-size:15px;margin:12px 0 0">${esc(fmtLinha(l))}</p>
+    <div class="row" style="margin-top:12px"><span class="sp"></span><button class="btn sec" data-cp>📋 Copiar linha</button></div></div>`;
+  m.querySelector('[data-x]').onclick = m.__fechar; m.querySelector('[data-cp]').onclick = () => copiarLinha(l);
+  m.onclick = e => { if (e.target === m) m.remove(); };
 }
