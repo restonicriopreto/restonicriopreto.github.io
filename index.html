@@ -2,7 +2,7 @@
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Restonic Rio Preto – Loja exclusiva Restonic em São José do Rio Preto</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&family=Jost:wght@200;300;400;500&display=swap" rel="stylesheet"><link rel="stylesheet" href="/css/marca.css">
 <meta name="description" content="Loja exclusiva Restonic e Stallion em São José do Rio Preto. Colchões americanos para testar no showroom, atendimento especializado, entrega e montagem.">
-<meta property="og:title" content="Restonic Rio Preto – Loja exclusiva Restonic"><meta property="og:image" content="https://restonicriopreto.com.br/img/og.jpg">
+<meta property="og:title" content="Restonic Rio Preto – Loja exclusiva Restonic"><meta property="og:image" content="https://mveavzfakdloidewlxox.supabase.co/storage/v1/object/public/fotos/produtos/1796691914198-89xgv.jpg"><meta property="og:description" content="Loja exclusiva Restonic e Stallion em São José do Rio Preto. Venha testar no showroom.">
 <style>
 *{box-sizing:border-box}html{scroll-behavior:smooth}
 body{margin:0;font-family:Montserrat,system-ui,sans-serif;color:#1c2333;background:#fff;-webkit-font-smoothing:antialiased}
@@ -22,7 +22,7 @@ a{color:inherit}
 .top .bw{padding:10px 18px;font-size:14px}
 /* hero */
 .hero{position:relative;min-height:620px;display:flex;align-items:center;color:#fff;overflow:hidden}
-.hero img.bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 18%}
+.hero img.bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:62% 40%}
 .hero:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#0f1d40ee 0%,#16295acc 38%,#16295a33 70%,#0000 100%)}
 .hero .wrap{position:relative;z-index:2;width:100%}
 .tag{display:inline-block;font-size:12px;letter-spacing:3px;font-weight:600;text-transform:uppercase;color:#c9d6ee}
@@ -56,7 +56,11 @@ h2{font-size:36px;line-height:1.15;margin:10px 0 14px;color:var(--navy);font-wei
 .dif .ic{width:48px;height:48px;border-radius:12px;background:var(--claro);display:flex;align-items:center;justify-content:center;font-size:22px;margin-bottom:16px}
 .dif b{display:block;font-size:16px;color:var(--navy);margin-bottom:6px}
 .dif span{font-size:14px;color:#5d6780;line-height:1.5}
-.avs{display:grid;grid-template-columns:repeat(3,1fr);gap:22px;margin-top:40px}
+.avwrap{position:relative;margin-top:40px}
+.avs{display:grid;grid-auto-flow:column;grid-auto-columns:calc((100% - 44px)/3);gap:22px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-behavior:smooth;padding:4px 2px 14px;scrollbar-width:thin}
+.av{scroll-snap-align:start}
+.avb{position:absolute;top:42%;z-index:3;width:44px;height:44px;border-radius:50%;border:0;background:#fff;box-shadow:0 2px 10px #16295a33;font-size:26px;color:var(--navy);cursor:pointer}
+.avb.ant{left:-18px}.avb.prox{right:-18px}
 .av{background:#fff;border-radius:16px;padding:26px;box-shadow:0 1px 3px #16295a14}
 .av .st{color:#ffb400;letter-spacing:2px}
 .av p{font-size:15px;line-height:1.6;color:#3b445a;margin:12px 0 16px}
@@ -76,7 +80,7 @@ footer .wrap{display:flex;justify-content:space-between;align-items:center;gap:2
   .hero:after{background:linear-gradient(0deg,#0f1d40f5 0%,#16295acc 45%,#16295a26 80%)}
   .hero h1{font-size:34px}.hero p{font-size:16px}
   section{padding:60px 0}h2{font-size:28px}
-  .linhas,.avs,.loja{grid-template-columns:1fr}.lin{min-height:380px}
+  .linhas,.loja{grid-template-columns:1fr}.avs{grid-auto-columns:86%}.avb{display:none}.lin{min-height:380px}
   .vids{grid-template-columns:repeat(3,72%);overflow-x:auto;scroll-snap-type:x mandatory}.vid{scroll-snap-align:start}
   .difs{grid-template-columns:1fr 1fr;gap:14px}.dif{padding:18px 16px}
 }
@@ -92,7 +96,7 @@ footer .wrap{display:flex;justify-content:space-between;align-items:center;gap:2
 </div></header>
 
 <section class="hero" style="padding:0">
-  <img class="bg" src="https://mveavzfakdloidewlxox.supabase.co/storage/v1/object/public/fotos/produtos/1796691913000-6wdi0.jpg" alt="Showroom Restonic Rio Preto">
+  <img class="bg" src="https://mveavzfakdloidewlxox.supabase.co/storage/v1/object/public/fotos/produtos/1796691914198-89xgv.jpg" alt="Showroom Restonic Rio Preto">
   <div class="wrap">
     <span class="tag">Loja exclusiva Restonic · São José do Rio Preto</span>
     <h1>O colchão americano para você testar antes de levar.</h1>
@@ -128,7 +132,7 @@ footer .wrap{display:flex;justify-content:space-between;align-items:center;gap:2
   <div class="vids">
     <div class="vid" data-mp4="v/2026-05-15-abertura-descanso.mp4"><video muted playsinline preload="metadata" src="/v/2026-05-15-abertura-descanso.mp4#t=0.5"></video><div class="pl"><span>▶</span></div><i>Além do conforto</i></div>
     <div class="vid" data-mp4="2026-06-15-restonic-orbhes-2011.mp4"><video muted playsinline preload="metadata" src="/2026-06-15-restonic-orbhes-2011.mp4#t=0.5"></video><div class="pl"><span>▶</span></div><i>Restonic e Orbhes desde 2011</i></div>
-    <div class="vid" data-mp4="v/2026-09-11-como-e-feito-o-talalay.mp4"><video muted playsinline preload="metadata" src="/v/2026-09-11-como-e-feito-o-talalay.mp4#t=0.5"></video><div class="pl"><span>▶</span></div><i>Como é feito o látex Talalay</i></div>
+    <div class="vid" data-mp4="2026-06-19-bandeirinha-tecnologia-real.mp4"><video muted playsinline preload="metadata" src="/2026-06-19-bandeirinha-tecnologia-real.mp4#t=0.5"></video><div class="pl"><span>▶</span></div><i>Nem toda bandeirinha é tecnologia real</i></div>
   </div>
 </div></section>
 
@@ -146,12 +150,8 @@ footer .wrap{display:flex;justify-content:space-between;align-items:center;gap:2
 <section id="avaliacoes" class="bgc"><div class="wrap">
   <span class="k">Avaliações</span>
   <h2>Mais de 170 avaliações 5 estrelas.</h2>
-  <div class="avs">
-    <div class="av"><div class="st">★★★★★</div><p>“O produto é de altíssima qualidade e o diferencial foi o atendimento: o Vitor foi extremamente atencioso e educado. Dá gosto de comprar em lugares assim. Não conhecia a marca, virei cliente fiel.”</p><small>Cliente · avaliação no Google</small></div>
-    <div class="av"><div class="st">★★★★★</div><p>“Desde que cheguei à loja, o atendimento da Michele foi com sorriso, mostrando todas as opções de cama, colchões e travesseiros. Loja com produtos de qualidade e atendimento de excelência.”</p><small>Cliente · avaliação no Google</small></div>
-    <div class="av"><div class="st">★★★★★</div><p>“Perfeito o colchão e o atendimento maravilhoso, explicou tudo e tirou as minhas dúvidas. Com uma única noite bem dormida no Restonic já aliviou minhas dores. Recomendado.”</p><small>Cliente · avaliação no Google</small></div>
-  </div>
-  <p style="margin-top:26px"><a href="https://www.google.com/maps/place/?q=place_id:ChIJuziGHBGzvZQRgE967K3VusA" target="_blank" rel="noopener" style="font-weight:700;color:var(--navy)">Ver todas as avaliações no Google →</a></p>
+  <div class="avwrap"><button class="avb ant" aria-label="Anterior">‹</button><div class="avs" id="avs"><div class="av"><div class="st">★★★★★</div><p>“O produto é de altíssima qualidade e o diferencial foi o atendimento: o Vitor foi extremamente atencioso e educado. Dá gosto de comprar em lugares assim. Não conhecia a marca, virei cliente fiel.”</p><small>Cliente · avaliação no Google</small></div><div class="av"><div class="st">★★★★★</div><p>“Desde que cheguei à loja, o atendimento da Michele foi com sorriso, mostrando todas as opções de cama, colchões e travesseiros. Loja com produtos de qualidade e atendimento de excelência.”</p><small>Cliente · avaliação no Google</small></div><div class="av"><div class="st">★★★★★</div><p>“Perfeito o colchão e o atendimento maravilhoso, explicou tudo e tirou as minhas dúvidas. Com uma única noite bem dormida no Restonic já aliviou minhas dores. Recomendado.”</p><small>Cliente · avaliação no Google</small></div><div class="av"><div class="st">★★★★★</div><p>“Encontrei exatamente o colchão que estava procurando e recebi todo o suporte e atenção durante a compra. Após a entrega, percebi uma diferença significativa na qualidade do meu sono.”</p><small>Cliente · avaliação no Google</small></div><div class="av"><div class="st">★★★★★</div><p>“Atendimento com muita atenção e explicação sobre o produto. Recomendo muito a loja e o Vitor, muito dedicado e empenhado em fazer o melhor para atender as necessidades dos clientes.”</p><small>Cliente · avaliação no Google</small></div></div><button class="avb prox" aria-label="Próxima">›</button></div>
+  <p style="margin-top:26px"><a href="https://search.google.com/local/reviews?placeid=ChIJuziGHBGzvZQRgE967K3VusA" target="_blank" rel="noopener" style="font-weight:700;color:var(--navy)">Ver todas as avaliações no Google →</a></p>
 </div></section>
 
 <section id="loja"><div class="wrap loja">
@@ -172,4 +172,5 @@ footer .wrap{display:flex;justify-content:space-between;align-items:center;gap:2
 <footer><div class="wrap"><div><b style="color:#fff">Restonic Rio Preto</b> · Casa Concept Colchões Ltda</div><div>@restonic.riopreto · (17) 3222-7270</div></div></footer>
 <a class="wa-f" href="https://wa.me/551732227270" aria-label="WhatsApp">💬</a>
 <script>document.querySelectorAll('.vid[data-mp4]').forEach(d=>d.addEventListener('click',()=>{if(d.dataset.on)return;d.dataset.on=1;const v=document.createElement('video');v.src=d.dataset.mp4;v.controls=true;v.autoplay=true;v.playsInline=true;v.style.cssText='position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000;z-index:3';d.style.position='relative';d.appendChild(v);}));</script>
+<script>(()=>{const s=document.getElementById('avs');if(!s)return;const p=d=>s.scrollBy({left:d*(s.querySelector('.av').offsetWidth+22),behavior:'smooth'});document.querySelector('.avb.ant').onclick=()=>p(-1);document.querySelector('.avb.prox').onclick=()=>p(1);})();</script>
 </body></html>
