@@ -773,7 +773,8 @@ function desenharOpcoes() {
     const ehColchao = p?.tipo === 'colchao';
     if (op.medida && !op._ab && E.opcoes.length > 1) { // pronta: linha cinza resumida
       const resumo = op.linhas.map(l => { const c = calcLinha(op, l, arq); const pc = [l.base_nome, ...(l.extras || []).map(x => x.nome)].filter(Boolean);
-        return `${l.favorita ? '★ ' : ''}${pc.length ? '+ ' + esc(pc.join(' + ')) : (ehColchao ? 'só o colchão' : '')} <b>${brl(c.total)}</b>`; }).join(' · ');
+        const fp = formaPrincipal(E.faixas), fv = (c.faixas.find(x => x.k === fp.k) || { total: c.total }).total; // valor na condição escolhida lá em cima (regra 30/12)
+        return `${l.favorita ? '★ ' : ''}${pc.length ? '+ ' + esc(pc.join(' + ')) : (ehColchao ? 'só o colchão' : '')} <b>${brl(fv)}</b> <span class="small muted">${rotForma(fp)}</span>`; }).join(' · ');
       return `<div class="opt pronta" data-op="${i}" ${ehSolo(op) && !ehColchao ? 'draggable="true" title="Arraste para cima do colchão para formar o conjunto"' : ''} style="background:#f4f5f8;opacity:.9"><div class="oh"><span class="on1">OPÇÃO ${i + 1}</span><span class="oname">${op.qtd > 1 ? op.qtd + '× ' : ''}${esc(op.produto_nome)}${op.medida !== 'Único' ? ' · ' + esc(op.medida) : ''}</span><span class="small muted" style="margin-left:6px">${resumo}</span><span class="sp"></span>
         ${i > 0 ? `<button class="btn lnk peq" data-sobe="${i}" title="Subir">↑</button>` : ''}${ehSolo(op) && !ehColchao ? `<select class="in peq" data-junta style="width:auto"><option value="">Juntar com…</option>${E.opcoes.map((o2, k) => k === i ? '' : `<option value="${k}">${k + 1}) ${esc(o2.produto_nome)}</option>`).join('')}</select>` : ''}<button class="btn sec peq" data-ed="${i}">✏️ Mexer</button><button class="x" data-rmop="${i}" title="Remover opção">×</button></div></div>`;
     }
