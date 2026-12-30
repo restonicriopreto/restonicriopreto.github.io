@@ -30,8 +30,18 @@ async function dicaRolled(vendaId) {
 
 // ---------- Preço rápido (para falar com o cliente na loja; não mostra custo) ----------
 const PR = { q: '', id: null, med: null, tec: '', base: null };
-function telaPreco() {
-  moldura('preco', `<h1>Preço rápido</h1><input class="pr-busca" id="prQ" placeholder="Digite o produto… (ex.: harway, meshcore)" value="${esc(PR.q)}" autocomplete="off"><div id="prC"></div>`);
+function telaPreco(emJanela) {
+  const miolo = `<input class="pr-busca" id="prQ" placeholder="Digite o produto… (ex.: harway, meshcore)" value="${esc(PR.q)}" autocomplete="off"><div id="prC"></div>`;
+  let jan = null;
+  if (emJanela) { // janela por cima do orçamento (regra do Vitor 30/12): o X fecha e já está no orçamento
+    $('.pr-modal')?.remove();
+    jan = document.createElement('div'); jan.className = 'modal pr-modal';
+    jan.innerHTML = `<div class="pr-jan"><button class="pr-x" title="Fechar (Esc)">✕</button><h2 style="margin:0 0 10px">💲 Preço rápido</h2>${miolo}</div>`;
+    document.body.appendChild(jan);
+    jan.__fechar = () => { if (PR.id && $('#prVolta')) voltaLista(); else jan.remove(); };
+    jan.querySelector('.pr-x').onclick = () => jan.remove();
+    jan.onclick = e => { if (e.target === jan) jan.remove(); };
+  } else moldura('preco', `<h1>Preço rápido</h1>${miolo}`);
   const busca = $('#prQ');
   const ordenar = ms => ms.sort((a, b) => ORDEM_MEDIDAS.indexOf(a) - ORDEM_MEDIDAS.indexOf(b));
   const fotoDe = p => (p.fotos || [])[0] || '';
@@ -83,7 +93,34 @@ function telaPreco() {
   };
   busca.oninput = () => { PR.q = busca.value; PR.id = null; lista(); };
   PR.id ? mostrar() : lista();
+  if (emJanela) setTimeout(() => busca.focus(), 50);
 }
+
+// Preço rápido abre numa janela por cima do orçamento (se não estiver num orçamento, abre um novo por trás)
+(function () {
+  const css = document.createElement('style');
+  css.textContent = '.pr-modal{justify-content:center;align-items:center;padding:16px}.pr-jan{background:#f6f7fa;width:min(560px,96vw);max-height:88vh;overflow:auto;border-radius:16px;padding:18px;position:relative;box-shadow:0 10px 40px #0004}.pr-x{position:absolute;top:10px;right:12px;width:36px;height:36px;border-radius:50%;border:1px solid var(--borda);background:#fff;font-size:18px;cursor:pointer}';
+  document.head.appendChild(css);
+  const naOrc = () => /^#(orc\/|novo)/.test(location.hash);
+  window.abrirPrecoRapido = () => {
+    if (naOrc()) return telaPreco(true);
+    location.hash = '#novo';
+    let n = 0; const t = setInterval(() => { if ((naOrc() && $('#cNome')) || ++n > 40) { clearInterval(t); telaPreco(true); } }, 100);
+  };
+  // orçamento com nome e celular ainda não salvo: não deixa sair sem confirmar
+  const orcPendente = () => naOrc() && typeof E !== 'undefined' && E && String(E.cliente_nome || '').trim() && String(E.telefone || '').trim() && (window.__sujo || !E.id);
+  document.addEventListener('click', e => {
+    const a = e.target.closest('a[href^="#"]'); if (!a) return;
+    const h = a.getAttribute('href');
+    if (h === '#preco') { e.preventDefault(); e.stopPropagation(); document.querySelector('.app')?.classList.remove('menu-aberto'); $('#mnF')?.remove(); return window.abrirPrecoRapido(); }
+    if (h === '#' || h === location.hash || a.closest('.modal')) return;
+    if (orcPendente()) {
+      if (!confirm('Este orçamento tem nome e celular e ainda NÃO foi salvo.\n\nSair mesmo assim e perder o que foi feito?')) { e.preventDefault(); e.stopPropagation(); return; }
+      window.__sujo = false;
+    }
+  }, true);
+  window.addEventListener('beforeunload', e => { if (orcPendente()) { e.preventDefault(); e.returnValue = ''; } });
+})();
 
 // ---------- botão voltar do celular: fecha janela/menu, volta de tela; na tela Hoje, toque duas vezes para sair ----------
 (function () {
