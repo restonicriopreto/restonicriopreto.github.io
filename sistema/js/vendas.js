@@ -368,6 +368,7 @@ async function fecharVenda(o) {
       .flatMap(it => it.tipo === 'colchao' && it.qtd > 1 && !it.compra_item_id ? Array.from({ length: it.qtd }, (_, k) => { const vu = Math.round(it.valor / it.qtd * 100) / 100;
         return { ...it, qtd: 1, valor: k < it.qtd - 1 ? vu : Math.round((it.valor - vu * (it.qtd - 1)) * 100) / 100, unidade_ids: it.unidade_ids ? it.unidade_ids.slice(k, k + 1) : null }; }) : [it])
       .map((it, n) => ({ ...it, ordem: n }));
+    if (!(await pinOk('fechar a venda'))) return;
     $('#vfOk', m).disabled = true;
     // regra: todo item tem custo. O que o sistema não acha, pede aqui antes de gravar
     const { data: cps } = await sb.rpc('custo_previsto', { itens });
@@ -596,11 +597,13 @@ function desfazerVenda(v, its) {
     const ids = $$('[data-dv]:checked', m).map(x => Number(x.dataset.dv)); if (!ids.length) return toast('Marque o item que o cliente devolveu', true);
     const cred = $('#dvCred', m).checked, val = ativos.filter(i => ids.includes(i.id)).reduce((a, i) => a + Number(i.valor), 0);
     const dia = await confirmarData('Devolução', `${ids.length} ${ids.length > 1 ? 'itens' : 'item'} · ${brl(val)}${cred ? ' em crédito para o cliente' : ''}`); if (!dia) return;
+    if (!(await pinOk('registrar a devolução'))) return;
     const { error } = await sb.rpc('devolver_itens', { ids, dia, quem: S.perfil?.nome || '', gerar_credito: cred }); if (error) return falhou(error);
     m.remove(); toast(cred ? `Devolvido ✔ · crédito de ${brl(val)} para o cliente` : 'Devolvido ✔'); telaVenda(v.id);
   };
   $('#dvTudo', m).onclick = async () => {
     if (!confirm(`Desfazer a venda nº ${v.numero} inteira?${v.nf_numero ? '\n\nLembre de cancelar/devolver a nota ' + v.nf_numero + ' no emissor.' : ''}`)) return;
+    if (!(await pinOk('desfazer a venda'))) return;
     const { error } = await sb.rpc('cancelar_venda', { vid: v.id }); if (error) return falhou(error);
     m.remove(); toast('Venda desfeita'); location.hash = v.orcamento_id ? '#orc/' + v.orcamento_id : '#vendas';
   };
