@@ -81,6 +81,7 @@ async function iniciar() {
   const { data } = await sb.auth.getSession();
   if (!data.session) return telaLogin();
   await carregarBase(data.session.user);
+  try { await quIniciar(data.session.user); } catch (e) { console.warn(e); }
   window.addEventListener('hashchange', rotear);
   rotear();
 }
@@ -210,7 +211,7 @@ function moldura(ativo, conteudo) {
         <a href="#catalogo" class="${ativo === 'cat' ? 'on' : ''}" title="Produtos sem foto ou descrição">Catálogo ${contaFaltando() ? `<span class="badge">⚠️ ${contaFaltando()}</span>` : ''}</a>
         <a href="#ajustes" class="${ativo === 'aj' ? 'on' : ''}">Ajustes</a>
       </nav>
-      <div class="user">Logado como <b>${esc(nm)}</b><br><button id="sair">Sair</button></div>
+      <div class="user">${typeof QU !== 'undefined' && QU.compart ? `Usando: <b id="quNome">${esc(nm)}</b> · <button id="quTroca">trocar</button>` : `Logado como <b>${esc(nm)}</b>`}<br><button id="sair">Sair</button></div>
     </aside>
     <main class="main" id="main">${conteudo || ''}</main>
   </div>`;
@@ -997,6 +998,7 @@ function abrirLink(url, rot) {
   $('a', m).onclick = () => setTimeout(() => m.remove(), 300); $('[data-x]', m).onclick = m.__fechar;
 }
 async function salvarOrc(acao) {
+  if (!(await pinOk('salvar o orçamento'))) return;
   const o = E;
   // travas contra erros bobos
   if (!o.cliente_nome.trim()) return toast('Falta o nome do cliente', true);
