@@ -165,6 +165,7 @@ async function telaContagem() {
   const gravar = async () => {
     const sr = C.local === 'showroom', tot = C.itens.reduce((s, x) => s + (Number(x.qtd) || 1), 0);
     if (!confirm(`Gravar a contagem do ${sr ? 'SHOWROOM' : 'DEPÓSITO'}: ${tot} peça(s)?${C.completa ? `\n\nComo você marcou que contou tudo, o que estava no sistema e não foi contado sai do ${sr ? 'showroom' : 'estoque'}.` : ''}`)) return;
+    if (!(await pinOk('gravar a contagem'))) return;
     const b = $('#ctGrava'); b.disabled = true; b.textContent = 'Gravando…';
     const { data, error } = await sb.rpc('gravar_contagem', { p_local: C.local, p_itens: C.itens.map(x => ({ produto_id: x.produto_id, medida: x.medida || 'Único', qtd: Number(x.qtd) || 1, serie: x.serie || null, foto: x.foto || null, chegou_loja: x.chegou_loja || (sr ? prodSerie(x.serie) : null), oferta_em: sr ? ofertaDe(x) : null, abrir_ate: x.abrir_ate || null, veio_aberto: !!x.veio_aberto, tecido: x.tecido || null, nf_numero: x.nf_numero || null, nf_data: x.nf_data || null, termo_url: x.termo_url || null, pedido_fabrica: x.pedido_fabrica || null, pedido_loja: x.pedido_loja || null, fabricado_em: x.fabricado_em || null })), p_completa: C.completa, quem: S.perfil?.nome || '' });
     if (error) { b.disabled = false; b.textContent = '✔ Gravar contagem'; return falhou(error); }
