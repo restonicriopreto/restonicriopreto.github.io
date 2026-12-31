@@ -79,3 +79,51 @@ function quPedirPin(acao) {
     setTimeout(() => p1.focus(), 50);
   });
 }
+
+// Minha conta: trocar a senha do login e o PIN de quem está usando (botão "senha e PIN" embaixo do nome, no menu)
+async function minhaConta() {
+  const { data: ud } = await sb.auth.getUser(); const email = ud && ud.user ? ud.user.email : '';
+  const pr = await sb.rpc('pins_definidos'); const temPin = (pr.data || []).includes(S.perfil.id);
+  const m = document.createElement('div'); m.className = 'modal qu'; m.style.cssText = 'justify-content:center;align-items:center;z-index:90'; document.body.appendChild(m);
+  m.__fechar = () => m.remove();
+  const pin = (id, ph) => `<input class="in" id="${id}" type="password" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="${ph}" style="font-size:22px;letter-spacing:8px;text-align:center;margin-top:8px">`;
+  m.innerHTML = `<div class="painel" style="height:auto;max-width:420px;border-radius:16px;padding:24px;max-height:92vh;overflow:auto">
+    <div class="row"><h1 style="margin:0">Senha e PIN</h1><span class="sp"></span><button class="btn sec" data-x>Fechar</button></div>
+    <h3 style="margin:18px 0 4px">🔑 Senha de entrada</h3><p class="small muted" style="margin:0 0 6px">Do login <b>${esc(email)}</b>${QU.compart ? ' (este computador é usado por todos: a senha vale para quem entra com esse e-mail)' : ''}.</p>
+    <input class="in" id="mcS0" type="password" autocomplete="current-password" placeholder="senha atual">
+    <input class="in" id="mcS1" type="password" autocomplete="new-password" placeholder="senha nova (mínimo 8)" style="margin-top:8px">
+    <input class="in" id="mcS2" type="password" autocomplete="new-password" placeholder="repita a senha nova" style="margin-top:8px">
+    <button class="btn" id="mcSOk" style="width:100%;margin-top:10px">Trocar a senha</button>
+    <h3 style="margin:22px 0 4px">🔒 PIN de ${esc(S.perfil.nome)}</h3><p class="small muted" style="margin:0 0 6px">4 números, pedidos nas ações importantes (salvar orçamento, fechar venda, nota...).</p>
+    ${temPin ? pin('mcP0', 'PIN atual') : '<p class="small" style="background:#eef4ff;padding:8px;border-radius:8px;margin:0">Você ainda não tem PIN. Crie agora.</p>'}
+    ${pin('mcP1', 'PIN novo')}${pin('mcP2', 'repita o PIN novo')}
+    <button class="btn" id="mcPOk" style="width:100%;margin-top:10px">${temPin ? 'Trocar o PIN' : 'Criar o PIN'}</button>
+    ${temPin ? '<p class="small muted" style="margin:8px 0 0">Esqueceu o PIN atual? Fale com o Vitor para zerar.</p>' : ''}</div>`;
+  const v = id => (m.querySelector('#' + id) || {}).value || '';
+  m.querySelector('[data-x]').onclick = m.__fechar;
+  m.querySelector('#mcSOk').onclick = async e => {
+    const s0 = v('mcS0'), s1 = v('mcS1'), s2 = v('mcS2');
+    if (!s0) return toast('Digite a senha atual', true);
+    if (s1.length < 8) return toast('A senha nova precisa ter pelo menos 8 caracteres', true);
+    if (s1 !== s2) return toast('As duas senhas novas não são iguais', true);
+    e.target.disabled = true;
+    const ck = await sb.auth.signInWithPassword({ email, password: s0 });
+    if (ck.error) { e.target.disabled = false; return toast('Senha atual não confere', true); }
+    const { error } = await sb.auth.updateUser({ password: s1 });
+    e.target.disabled = false; if (error) return falhou(error);
+    ['mcS0', 'mcS1', 'mcS2'].forEach(i => m.querySelector('#' + i).value = ''); toast('Senha trocada ✔');
+  };
+  m.querySelector('#mcPOk').onclick = async e => {
+    const p0 = v('mcP0').trim(), p1 = v('mcP1').trim(), p2 = v('mcP2').trim();
+    if (temPin && !/^\d{4}$/.test(p0)) return toast('Digite o PIN atual (4 números)', true);
+    if (!/^\d{4}$/.test(p1)) return toast('O PIN novo tem 4 números', true);
+    if (p1 !== p2) return toast('Os dois PINs novos não são iguais', true);
+    e.target.disabled = true;
+    const { error } = await sb.rpc('definir_pin', { p_perfil: S.perfil.id, p_pin: p1, p_atual: temPin ? p0 : null });
+    e.target.disabled = false;
+    if (error) return toast(/confere/.test(error.message) ? 'PIN atual não confere' : error.message, true);
+    if (!QU.pins.includes(S.perfil.id)) QU.pins.push(S.perfil.id);
+    QU.okAte = 0; toast(temPin ? 'PIN trocado ✔' : 'PIN criado ✔'); m.remove();
+  };
+}
+document.addEventListener('click', e => { if (e.target && e.target.id === 'minhaConta') minhaConta(); });
