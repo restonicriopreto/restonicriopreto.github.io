@@ -33,7 +33,7 @@ const PR = { q: '', id: null, med: null, tec: '', base: null };
 function telaPreco(emJanela) {
   const miolo = `<input class="pr-busca" id="prQ" placeholder="Digite o produto… (ex.: harway, meshcore)" value="${esc(PR.q)}" autocomplete="off"><div id="prC"></div>`;
   let jan = null;
-  if (emJanela) { // janela por cima do orçamento (regra do Vitor 30/12): o X fecha e já está no orçamento
+  if (emJanela) { // janela por cima da tela atual (regra do Vitor 31/12): o X fecha e a pessoa continua onde estava
     $('.pr-modal')?.remove();
     jan = document.createElement('div'); jan.className = 'modal pr-modal';
     jan.innerHTML = `<div class="pr-jan"><button class="pr-x" title="Fechar (Esc)">✕</button><h2 style="margin:0 0 10px">💲 Preço rápido</h2>${miolo}</div>`;
@@ -96,17 +96,14 @@ function telaPreco(emJanela) {
   if (emJanela) setTimeout(() => busca.focus(), 50);
 }
 
-// Preço rápido abre numa janela por cima do orçamento (se não estiver num orçamento, abre um novo por trás)
+// Preço rápido abre numa janela por cima da tela em que a pessoa está
 (function () {
   const css = document.createElement('style');
   css.textContent = '.pr-modal{justify-content:center;align-items:center;padding:16px}.pr-jan{background:#f6f7fa;width:min(560px,96vw);max-height:88vh;overflow:auto;border-radius:16px;padding:18px;position:relative;box-shadow:0 10px 40px #0004}.pr-x{position:absolute;top:10px;right:12px;width:36px;height:36px;border-radius:50%;border:1px solid var(--borda);background:#fff;font-size:18px;cursor:pointer}';
   document.head.appendChild(css);
   const naOrc = () => /^#(orc\/|novo)/.test(location.hash);
-  window.abrirPrecoRapido = () => {
-    if (naOrc()) return telaPreco(true);
-    location.hash = '#novo';
-    let n = 0; const t = setInterval(() => { if ((naOrc() && $('#cNome')) || ++n > 40) { clearInterval(t); telaPreco(true); } }, 100);
-  };
+  // abre por cima de qualquer tela e, ao fechar, a pessoa continua onde estava (regra do Vitor 31/12)
+  window.abrirPrecoRapido = () => { if (location.hash === '#preco') return; telaPreco(true); };
   // orçamento com nome e celular ainda não salvo: não deixa sair sem confirmar
   const orcPendente = () => naOrc() && typeof E !== 'undefined' && E && String(E.cliente_nome || '').trim() && String(E.telefone || '').trim() && (window.__sujo || !E.id);
   document.addEventListener('click', e => {
