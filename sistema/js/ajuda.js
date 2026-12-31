@@ -318,6 +318,10 @@
         'Toque em <b>Sair</b>, no canto de baixo do menu, se estiver logada.',
         'Na tela de entrada, toque em <b>Esqueci a senha</b>.',
         'Abra o e-mail que chegar e crie a senha nova.'] },
+      { p: 'Como troco a minha senha ou o meu PIN?', r: [
+        'No menu, embaixo do seu nome, toque em <b>senha e PIN</b>.',
+        'Para a senha: digite a atual, a nova duas vezes e toque em <b>Trocar a senha</b>.',
+        'Para o PIN: digite o PIN atual, o novo duas vezes e toque em <b>Trocar o PIN</b>. Esqueceu o PIN atual? Fale com o Vitor.'] },
       { p: 'Como saio do sistema?', r: [
         'Toque em <b>Sair</b>, embaixo do seu nome, no menu.'] }
     ]}
