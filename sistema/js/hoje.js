@@ -62,7 +62,7 @@ async function telaHoje() {
   const viram0 = orcs.filter(o => o.ultima_visualizacao && (Date.now() - new Date(o.ultima_visualizacao)) < 48 * 3600e3);
   const nAb = {};
   if (viram0.length) { try { const rvz = await sb.from('visualizacoes').select('orcamento_id, em').in('orcamento_id', viram0.map(o => o.id)).order('em').limit(5000);
-    const ult = {}; (rvz.data || []).forEach(v => { const t = new Date(v.em).getTime(); if (!ult[v.orcamento_id] || t - ult[v.orcamento_id] >= 30 * 60e3) { nAb[v.orcamento_id] = (nAb[v.orcamento_id] || 0) + 1; ult[v.orcamento_id] = t; } }); } catch (e) { } }
+    const ult = {}, env = {}; viram0.forEach(o => { env[o.id] = o.enviado_em ? new Date(o.enviado_em).getTime() : 0; }); (rvz.data || []).forEach(v => { const t = new Date(v.em).getTime(); if (t < (env[v.orcamento_id] || 0)) return; if (!ult[v.orcamento_id] || t - ult[v.orcamento_id] >= 30 * 60e3) { nAb[v.orcamento_id] = (nAb[v.orcamento_id] || 0) + 1; ult[v.orcamento_id] = t; } }); } catch (e) { } }
   const aberturas = o => nAb[o.id] || Math.min(o.visualizacoes || 1, 1);
   const alerta = o => voltou(o) || aberturas(o) >= 2;
   const viram = viram0.sort((a, b) => (alerta(b) - alerta(a)) || b.ultima_visualizacao.localeCompare(a.ultima_visualizacao));
