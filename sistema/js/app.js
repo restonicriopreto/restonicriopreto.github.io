@@ -211,7 +211,7 @@ function moldura(ativo, conteudo) {
         <a href="#catalogo" class="${ativo === 'cat' ? 'on' : ''}" title="Produtos sem foto ou descrição">Catálogo ${contaFaltando() ? `<span class="badge">⚠️ ${contaFaltando()}</span>` : ''}</a>
         <a href="#ajustes" class="${ativo === 'aj' ? 'on' : ''}">Ajustes</a>
       </nav>
-      <div class="user">${typeof QU !== 'undefined' && QU.compart ? `Usando: <b id="quNome">${esc(nm)}</b> · <button id="quTroca">trocar</button>` : `Logado como <b>${esc(nm)}</b>`}<br><button id="sair">Sair</button></div>
+      <div class="user">${typeof QU !== 'undefined' && QU.compart ? `Usando: <b id="quNome">${esc(nm)}</b> · <button id="quTroca">trocar</button>` : `Logado como <b>${esc(nm)}</b>`}<br><button id="minhaConta">senha e PIN</button> · <button id="sair">Sair</button></div>
     </aside>
     <main class="main" id="main">${conteudo || ''}</main>
   </div>`;
